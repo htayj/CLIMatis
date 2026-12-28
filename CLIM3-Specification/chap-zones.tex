@@ -392,6 +392,15 @@ The text style of the text.
 
 The string to display.
 
+\Definitarg {:base-direction}
+
+The base direction is \code{:left-to-right} by default.  It may also be
+\code{:right-to-left}, or \code{:automatic} to use the first strong
+character outside isolates, from left to right if there is none.  The
+Unicode Bidirectional Algorithm determines the order on the screen and
+which characters are mirrored.  \code{clim3-text:chars} and copying give
+the original string, not its order on the screen.
+
 \Defgeneric {clim3-text:style} {text}
 
 Return the text style of a text zone.
@@ -400,7 +409,8 @@ Return the text style of a text zone.
 
 Return the string of a text zone.
 
-\Defun {clim3-text:text} {string style color}
+\Defun {clim3-text:text} {string style color \newline
+  \key (base-direction :left-to-right)}
 
 \section{Layout zones}
 \label{sec-zones-layout}
@@ -419,7 +429,7 @@ are also zones.  Each type of layout zone is characterized by:
 \label{sec-zones-layout-wrap}
 
 The \code{wrap} zone is a zone that has either no children or a single
-child.\mfigWrapImmutability[-4.0cm]{}  
+child.\mfigWrapImmutability{}  
 
 If the \code{wrap} zone has no child, it behaves in the same way as
 the \code{sponge} zone. \seesec{sec-zones-layout-sponge} If it has a
@@ -875,7 +885,7 @@ second dimension is the number of columns.
 \label{sec-zones-layout-table}
 
 A \code{table} zone is a subclass of \code{grid} with spacing between
-its rows and between its columns.\mfigTableLayout[-5.5cm]{}  When it has its
+its rows and between its columns.\mfigTableLayout{}  When it has its
 natural size, each column is at least as wide as its widest cell, and
 each row is at least as high as its highest cell.  Spacing is in units.
 At a small scale a gap may contain no pixel center and disappear.  Use
@@ -1194,7 +1204,7 @@ two distances counts.
 
 An abstract scrollbar is a zone that \emph{observes} another zone,
 called the \emph{scroller}, which is typically a \code{scroll}, a
-\code{vscroll}, or an \code{hscroll} zone.\mfigScrollbar{}  The scroller is not a
+\code{vscroll}, or an \code{hscroll} zone.\mfigScrollbar[-1.5cm]{}  The scroller is not a
 child of the scrollbar.  The single child of the scroller is called
 the \emph{scrollee}.
 

@@ -99,6 +99,42 @@ of \code{body}, the text style and the color are those of \code{stream},
 and there are no margins.  If \code{body} transfers control, the output
 is lost.
 
+\Defmacro {with-output-as-table} {(stream \key columns (hspacing 8) \newline
+  (vspacing 2) row-zone) \body body}
+
+Execute \code{body}, which gives the rows of a table.  Insert the table
+as one block in \code{stream} and return it.  If control is transferred
+out of \code{body}, nothing is inserted.  The options are those of
+\code{table} \seesec{sec-zones-layout-table}.
+
+\Defmacro {with-table-row} {(stream \key header) \body body}
+
+Execute \code{body}, which gives the cells of one row of the table being
+written to \code{stream}.  A true value of \code{header} makes this the
+header row, for which \code{row-zone} is not called.  Only the first
+row can be a header.  All rows, including the header, must have the
+same positive number of cells.
+
+\Defmacro {with-table-cell} {(stream \key wrap) \body body}
+
+Make one cell of the current row out of the output of \code{body} to
+\code{stream}, as with \code{with-output-to-zone}.  An empty body gives
+an empty cell.  The output can contain presentations and other tables.
+Only write to the stream inside cells, not between cells or rows.
+
+\Defmacro {with-output-as-item-list} {(stream \key (columns 1) \newline
+  (align :left) (hspacing 8) (vspacing 2)) \body body}
+
+Like \code{with-output-as-table}, but \code{body} gives the items of an
+\code{item-list}, which fill one row after another.  The options are
+those of \code{item-list}.
+
+\Defmacro {with-list-item} {(stream \key wrap) \body body}
+
+Give one item of the item list being written to \code{stream}, in the
+same way as \code{with-table-cell} gives one cell.  Only write to the
+stream inside items.
+
 \Defmacro {with-margins} {(stream \key (left 0) (right 0)) \body body}
 
 Execute \code{body}.  The lines that its output starts begin \code{left}
@@ -318,13 +354,16 @@ without a space next to an ideograph, kana, or associated punctuation
 \seesec{sec-ports-characters}.  A word wider than the paragraph is broken
 between characters, but not before a combining character.  A zone counts as a character
 that is not a space.  It has its natural size and is on the baseline of its line.
+The exception is a presentation of text with the option \code{:wrap t}
+\seechap{chap-presentations}.
 
 The minimum width of a paragraph is that of its widest word.  Its natural width
 is that of its longest line, limited to the preferred width but never less than the minimum.  It has no
 maximum size.
 
 \Defun {paragraph} {contents \key style color (align :left) \newline
-  (preferred-width 400) (line-spacing 0)}
+  (base-direction :left-to-right) (preferred-width 400) \newline
+  (line-spacing 0)}
 
 Create a paragraph.  \code{contents} is a string, a zone, or a list of items.  An item is a
 string, a zone, or a list of a string and the keyword arguments \code{:style} and
@@ -332,6 +371,19 @@ string, a zone, or a list of a string and the keyword arguments \code{:style} an
 is merged with \code{*default-text-style*}.  \code{align} is \code{:left},
 \code{:center}, or \code{:right}.  \code{line-spacing} is the number of additional
 units below each line.
+
+\code{base-direction} has the same meaning as for a text zone
+\seesec{sec-zones-graphic-text}.  It does not change \code{align}.
+The direction is resolved across changes of style and color.  Text of a
+presentation that flows with its neighbors participates just as if it
+had been written directly.  A single presentation can occupy several
+disjoint areas on one line; only those areas belong to it for pointing
+and highlighting.  Other embedded zones each count as an object
+replacement character.  A newline or a tabulation stop starts a new
+field.  A field is divided into lines in logical order, and the
+characters are put into display order for each line separately.  Indices
+and copying use logical order.  Thus a single mark can occupy several
+rectangles on the same line.
 
 The preferred width and line spacing are non-negative integers.
 A paragraph is a sink, so a text output stream can write to it.  On
@@ -351,16 +403,24 @@ Return a list with one element for each line that \code{paragraph} has when it i
 \code{width} units wide.  An element is a list of two indices, that of the start
 and that of the end of the line.
 
-\Defun {clim3-ext:paragraph-index-position} {paragraph index}
+\Defun {clim3-ext:paragraph-index-position} {paragraph index \newline
+  \key trailing-p}
 
 Return three values: the horizontal position in \code{paragraph} of the place
 with the index \code{index}, the vertical position of the top of its line, and
 the height of that line.  A place that is both at the end of a line and at the
-start of the next one is considered to be in the next one.
+start of the next one is considered to be in the next one.  At a change
+of direction the place after one character may differ from the place
+before the next.  By default use the edge of the next character.  If
+\code{trailing-p} is true, use the edge of the preceding character
+instead.  At a break between two characters of a word this chooses the
+preceding line instead of the next line.
 
 \Defun {clim3-ext:paragraph-index-at} {paragraph hpos vpos}
 
-Return the index of the place that is nearest to a position in \code{paragraph}.
+Return the index of the place that is nearest to a position in
+\code{paragraph}.  On a bidirectional line the second value says whether
+to use \code{:trailing-p} to recover its position.
 
 \Defun {clim3-text:map-over-lines} {function paragraph}
 
@@ -465,6 +525,21 @@ the zone that it returns at the cursor, or as a line of its own if
 \code{block} is true.
 
 \Defun {clim3-ext:call-with-output-to-zone} {stream thunk \key wrap}
+
+\Defun {clim3-ext:call-with-output-as-table} {stream thunk \newline
+  \key columns (hspacing 8) (vspacing 2) row-zone}
+
+\Defun {clim3-ext:call-with-table-row} {stream thunk \key header}
+
+\Defun {clim3-ext:call-with-table-cell} {stream thunk \key wrap}
+
+\Defun {clim3-ext:call-with-output-as-item-list} {stream thunk \newline
+  \key (columns 1) (align :left) (hspacing 8) (vspacing 2)}
+
+\Defun {clim3-ext:call-with-list-item} {stream thunk \key wrap}
+
+Functional equivalents of the corresponding macros for tables and item
+lists, calling \code{thunk} without arguments in place of the body.
 
 \Defun {clim3-ext:call-with-margins} {stream left right thunk}
 

@@ -300,7 +300,7 @@ The highlight background, initially \code{(make-color 0.5 1.0 0.5)}.
 The default color of the text, initially black.
 
 \Defun {present} {object \key (type (ptype-of object)) \newline
-  (view (default-view)) stream}
+  (view (default-view)) stream wrap}
 
 Return a new \code{standard-presentation} containing the result of
 \code{presentation-content}.  Here and below, \code{(default-view)}
@@ -311,7 +311,8 @@ text output stream, in its text style and color, as if by
 \code{with-output-as-presentation}, and \code{presentation-content} is
 not called.
 
-\Defmacro {with-output-as-presentation} {(stream object \key type) \body body}
+\Defmacro {with-output-as-presentation} {(stream object \key type wrap) \newline
+  \body body}
 
 Execute \code{body}, insert what it writes to \code{stream} at the
 cursor as one presentation of \code{object} with the label \code{type},
@@ -320,15 +321,29 @@ and return the presentation.  The default for \code{type} is what
 for \code{present}.  If the output is a single line that is not filled,
 the presentation is a \code{clim3-ext:presented-line}.  Otherwise it is
 a \code{standard-presentation} around the output.  Presentations can be
-nested.  In a paragraph, a presentation is not broken.  A
-\code{clim3-ext:presented-line} counts for \code{\~{}T} and for tab
+nested.  In a paragraph, a presentation is not broken unless \code{wrap}
+is true.  This option also applies to \code{present} with a stream.  It
+has no effect if the presentation is not an item of a paragraph, or if
+its output is not a single, nonempty line of text without margins, tab
+stops or embedded zones.  Styles and colors can change in that text.
+
+When the option applies, the characters take part in breaking lines
+just as if they had been written directly to the paragraph.  Each
+character counts for the indices of the paragraph, including spaces
+that are not shown at a break.  There is still only one presentation.
+Its sensitive area consists of the portions of the visual lines that
+show its characters.  Highlighting applies to all those portions at
+once.  Text before or after the presentation does not belong to it,
+even if it lies inside the rectangle enclosing the presentation.
+
+A \code{clim3-ext:presented-line} counts for \code{\~{}T} and for tab
 characters like the text in it, and any other zone like one character.
 If \code{body} transfers control, nothing is inserted.  When a
 transcript is cleared or deletes the line, the zones that \code{body}
 has inserted are removed from the presentation, and the text stays.
 
 \Defun {clim3-ext:call-with-output-as-presentation} {stream object type \newline
-  thunk}
+  thunk \key wrap}
 
 The functional equivalent of \code{with-output-as-presentation}.  Here
 \code{nil} as \code{type} is the empty type as well.
@@ -345,6 +360,16 @@ Return a new zone showing the object.  The default method displays the
 result of \code{present-to-string} in \code{*default-text-style*} and
 \code{*presentation-text-color*}.  The object takes precedence over
 the type in method selection.
+
+The text that \code{present} and the default method of
+\code{presentation-content} show for a secret is \code{***}.  In a
+command this applies to each secret argument, even when the same named
+argument occurs more than once.  If the label makes the whole action
+secret, the text of the entire action is \code{***}.  When writing to
+a stream, \code{present} returns the masked string instead of making a
+presentation of an object that contains a secret.  These rules do not apply to
+\code{unparse} and \code{present-to-string}, which produce text for
+reading back the object, not a label for the user.
 
 \Defun {present-to-string} {object \optional (type (ptype-of object)) \newline
   (view (default-view))}
@@ -676,7 +701,11 @@ remain active.  A supplied default, even \code{nil}, is accepted by
 \code{eql} even outside the type.  With no prompt string, use ``Choose''
 followed by the type description and, if given, the default in brackets
 (shown with its own type from \code{ptype-of} if it is outside
-\code{type}).  \code{history} says where the answer is remembered and
+\code{type}).  A default that is secret or contains a secret is not
+shown.  This also holds for the hint in an empty field and for help.
+Return still gives the default.  A prompt that the application gives is
+used as it stands.  See \code{history-key} \seesec{sec-input-history}.
+\code{history} says where the answer is remembered and
 which answers the user can yank: \code{t} for the history that all
 requests for \code{type} share, \code{nil} for none, or a symbol that is
 the key of another history.  The standard key processor handles Return
@@ -718,11 +747,51 @@ called for a request that ends because an outer one is answered.
 
 A rule for a gesture on a presentation during a request.
 
+A translator belongs to a command table.  Look for it in the table
+in effect for the request, \code{clim3-ext:*command-table*}, and then
+in the tables that it inherits from, nearest first.  Only the nearest
+definition of a name counts, even if a farther one is for another
+gesture.  Names are compared by \code{eq}.
+
+\Defvar {clim3-ext:*default-translator-table*}
+
+The command table to use for translators when
+\code{clim3-ext:*command-table*} is not a command table.  Initially it
+has no commands.  Other tables do not inherit from it unless it is
+among the tables from which they inherit explicitly or indirectly.
+
+The command loop binds the command table while acquiring an action
+or its arguments, not while executing the command.  A request by
+\code{accept} in the body of a command, or in a function posted by
+\code{call-in-application}, therefore uses the default translator
+table unless the caller binds a command table.  For example:
+
+\begin{verbatim}
+(let ((clim3-ext:*command-table*
+        (clim3:command-table
+         (clim3:current-view clim3:*application*))))
+  (clim3:accept 'person))
+\end{verbatim}
+
 \Defmacro {define-translator} {name (from-type to-type) (\rest options) \newline
   (variable) \body body}
 
 Register a translator and return its name.  The name and both type
-designators are unevaluated.  The options are evaluated.  The gem must
+designators are unevaluated.  The options are evaluated.
+
+\textbf{Incompatible change.}  The option \code{:command-table} is
+required, also for \code{define-drag-translator} and
+\code{define-presentation-menu}.  Its value is the command table in
+which to register the translator.  For requests outside an application,
+use \code{:command-table clim3-ext:*default-translator-table*}.
+Omitting the option is an error when the macro is expanded.
+
+A translator that supplies an action is inherited like any other
+translator.  Its command must be active in the table in effect for
+the request, not necessarily in the one that defines the translator.
+The command and the translator can come from different parents.
+
+The gem must
 match \code{from-type} with its label and pass \code{:tester}, a
 function of the gem that by default always returns true.  The request
 must admit \code{to-type} unless that type is \code{t}.
@@ -736,6 +805,15 @@ With \code{:action t} instead of the default \code{nil}, it runs only
 when invoked and supplies nothing.  The option \code{:documentation}
 is a string, a function of the gem and a stream, or \code{nil}.
 
+\Defvar {clim3-ext:*check-translators-p*}
+
+Initially false.  When true, call the body of a translator that supplies
+an object twice with the same arguments, also when testing a drop.
+Signal an error if the lists of returned values are not \code{equal}.
+This test does not detect effects that leave the results equal, and
+can report an error for two freshly made objects of the same kind.
+It never repeats the body of a translator with \code{:action t}.
+
 \Defgeneric {translator-name} {translator}
 
 \Defgeneric {translator-gesture} {translator}
@@ -748,27 +826,35 @@ Return the name, \code{:gesture} (default \code{:select}, or \code{t}
 for any gesture), \code{:priority} (default zero), and \code{:menu}
 (default true, for inclusion in menus), respectively.
 
-\Defun {clim3-ext:add-translator} {translator}
+\Defun {clim3-ext:add-translator} {translator \optional command-table}
 
-Register and return the translator.  A replacement retains the position
-of the previous translator of the same name.
+Register and return the translator.  The default for \code{command-table}
+for this function and the next two is the table in effect for translators.
+A replacement retains the position of the previous local definition.
+A change is visible on the next lookup, also in tables that already
+inherit from this one.  To change the priority, register the translator
+again.
 
-\Defun {find-translator} {name}
+\Defun {find-translator} {name \optional command-table}
 
-Return the translator named by \code{name}, compared by \code{eq}, or
-\code{nil}.  Initially \code{:identity} supplies the gem with its own
-label on \code{:select} at priority zero, except on the blank area.
+Return the translator named by \code{name}, including an inherited
+one, or \code{nil}.  Unless defined or inherited otherwise,
+\code{:identity} supplies the gem with its own label on \code{:select}
+at priority zero, except on the blank area.
 
-\Defun {remove-translator} {name}
+\Defun {remove-translator} {name \optional command-table}
 
-Remove the translator if present and return \code{name}.
+Remove the local definition if present and return \code{name}.
+An inherited definition can become visible again.
 
 \Defun {applicable-translators} {presentation contexts \newline
   \optional (gesture t)}
 
 Return pairs \code{(translator . context)} in context order, then by
-decreasing priority, then in definition order.  The gesture can be a
-name, an event, or \code{t} for all gestures.
+decreasing priority, then nearest table first, then in definition
+order within a table.  The built-in identity translator comes first
+among those of priority zero.  The gesture can be a name, an event,
+or \code{t} for all gestures.
 
 \Defun {call-translator} {translator presentation context \newline
   \optional (gesture (translator-gesture translator))}
@@ -793,20 +879,26 @@ must be available for the request.
 \Defmacro {define-presentation-menu} {name (from-type) \rest options}
 
 Register a menu translator and return its name.  The name and type are
-unevaluated.  The options are evaluated: \code{:gesture} (default
+unevaluated.  The options are evaluated: \code{:command-table}
+(required), \code{:gesture} (default
 \code{:menu}), \code{:priority} (default $-1$), \code{:tester} and
 \code{:documentation} (default \code{"Menu"}).  There is no menu by
 default.  A definition for \code{t} excludes reserved labels such as
 \code{command} and \code{blank-area}.
 
 \begin{verbatim}
+(defparameter *staff-commands*
+  (clim3:make-command-table :commands '(transfer)))
+
 (clim3:define-translator transfer-person
     (person clim3:command)
-    (:gesture nil :documentation "Transfer")
+    (:command-table *staff-commands*
+     :gesture nil :documentation "Transfer")
     (person)
   `(transfer ,person clim3:?))
 
-(clim3:define-presentation-menu person-menu (person))
+(clim3:define-presentation-menu person-menu (person)
+  :command-table *staff-commands*)
 \end{verbatim}
 
 \Defun {clim3-ext:presentation-menu-entries} {presentation \newline
@@ -824,9 +916,10 @@ not enabled, but do not allow the user to choose them.
 Return the chosen entry or \code{nil}.  The title is the text of the
 object, or \code{nil} for the blank area.  The method in
 \code{clim3-gadgets} calls \code{menu-choose}, separating requests by
-lines and passing \code{clim3-ext:*menu-anchor*} as \code{:anchor}.  The
-menu translator checks that the chosen translator still applies to the
-presentation and request before calling it.
+lines and passing \code{clim3-ext:*menu-anchor*} as \code{:anchor}.  The menu translator checks that the chosen translator still applies to
+the presentation and request before calling it.  A choice does nothing
+unless the translator visible by that name at the time of the choice is
+the same object (by \code{eq}) as when the menu was opened.
 
 \Defvar {clim3-ext:*menu-anchor*}
 
@@ -870,7 +963,8 @@ successful drop and supplies nothing.
 \begin{verbatim}
 (clim3:define-drag-translator drag-person
     (person department clim3:command)
-    (:documentation "Transfer")
+    (:command-table *staff-commands*
+     :documentation "Transfer")
     (person department)
   `(transfer ,person ,department))
 \end{verbatim}
@@ -891,8 +985,8 @@ that layer, also when the presentation that was dragged is deleted
 meanwhile, and when the layer is removed nothing accepts it.  With a
 root other than a window, search that hierarchy without a feedback layer.
 Exclude the source itself.  Prefer the innermost request, then the
-innermost presentation, then the highest priority, breaking ties in
-definition order.
+innermost presentation, then the highest priority, breaking ties as for
+\code{applicable-translators}.
 
 On release, repeat the search at the release position and drop only if
 a presentation accepts the object.  Escape or loss of pointer capture
@@ -953,6 +1047,8 @@ including when the presentation itself answers the request.
 An action uses the translator's name as a choice name.  Before a drag,
 a non-action drag translator uses ``Drag'' and the source text.  Object
 texts occupy one line and are abbreviated to at most 60 characters.
+The default documentation of a translator shows \code{***} in place of
+a secret object or a secret argument of a command.
 
 \Defun {current-prompt} {}
 
