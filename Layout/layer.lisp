@@ -171,6 +171,13 @@
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
+;;; A layer that only follows the pointer need not take the keyboard
+;;; focus away from the zone behind it.
+(defgeneric suspends-focus-p (layer))
+
+(defmethod suspends-focus-p ((layer clim3-ext:layer))
+  t)
+
 (defmethod clim3-ext:compute-height-depends-on-width-p ((zone clim3-ext:layer))
   nil)
 
