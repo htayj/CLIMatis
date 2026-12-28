@@ -1003,13 +1003,17 @@
 	(refused-p nil))
     (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
       (let ((owner (owner-for-new-window port candidate)))
-	(cond ((eq owner :refused)
+	(cond ((clim3-ext:destroyed-p port)
+	       (setf refused-p :destroyed))
+	      ((eq owner :refused)
 	       (setf refused-p t))
 	      (t
 	       (setf (owner entry) owner)
 	       (setf (entry-state entry) :provisional)
 	       (setf (debtor entry) (bt:current-thread))
 	       (push entry (zone-entries port))))))
+    (when (eq refused-p :destroyed)
+      (check-not-destroyed port))
     (when refused-p
       (error "Several threads run the event loop of ~s, and the thread ~
               that connects a window is not one of them, so the window ~
@@ -1353,23 +1357,82 @@
 	     (remove-zone-entry port entry))
 	(disconnect-every-zone port)))))
 
+;;; Destroying a port has three stages.  First, in one step, the port is
+;;; marked: nothing new is begun on it, nothing is put into its mailbox,
+;;; and the threads that wait for an event or for the baton look again.
+;;; Then the thread that marked it takes the baton like any other and
+;;; takes everything out: the windows, of whichever thread, and what is
+;;; left in the mailbox.  Last, in one step, the port is done.  The baton
+;;; is never closed: a thread that waits for it, or comes later, takes it
+;;; and finds that there is nothing for it to do.
+
+;;; The ports that the current thread is taking everything out of.
+(defvar *draining-ports* '())
+
+;;; In one step: PORT is marked as being destroyed by the current thread.
+;;; Return false if there is nothing to do: the port is done, another
+;;; thread that lives is at it, or the current thread is, further out.  A
+;;; thread that finds the port left half destroyed goes on with it.
+(defun begin-destruction (port)
+  (let ((mailbox (clim3-ext:event-queue port))
+	(thread (bt:current-thread)))
+    (clim3-port:with-mailbox-locked (mailbox)
+      (let ((destroyer (destroyer port)))
+	(cond ((eq (destroy-stage port) :done)
+	       nil)
+	      ((member port *draining-ports* :test #'eq)
+	       nil)
+	      ((and (not (null destroyer))
+		    (not (eq destroyer thread))
+		    (bt:thread-alive-p destroyer))
+	       nil)
+	      (t
+	       (setf (clim3-ext:destroyed-p port) t)
+	       (setf (destroy-stage port) :draining)
+	       (setf (destroyer port) thread)
+	       (clim3-port:close-mailbox mailbox)
+	       (wake-row (baton port))
+	       t))))))
+
+;;; In one step: nothing of PORT is left.
+(defun end-destruction (port)
+  (let ((mailbox (clim3-ext:event-queue port)))
+    (clim3-port:with-mailbox-locked (mailbox)
+      (setf (destroy-stage port) :done)
+      (setf (destroyer port) nil)
+      (clim3-port:wake-waiters mailbox)
+      (wake-row (baton port)))))
+
 (defun tear-down (port)
-  (setf (clim3-ext:destroyed-p port) t)
-  (unwind-protect (disconnect-every-zone port)
-    (clim3-port:mailbox-clear (clim3-ext:event-queue port))
-    (close-port port)))
+  (when (begin-destruction port)
+    (transition :destroying)
+    (call-with-baton
+     (baton port)
+     (lambda ()
+       (let ((*draining-ports* (cons port *draining-ports*)))
+	 (unwind-protect
+	      (progn
+		(disconnect-every-zone port)
+		(transition :drained))
+	   (clim3-port:mailbox-clear (clim3-ext:event-queue port))
+	   ;; The connection is closed and that is noted, or neither.
+	   (clim3-runtime:without-leaving
+	     (close-port port)
+	     (end-destruction port)))))))
+  (eq (destroy-stage port) :done))
 
 (defmethod clim3:destroy-port ((port framebuffer-port))
   (let ((thread (clim3-port:event-loop-thread port)))
-    (cond ((clim3-ext:destroyed-p port)
-	   nil)
-	  ((or (null thread)
+    (cond ((eq (destroy-stage port) :done)
+	   t)
+	  ((or (clim3-ext:destroyed-p port)
+	       (null thread)
 	       (eq thread (bt:current-thread))
 	       (not (bt:thread-alive-p thread)))
 	   (tear-down port))
 	  (t
-	   (clim3-ext:post-event port (list :destroy nil)))))
-  nil)
+	   (clim3-ext:post-event port (list :destroy nil))
+	   nil))))
 
 ;;; Some other thread has destroyed PORT.
 (defun handle-destruction (port)

@@ -58,6 +58,9 @@
   ;; The timers whose event in the list is for no window, and so waits for
   ;; the thread of the timer.
   (waiting-timers '())
+  ;; True when the port is being destroyed or is gone.  Nothing is put
+  ;; into the mailbox any more then.
+  (closed-p nil)
   ;; A function that returns the current time in seconds.
   (clock 'seconds-now))
 
@@ -119,20 +122,27 @@
 ;;; that it is for, or NIL.
 (defun mailbox-push (mailbox event &key token)
   (with-mailbox-locked (mailbox)
-    (let ((cell (if (input-p event)
-		    (last-input-cell mailbox (second event))
-		    nil)))
-      (cond ((or (null cell) (not (replaces-p event (car (car cell)))))
-	     (append-record mailbox event token))
-	    ((eq cell (mailbox-last mailbox))
-	     (setf (car (car cell)) event))
-	    (t
-	     (setf (car cell) nil)
-	     (decf (mailbox-count mailbox))
-	     (forget-last-input mailbox cell)
-	     (append-record mailbox event token))))
-    (wake-waiters mailbox))
+    (unless (mailbox-closed-p mailbox)
+      (let ((cell (if (input-p event)
+		      (last-input-cell mailbox (second event))
+		      nil)))
+	(cond ((or (null cell) (not (replaces-p event (car (car cell)))))
+	       (append-record mailbox event token))
+	      ((eq cell (mailbox-last mailbox))
+	       (setf (car (car cell)) event))
+	      (t
+	       (setf (car cell) nil)
+	       (decf (mailbox-count mailbox))
+	       (forget-last-input mailbox cell)
+	       (append-record mailbox event token))))
+      (wake-waiters mailbox)))
   event)
+
+;;; Nothing is put into MAILBOX from now on, and the threads that wait
+;;; there look again.  The caller holds the lock.
+(defun close-mailbox (mailbox)
+  (setf (mailbox-closed-p mailbox) t)
+  (wake-waiters mailbox))
 
 ;;; The caller holds the lock.
 (defun unlink-cell (mailbox previous cell)
@@ -218,8 +228,10 @@
 ;;; one.  See FIND-OWN-EVENT for CLAIM, which must not wait for anything.
 (defun mailbox-wait (mailbox timeout &key claim)
   (flet ((ready-now-p ()
-	   (clim3-runtime:without-leaving
-	     (ready-p mailbox claim))))
+	   ;; Nothing more arrives in a mailbox that is closed.
+	   (or (mailbox-closed-p mailbox)
+	       (clim3-runtime:without-leaving
+		 (ready-p mailbox claim)))))
     (clim3-ext:in-library-lock (:mailbox)
      (bt:with-lock-held ((mailbox-lock mailbox))
       (loop with end = (+ (seconds-now) timeout)
@@ -295,7 +307,9 @@
     (with-mailbox-locked (mailbox)
       (insert-timer mailbox timer)
       (setf (timer-first-number timer) (timer-number timer))
-      (wake-waiters mailbox))
+      (if (mailbox-closed-p mailbox)
+	  (cancel-timer mailbox timer)
+	  (wake-waiters mailbox)))
     timer))
 
 ;;; Return the timers of MAILBOX that are due at the time NOW, in their

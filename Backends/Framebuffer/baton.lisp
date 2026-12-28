@@ -58,7 +58,7 @@
 ;;; or be interrupted there and nowhere inside of a transition.
 (defparameter *transition-places*
   '(:entered :waiting :started :registered :before-giving :given :waited
-    :taken :leaving :published :realized :detached))
+    :taken :leaving :published :realized :detached :destroying :drained))
 
 (declaim (inline transition))
 (defun transition (name)

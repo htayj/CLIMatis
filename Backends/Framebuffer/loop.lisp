@@ -469,6 +469,10 @@
 	(lost-entry (find-if (lambda (entry)
 			       (and (own-entry-p entry) (lost-p entry)))
 			     (zone-entries port))))
+    ;; The port can be destroyed whenever the thread is without the baton,
+    ;; and marked at any time.  Then there is nothing to do.
+    (when (clim3-ext:destroyed-p port)
+      (return-from process-events-with-baton 0))
     (unless (null lost-entry)
       (handle-close-request lost-entry 'clim3:connection-lost))
     (disconnect-windows-of-dead-threads port)
@@ -477,6 +481,8 @@
     (call-without-baton (baton port)
 			(lambda ()
 			  (wait-for-event port timeout)))
+    (when (clim3-ext:destroyed-p port)
+      (return-from process-events-with-baton 0))
     (fire-due-timers port)
     (loop with deadline = (+ (get-internal-real-time)
 			     (* *batch-seconds* internal-time-units-per-second))
@@ -517,17 +523,27 @@
 ;;; A thread that calls this without running the event loop counts as one
 ;;; that runs it for the whole call, also while it waits or is in the
 ;;; debugger, so what it posts for itself there is its own.
+;;; True in the call of PROCESS-EVENTS that the event loop makes for each
+;;; turn.  A port that has been marked since the loop looked is no error
+;;; there; the loop finds it out next.
+(defvar *loop-turn-p* nil)
+
 (defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
-  (check-not-destroyed port)
-  (check-may-wait port (baton port))
-  (if (and (member port *counted-ports* :test #'eq)
-	   (holds-baton-p (baton port)))
-      (process-events-with-baton port timeout)
-      (call-as-counted-runner
-       port nil
-       (lambda ()
-	 (process-events-with-baton port timeout))
-       :strict-p nil)))
+  (let ((turn-p *loop-turn-p*)
+	(*loop-turn-p* nil))
+    (unless turn-p
+      (check-not-destroyed port))
+    (check-may-wait port (baton port))
+    (if (and (member port *counted-ports* :test #'eq)
+	     (holds-baton-p (baton port)))
+	(process-events-with-baton port timeout)
+	(call-as-counted-runner
+	 port nil
+	 (lambda ()
+	   ;; The thread may have waited for the baton.
+	   (check-not-destroyed port)
+	   (process-events-with-baton port timeout))
+	 :strict-p nil))))
 
 (defmethod clim3-port:event-loop-thread ((port framebuffer-port))
   (first (live-runners port)))
@@ -686,4 +702,5 @@
    port t
    (lambda ()
      (loop until (clim3-ext:destroyed-p port)
-	   do (clim3:process-events port :timeout 1/2)))))
+	   do (let ((*loop-turn-p* t))
+		(clim3:process-events port :timeout 1/2))))))

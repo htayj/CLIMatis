@@ -2696,3 +2696,323 @@ gets the original function and the arguments."
         (clim3:cancel before))
       (end-session-runner port runner)
       (clim3:destroy-port port))))
+
+;;; Destroying a port.
+
+(defun session-destroy-stage (port)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (clim3-framebuffer::destroy-stage port)))
+
+(defun session-row-length (port)
+  (let ((baton (clim3-framebuffer::baton port)))
+    (clim3-framebuffer::with-baton-state (baton)
+      (length (clim3-framebuffer::baton-row baton)))))
+
+(defun holds-nothing-left (port)
+  (holds (eq (session-destroy-stage port) :done)
+         "The port is not done: ~s." (session-destroy-stage port))
+  (holds (null (clim3-framebuffer::zone-entries port))
+         "A window outlives its port.")
+  (holds (zerop (session-row-length port))
+         "A thread still stands in the row.")
+  (let ((mailbox (clim3-ext:event-queue port)))
+    (holds (clim3-port:with-mailbox-locked (mailbox)
+             (and (every #'null (clim3-port::mailbox-events mailbox))
+                  (null (clim3-port:mailbox-timers mailbox))))
+           "Something is left in the mailbox.")))
+
+;;; A thread that runs the loop destroys the port in a handler, while
+;;; other threads run the loop too and wait for an event, and while threads
+;;; that want to connect a window wait for the baton.  All of them end:
+;;; those that waited for the baton get it and are told that the port is
+;;; gone, and a thread that waits for an event for a long time does not
+;;; wait on.  The thread that destroys does not wait for itself, and what
+;;; it does afterwards in the handler finds the port destroyed.  Nothing
+;;; is left.
+(defproperty session.a-port-is-destroyed-under-the-threads-that-use-it
+    ((waiters (gen-integer-in 0 2))
+     (others (gen-integer-in 0 2)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (first (make-session-runner port))
+         (runners (loop repeat others collect (make-session-runner port)))
+         (zones (loop repeat waiters collect (clim3:wrap)))
+         (lock (bt:make-lock "destroy"))
+         (results '())
+         (after '())
+         (started (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (sleeper
+           (bt:make-thread
+            (lambda ()
+              (let ((clim3-port:*several-runners-p* t))
+                (handler-case (clim3:process-events port :timeout 60)
+                  (error () nil))))
+            :name "sleeper"))
+         (threads '()))
+    (flet ((note (result)
+             (bt:with-lock-held (lock)
+               (push result results)))
+           (signals-p (function)
+             (handler-case (progn (funcall function) nil)
+               (error () t))))
+      (unwind-protect
+           (progn
+             (holds (session-wait-until
+                     (lambda ()
+                       (clim3-port:with-mailbox-locked
+                           ((clim3-ext:event-queue port))
+                         (not (null (assoc sleeper
+                                           (clim3-framebuffer::runners port))))))
+                     10))
+             (post-to-runner
+              port first
+              (lambda ()
+                (bt:signal-semaphore started)
+                (bt:wait-on-semaphore gate :timeout 20)
+                (setf after
+                      (list (clim3:destroy-port port)
+                            (clim3:destroy-port port)
+                            (signals-p
+                             (lambda () (clim3:connect (clim3:wrap) port)))
+                            (signals-p
+                             (lambda () (clim3:process-events port)))
+                            (not (signals-p
+                                  (lambda ()
+                                    (clim3:disconnect
+                                     (session-runner-zone first) port))))))))
+             (holds (bt:wait-on-semaphore started :timeout 20))
+             (setf threads
+                   (loop for zone in zones
+                         collect (let ((zone zone))
+                                   (bt:make-thread
+                                    (lambda ()
+                                      (let ((clim3-port:*several-runners-p* t))
+                                        (handler-case
+                                            (progn (clim3:connect zone port)
+                                                   (note :connected))
+                                          (error () (note :refused)))))
+                                    :name "waiter"))))
+             (holds (session-wait-until
+                     (lambda () (= (session-row-length port) waiters))
+                     10)
+                    "The threads that connect do not wait for the baton.")
+             (bt:signal-semaphore gate)
+             (dolist (thread (append threads
+                                     (list sleeper)
+                                     (mapcar #'session-runner-thread
+                                             (cons first runners))))
+               (join-thread-quietly thread 20)
+               (holds (not (bt:thread-alive-p thread))
+                      "The thread ~s does not end when the port is destroyed."
+                      thread))
+             (holds (equal results (make-list waiters :initial-element :refused))
+                    "Threads that waited to connect: ~s." results)
+             (holds (equal after '(t t t t t))
+                    "In the handler after the port was destroyed, of: it is ~
+                     destroyed, and again, a window is refused, events are ~
+                     refused, disconnecting does nothing: ~s"
+                    after)
+             (holds (every (lambda (zone) (null (clim3-ext:parent zone))) zones))
+             (holds-nothing-left port))
+        (bt:signal-semaphore gate)
+        (clim3:destroy-port port)))))
+
+;;; A thread has left the connecting of a window, and what undoes it as
+;;; well, so the window is half connected and nobody owes it anything.
+;;; Destroying the port takes it away.
+(defproperty session.a-port-is-destroyed-with-a-window-half-connected
+    ((place (gen-member :published :realized)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (done (bt:make-semaphore))
+        (gate (bt:make-semaphore))
+        (thrown-p nil)
+        (victim nil))
+    (flet ((hook (name)
+             (when (eq name place)
+               (throw 'left nil))))
+      (unwind-protect
+           (call-recording
+            'clim3-framebuffer::remove-zone-entry
+            (lambda (original port entry)
+              (when (and (eq (bt:current-thread) victim) (not thrown-p))
+                (setf thrown-p t)
+                (throw 'left nil))
+              (funcall original port entry))
+            (lambda ()
+              (setf victim
+                    (bt:make-thread
+                     (lambda ()
+                       (let ((clim3-framebuffer::*transition-hook* #'hook))
+                         (unwind-protect
+                              (catch 'left
+                                (clim3:connect zone port))
+                           (bt:signal-semaphore done))
+                         (bt:wait-on-semaphore gate :timeout 20)))
+                     :name "victim"))
+              (holds (bt:wait-on-semaphore done :timeout 20))
+              (let ((entry (clim3-framebuffer::find-zone-entry port zone)))
+                (holds (not (null entry))
+                       "The window is not half connected, so nothing is tried.")
+                (clim3:destroy-port port)
+                (holds (null (clim3-framebuffer::find-zone-entry port zone))
+                       "A window that was half connected outlives its port.")
+                (unless (null entry)
+                  (holds (not (clim3-framebuffer::realized-p entry)))))
+              (holds (null (clim3-ext:parent zone)))
+              (holds-nothing-left port)))
+        (bt:signal-semaphore gate)
+        (unless (null victim)
+          (join-thread-quietly victim 20))
+        (clim3:destroy-port port)))))
+
+;;; A thread that destroys a port is ended, or leaves, after it has marked
+;;; the port or after it has taken the windows out.  After the mark nothing
+;;; new is begun on the port: an event is not kept, a timer is canceled, a
+;;; window is refused.  If the thread has ended, the next call finishes; if
+;;; it lives, others leave it to that thread, which goes on when it calls
+;;; again.  Later than that the thread finishes where it leaves.
+(defproperty session.a-destruction-that-is-left-is-finished
+    ((place (gen-member :destroying :drained))
+     (way (gen-member :kill :throw)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (client (make-instance 'session-timer-client :function #'identity))
+        (done (bt:make-semaphore))
+        (again (bt:make-semaphore))
+        (finished (bt:make-semaphore))
+        (left-p nil)
+        (closes 0)
+        (thread nil))
+    (flet ((hook (name)
+             (when (and (eq name place) (not left-p))
+               (setf left-p t)
+               (if (eq way :kill)
+                   (end-this-thread)
+                   (throw 'left nil)))))
+      (unwind-protect
+           (progn
+             (wrap-function 'clim3-framebuffer:close-port 'session-closes
+                            (lambda (original port)
+                              (incf closes)
+                              (funcall original port)))
+             (clim3:connect zone port)
+             (setf thread
+                   (bt:make-thread
+                    (lambda ()
+                      (let ((clim3-framebuffer::*transition-hook* #'hook))
+                        (unwind-protect
+                             (catch 'left
+                               (clim3:destroy-port port))
+                          (bt:signal-semaphore done))
+                        (bt:wait-on-semaphore again :timeout 20)
+                        (clim3:destroy-port port)
+                        (bt:signal-semaphore finished)))
+                    :name "destroyer"))
+             (holds (bt:wait-on-semaphore done :timeout 20))
+             (holds left-p "The place ~s is not passed." place)
+             (holds (clim3-ext:destroyed-p port))
+             (holds (not (member port (clim3-port::existing-ports)))
+                    "A port that is being destroyed is still found.")
+             (clim3-ext:post-event port (list :call nil #'identity))
+             (holds (zerop (clim3-port::mailbox-count (clim3-ext:event-queue port)))
+                    "An event is kept for a port that is being destroyed.")
+             (holds (clim3-port:timer-cancelled-p
+                     (clim3:schedule client 3600 :port port))
+                    "A timer is set for a port that is being destroyed.")
+             (holds (handler-case (progn (clim3:connect (clim3:wrap) port) nil)
+                      (error () t))
+                    "A window is connected to a port that is being destroyed.")
+             (ecase place
+               (:drained
+                (holds-nothing-left port))
+               (:destroying
+                (holds (eq (session-destroy-stage port) :draining))
+                (holds (not (null (clim3-framebuffer::find-zone-entry port zone))))
+                (when (eq way :kill)
+                  (join-thread-quietly thread 20))
+                (holds (eq (clim3:destroy-port port) (eq way :kill))
+                       "The value does not say whether the port is destroyed.")
+                (ecase way
+                  (:kill
+                   (holds-nothing-left port))
+                  (:throw
+                   (holds (eq (session-destroy-stage port) :draining)
+                          "A thread finishes what a living thread is at.")
+                   (bt:signal-semaphore again)
+                   (holds (bt:wait-on-semaphore finished :timeout 20))
+                   (holds-nothing-left port)))))
+             (holds (null (clim3-ext:parent zone)))
+             (holds (= closes 1)
+                    "The connection is closed ~d times." closes))
+        (bt:signal-semaphore again)
+        (unless (null thread)
+          (join-thread-quietly thread 20))
+        (clim3:destroy-port port)
+        (unwrap-function 'clim3-framebuffer:close-port 'session-closes)))))
+
+;;; A thread that connects a window has passed the test whether the port
+;;; exists when another thread marks the port.  The window is refused, and
+;;; nothing of it appears after the windows have been taken out.  An event
+;;; and a timer from just before the mark go with the port; from just
+;;; after it, they are not taken.
+(defproperty session.a-window-is-refused-from-the-mark-on
+    ((late-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (at-entry (bt:make-semaphore))
+        (go-on (bt:make-semaphore))
+        (result nil)
+        (timer nil)
+        (client (make-instance 'session-timer-client :function #'identity))
+        (connecter nil)
+        (destroyer nil))
+    (flet ((send ()
+             (clim3-ext:post-event port (list :call nil #'identity))
+             (setf timer (clim3:schedule client 3600 :port port))))
+    (unwind-protect
+         (call-recording
+          'clim3-framebuffer::add-zone-entry
+          (lambda (original port entry)
+            (when (eq (bt:current-thread) connecter)
+              (bt:signal-semaphore at-entry)
+              (bt:wait-on-semaphore go-on :timeout 20))
+            (funcall original port entry))
+          (lambda ()
+            (setf connecter
+                  (bt:make-thread
+                   (lambda ()
+                     (let ((clim3-port:*several-runners-p* t))
+                       (setf result
+                             (handler-case
+                                 (progn (clim3:connect zone port)
+                                        :connected)
+                               (error () :refused)))))
+                   :name "connecter"))
+            (holds (bt:wait-on-semaphore at-entry :timeout 20))
+            (unless late-p
+              (send))
+            (setf destroyer
+                  (bt:make-thread (lambda () (clim3:destroy-port port))
+                                  :name "destroyer"))
+            (holds (session-wait-until
+                    (lambda () (eq (session-destroy-stage port) :draining))
+                    10)
+                   "The port is not marked while a thread connects.")
+            (when late-p
+              (send))
+            (bt:signal-semaphore go-on)
+            (join-thread-quietly connecter 20)
+            (join-thread-quietly destroyer 20)
+            (holds (eq result :refused)
+                   "A window that was begun before the mark: ~s." result)
+            (holds (null (clim3-ext:parent zone)))
+            (holds (eq (clim3-port:timer-cancelled-p timer) late-p)
+                   "A timer is canceled only if it comes after the mark.")
+            (holds-nothing-left port)))
+      (bt:signal-semaphore go-on)
+      (clim3:destroy-port port)))))

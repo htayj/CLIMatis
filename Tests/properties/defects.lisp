@@ -6503,6 +6503,43 @@
     (declare (ignore mark))
     (call-original mailbox thread 0)))
 
+(define-planted-defect session.a-port-left-half-destroyed-stays-so
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::begin-destruction)
+  (lambda (port)
+    (if (clim3-ext:destroyed-p port)
+        nil
+        (call-original port))))
+
+(define-planted-defect session.the-mailbox-of-a-port-that-is-destroyed-takes-events
+    (:suite :clim3.properties.session
+     :function clim3-port:close-mailbox)
+  (lambda (mailbox)
+    (clim3-port:wake-waiters mailbox)))
+
+(define-planted-defect session.a-window-half-connected-outlives-its-port
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::disconnect-every-zone)
+  (lambda (port)
+    (unless (some (lambda (entry)
+                    (eq (clim3-framebuffer::entry-state entry) :provisional))
+                  (clim3-framebuffer::zone-entries port))
+      (call-original port))))
+
+(define-planted-defect session.a-window-is-taken-by-a-port-that-is-marked
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::add-zone-entry)
+  (lambda (port entry)
+    (let ((destroyed-p (clim3-ext:destroyed-p port)))
+      (setf (clim3-ext:destroyed-p port) nil)
+      (unwind-protect (call-original port entry)
+        (setf (clim3-ext:destroyed-p port) destroyed-p)))))
+
+(define-planted-defect session.a-port-is-never-done
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::end-destruction)
+  (constantly nil))
+
 (define-planted-defect session.a-timer-that-nobody-handles-is-not-reported
     (:suite :clim3.properties.session
      :function clim3-framebuffer::report-waiting-timers)

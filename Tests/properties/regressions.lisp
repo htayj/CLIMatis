@@ -6524,3 +6524,36 @@
 
 (define-regression session.a-thread-that-leaves-takes-the-timers-of-its-run-along.due
   session.a-thread-that-leaves-takes-the-timers-of-its-run-along :return t)
+
+(define-regression session.a-port-is-destroyed-under-the-threads-that-use-it.both
+  session.a-port-is-destroyed-under-the-threads-that-use-it 1 1)
+
+(define-regression session.a-port-is-destroyed-under-the-threads-that-use-it.waiters
+  session.a-port-is-destroyed-under-the-threads-that-use-it 2 0)
+
+(define-regression session.a-port-is-destroyed-under-the-threads-that-use-it.runners
+  session.a-port-is-destroyed-under-the-threads-that-use-it 0 2)
+
+(define-regression session.a-window-is-refused-from-the-mark-on.after
+  session.a-window-is-refused-from-the-mark-on t)
+
+(define-regression session.a-window-is-refused-from-the-mark-on.before
+  session.a-window-is-refused-from-the-mark-on nil)
+
+(define-regression session.a-port-is-destroyed-with-a-window-half-connected.published
+  session.a-port-is-destroyed-with-a-window-half-connected :published)
+
+(define-regression session.a-port-is-destroyed-with-a-window-half-connected.realized
+  session.a-port-is-destroyed-with-a-window-half-connected :realized)
+
+(define-regression session.a-destruction-that-is-left-is-finished.ended-after-the-mark
+  session.a-destruction-that-is-left-is-finished :destroying :kill)
+
+(define-regression session.a-destruction-that-is-left-is-finished.left-after-the-mark
+  session.a-destruction-that-is-left-is-finished :destroying :throw)
+
+(define-regression session.a-destruction-that-is-left-is-finished.ended-after-the-windows
+  session.a-destruction-that-is-left-is-finished :drained :kill)
+
+(define-regression session.a-destruction-that-is-left-is-finished.left-after-the-windows
+  session.a-destruction-that-is-left-is-finished :drained :throw)

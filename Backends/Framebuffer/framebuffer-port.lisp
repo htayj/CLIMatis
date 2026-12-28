@@ -37,6 +37,10 @@
    ;; of the window and is not settled.  It changes with the lock of the
    ;; mailbox.
    (%reservations :initform '() :accessor reservations)
+   ;; NIL, :DRAINING while the port is being destroyed, then :DONE; and
+   ;; the thread that does it.  They change with the lock of the mailbox.
+   (%destroy-stage :initform nil :accessor destroy-stage)
+   (%destroyer :initform nil :accessor destroyer)
    ;; See baton.lisp.  It shares the lock of the mailbox of the port.
    (%baton :reader baton)
    ;; The time at which the event loop last asked for an event.
