@@ -360,20 +360,34 @@ table.
 A command table in which the command names are the elements of a
 list.
 
-\Defun {make-command-table} {\key commands inherit-from \newline
-  keystrokes menu}
+\Defun {make-command-table} {\key commands untypable-commands \newline
+  inherit-from keystrokes menu}
 
 Return a new command table.  Its commands, parents, keystrokes and menu
 items can not be changed.  Translators can be added, replaced and
 removed.  They are inherited in the same order as the keystrokes.
 \seechap{chap-presentations}
 
-\code{commands} is a list of command names.  \code{inherit-from} is a
-list of command tables.  The commands, the keystrokes, and the menus
-of these tables, and of the tables that they inherit from, are also in
-the new table.  The \emph{nearest} table is the new table itself,
-followed by the elements of \code{inherit-from} in order, followed by
-the tables that those inherit from, and so on.
+\code{commands} and \code{untypable-commands} are lists of command
+names.  A name in both lists is an error.  A command in the second list
+can not be typed.  For instance, the user can give the command
+\code{next-page} with the space bar but not by typing its name:
+
+\begin{verbatim}
+(make-command-table :commands '(quit)
+                    :untypable-commands '(next-page)
+                    :keystrokes '((((#\Space)) next-page)))
+\end{verbatim}
+
+\code{inherit-from} is a list of command tables.  The commands, the
+keystrokes, and the menus of these tables, and of the tables that they
+inherit from, are also in the new table.  The \emph{nearest} table is
+the new table itself, followed by the elements of \code{inherit-from}
+in order, followed by the tables that those inherit from, and so on.
+The nearest table that gives a command name itself determines whether
+the command can be typed.  Thus, listing \code{next-page} in
+\code{commands} of a table that inherits from the one above lets the
+user type it as well as use the space bar.
 
 \code{keystrokes} is a list of elements of the form
 \code{(\textit{sequence} \textit{action})} where \textit{sequence} is
@@ -393,6 +407,16 @@ another one.
 
 Return \emph{true} if and only if \code{command-name} is in
 \code{command-table}.
+
+\Defgeneric {command-typable-p} {command-name command-table}
+
+Return \emph{true} if and only if \code{command-name} is in
+\code{command-table} and can be typed when enabled.  The default method
+calls \code{command-name-in-table-p}.
+
+Whether a command can be typed does not affect whether it is active.
+\code{map-over-command-names} visits both kinds.  Keystrokes, menus,
+gadgets, and translators can supply either kind of action.
 
 \Defgeneric {map-over-command-names} {function command-table}
 
@@ -512,9 +536,10 @@ The presentations of the values have the option \code{:wrap t}, so that,
 for example, a long printed name can take several visual lines in the
 transcript of an \code{interactor-pane}.
 
-An application that wants its users to type forms puts this command into
-its command table.  Where a command is expected, the user can then type
-a form instead.  Without it, a form is wrong input.
+An application that wants its users to type forms puts this command in
+\code{commands} of its command table.  Where a command is expected,
+the user can then type a form instead.  If \code{evaluate-form} is not
+active or can not be typed, a form is wrong input.
 
 \begin{itemize}
 \item A colon at the start says that a command follows, and a comma that

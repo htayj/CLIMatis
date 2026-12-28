@@ -554,6 +554,14 @@ returned as long as the display server has that text.
 
 Return the contents of the selection as a string, or \code{nil}.
 
+\Defun {clim3-ext:text-of-contents} {object kind}
+
+Return the transferable string for the two values returned by
+\code{clipboard}, or \code{nil} if \code{kind} is \code{nil}.  When
+\code{kind} is \code{:text}, return \code{object} itself; when
+\code{kind} is \code{:object}, convert it to a transferable string as
+\code{(setf clipboard)} does.
+
 \Deferror {clipboard-refused}
 
 An error condition that a port can signal when it refuses to write to a

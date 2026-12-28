@@ -197,6 +197,11 @@ respectively.  A command text starts with the command name.  Required
 arguments are parsed according to their declared types.
 \seechap{chap-command-loop}
 
+Only the names of active commands that can be typed are read from text,
+completed, and offered in the list of names.  A command that can not be
+typed still has a presentation.  Its text shows the name and arguments
+as usual, but the text alone does not stand for the action.
+
 \Defclass {blank-area-type}
 
 \Defptype {blank-area} {}
@@ -483,8 +488,8 @@ because it is called for every key.  It has no influence on whether the
 text is wrong or incomplete, so the sentence for a word that is the
 beginning of a name is only shown when the user presses the return key.
 
-The method for \code{command-name} says so if the command is in the
-command table but disabled.
+The method for \code{command-name} says so if the command can be typed
+but is disabled.
 
 This function is not called for an object that has a name but is refused
 by a type such as \code{satisfying}.
