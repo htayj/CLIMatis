@@ -4560,7 +4560,8 @@
 
 (define-planted-defect threads.each-has-fonts-of-its-own
     (:suite :clim3.properties.threads :function clim3-fonts::remember)
-  (lambda (key value table)
+  (lambda (key value table &optional limit)
+    (declare (ignore limit))
     (sleep 1/1000)
     (setf (gethash key table) value)))
 
