@@ -151,6 +151,46 @@
                (holds (null (clim3-ext:window-focused-p port root))))
           (clim3:disconnect root port))))))
 
+;;; It counts the windows that it was asked to open.
+(defclass refusing-window-port (test-port)
+  ((refusing-p :initform nil :accessor refusing-window-p)
+   (attempts :initform 0 :accessor window-attempts)))
+
+(defmethod clim3-framebuffer:realize-zone-entry :before
+    ((port refusing-window-port) entry width height)
+  (declare (ignore entry width height))
+  (incf (window-attempts port))
+  (when (refusing-window-p port)
+    (error "There is no window.")))
+
+(defproperty backends.failed-reopening-is-not-tried-again
+    ((updates (gen-integer-in 1 4)))
+    (:suite :clim3.properties.backends :cost :window)
+  (let* ((port (make-instance 'refusing-window-port))
+         (clim3:*port* port)
+         (root (clim3:window (clim3:wrap))))
+    (clim3:connect root port)
+    (clim3-framebuffer:destroy-zone-entry
+     port (clim3-framebuffer:find-zone-entry port root))
+    (clim3-ext:post-event
+     port (list :closed (clim3-framebuffer:find-zone-entry port root)))
+    (handler-bind ((clim3:close-requested
+                     (lambda (condition)
+                       (declare (ignore condition))
+                       (invoke-restart 'continue))))
+      (clim3-framebuffer:call-posted-function port))
+    (setf (refusing-window-p port) t)
+    (holds (handler-case (progn (clim3-framebuffer:update-entries port) nil)
+             (error () t)))
+    (setf (refusing-window-p port) nil)
+    (loop repeat updates do (clim3-framebuffer:update-entries port))
+    (holds (= (window-attempts port) 2))
+    (clim3:disconnect root port)
+    (clim3:connect root port)
+    (holds (= (window-attempts port) 3))
+    (holds (test-entry-alive (clim3-framebuffer:find-zone-entry port root)))
+    (clim3:disconnect root port)))
+
 (defclass changing-clipboard-port (clipboard-port)
   ((reads :initform 0 :accessor clipboard-reads)))
 
