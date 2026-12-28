@@ -5190,6 +5190,12 @@
   (:gem 4 (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
   nil nil)
 
+(define-regression keyboard.a-hint-is-a-click.above-what-covers-it
+  keyboard.a-hint-is-a-click
+  (:gem 0 (:pile ((:gem 5 (:pile ((:corner (:brick 20 20 (:gem 1 (:empty))))
+                                  (:pan (:gem 0 (:empty)))))))))
+  () (((or :types (salary dog)) nil)) nil nil)
+
 (define-regression keyboard.a-hint-is-a-click.focus-around-something
   keyboard.a-hint-is-a-click
   (:field (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
