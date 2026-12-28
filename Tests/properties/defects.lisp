@@ -5935,3 +5935,17 @@
      :function clim3-application::release-unclaimed-entry)
   (lambda (entry)
     (clim3-application::release-entry entry)))
+
+(define-planted-defect application.a-call-goes-to-whoever-takes-it
+    (:suite :clim3.properties.application
+     :function clim3:call-in-application)
+  (lambda (application function)
+    (let ((clim3-port:*call-thread* nil)
+          (port (clim3:port application)))
+      (if (or (null port)
+              (null (clim3-application::find-entry application)))
+          nil
+          (clim3:call-in-event-loop
+           port
+           (lambda ()
+             (clim3-application::call-as-application application function)))))))

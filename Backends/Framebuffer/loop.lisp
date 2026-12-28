@@ -19,15 +19,18 @@
   (and (not (null (assoc thread (runners port) :test #'eq)))
        (bt:thread-alive-p thread)))
 
-;;; An event for no window belongs to the thread that posts it if that
-;;; thread runs the event loop, and otherwise to whoever takes it.
+;;; An event for no window belongs to the thread that it is posted for, or
+;;; else to the thread that posts it if that thread runs the event loop,
+;;; and otherwise to whoever takes it.
 (defmethod clim3-ext:post-event ((port framebuffer-port) event)
   (let ((thread (bt:current-thread)))
     (clim3-port:mailbox-push
      (clim3-ext:event-queue port) event
-     :token (if (and (null (second event)) (active-runner-p port thread))
-		thread
-		nil))))
+     :token (cond ((not (null (second event))) nil)
+		  ((not (null clim3-port:*call-thread*))
+		   clim3-port:*call-thread*)
+		  ((active-runner-p port thread) thread)
+		  (t nil)))))
 
 ;;; Return the zone entry that EVENT, which is in the mailbox of PORT, is for,
 ;;; or NIL if it is for no window or for one that is gone.  Any thread can call

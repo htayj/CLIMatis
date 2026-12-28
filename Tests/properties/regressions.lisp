@@ -5876,3 +5876,6 @@
 
 (define-regression application.a-start-that-is-left-leaves-one-owner.not-claimed
   application.a-start-that-is-left-leaves-one-owner nil)
+
+(define-regression application.a-call-runs-in-the-thread-of-its-application.three
+  application.a-call-runs-in-the-thread-of-its-application 3)

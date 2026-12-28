@@ -2,7 +2,7 @@
   (:use #:common-lisp)
   (:import-from #:clim3-zone #:unmark #:+layout-needed+)
   (:export
-   #:*several-runners-p*
+   #:*several-runners-p* #:*call-thread*
    #:*application-thread-function*
    #:call-as-runner
    #:call-holding-baton

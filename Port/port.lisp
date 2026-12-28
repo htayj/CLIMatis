@@ -242,6 +242,10 @@
 ;;; applications on it, at the same time.  Only tests bind it for now.
 (defvar *several-runners-p* nil)
 
+;;; The thread that a function that is posted for no window is for, or
+;;; NIL.  See CALL-IN-APPLICATION.
+(defvar *call-thread* nil)
+
 ;;; A function that returns the thread of the current application, or NIL.
 (defvar *application-thread-function* (constantly nil))
 

@@ -165,13 +165,22 @@
 ;;; not wait.  Return true if FUNCTION has been posted, and NIL if
 ;;; APPLICATION is not running.  FUNCTION is not called if the application
 ;;; exits first.
+;;;
+;;; An application whose thread has not started yet is not running.  The
+;;; function is posted for the thread of the application, so no other
+;;; thread that looks after the same port calls it, and it is called only
+;;; if that thread still runs the application then.
 (defun clim3:call-in-application (application function)
-  (let ((entry (find-entry application))
-	(port (port application)))
-    (if (or (null entry) (null port))
+  (let* ((entry (find-entry application))
+	 (port (port application))
+	 (thread (if (null entry) nil (entry-thread entry))))
+    (if (or (null port) (null thread))
 	nil
-	(clim3:call-in-event-loop
-	 port
-	 (lambda ()
-	   (when (eq (find-entry application) entry)
-	     (call-as-application application function)))))))
+	(let ((clim3-port:*call-thread* thread))
+	  (clim3:call-in-event-loop
+	   port
+	   (lambda ()
+	     (when (and (eq (find-entry application) entry)
+			(eq (entry-thread entry)
+			    (bordeaux-threads:current-thread)))
+	       (call-as-application application function))))))))

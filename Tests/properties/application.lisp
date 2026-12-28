@@ -263,6 +263,8 @@ which gets the original function as its first argument."
     (holds (null (clim3-application::entry-thread entry)))
     (holds (null (clim3:find-application 'started-application)))
     (holds (null (applications-of 'started-application)))
+    (holds (null (clim3:call-in-application application (constantly nil)))
+           "A function is posted for an application that has no thread yet.")
     (holds (signals-error-p
             (lambda () (clim3:run-application application :port port))))
     (unless (null port)
@@ -781,3 +783,72 @@ and the command is one of that other one."
                 (sb-thread:join-thread child :default nil :timeout 20)))
             (holds (null (entry)))
             (holds (null (clim3:port application))))))))))
+
+;;; Two applications run on one port, each in its thread.  A function that
+;;; is posted for one of them is called in its thread, also while that
+;;; thread is busy and the other has nothing to do.
+(defproperty application.a-call-runs-in-the-thread-of-its-application
+    ((calls (gen-integer-in 1 4)))
+    (:suite :clim3.properties.application)
+  (let ((port (clim3:make-port :test))
+        (first (make-instance 'listed-application))
+        (second (make-instance 'other-listed-application))
+        (several-p clim3-port:*several-runners-p*)
+        (gate (bt:make-semaphore))
+        (busy (bt:make-semaphore))
+        (lock (bt:make-lock "calls"))
+        (seen '())
+        (threads '()))
+    (flet ((run (application)
+             (let ((thread (clim3:run-application
+                            application :port port :new-process t)))
+               (holds (session-wait-until (lambda () (opened-p application)) 5))
+               (push thread threads)
+               thread)))
+      (call-with-application-list
+       (lambda ()
+         (call-with-thread-start
+          (lambda (original function name)
+            (funcall original
+                     (lambda () (ignore-errors (funcall function)))
+                     name))
+          (lambda ()
+            (unwind-protect
+                 (progn
+                   (setf clim3-port:*several-runners-p* t)
+                   (let ((thread (run first)))
+                     (run second)
+                     (holds (clim3:call-in-application
+                             first
+                             (lambda ()
+                               (bt:signal-semaphore busy)
+                               (bt:wait-on-semaphore gate :timeout 20))))
+                     (holds (bt:wait-on-semaphore busy :timeout 20))
+                     (dotimes (i calls)
+                       (let ((i i))
+                         (holds (clim3:call-in-application
+                                 first
+                                 (lambda ()
+                                   (bt:with-lock-held (lock)
+                                     (push (cons i (bt:current-thread))
+                                           seen)))))))
+                     ;; The other thread has time to take what is not its own.
+                     (sleep 1/5)
+                     (holds (null seen)
+                            "A function for an application was called in ~
+                             the thread of another.")
+                     (bt:signal-semaphore gate)
+                     (holds (session-wait-until
+                             (lambda () (= (length seen) calls)) 5))
+                     (holds (equal (reverse seen)
+                                   (loop for i from 0 below calls
+                                         collect (cons i thread))))))
+              (bt:signal-semaphore gate)
+              (dolist (application (list first second))
+                (clim3:call-in-application
+                 application
+                 (lambda () (clim3:exit-application application))))
+              (dolist (thread threads)
+                (sb-thread:join-thread thread :default nil :timeout 20))
+              (setf clim3-port:*several-runners-p* several-p)
+              (clim3:destroy-port port)))))))))
