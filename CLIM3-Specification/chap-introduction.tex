@@ -24,7 +24,28 @@ that we have merged three concepts: \emph{sheet}, \emph{output-record}
 and \emph{design} (to some degree).\mfigIntroUnification{}
 
 Because both \clim{} and \sysname{} are work in progress, the
-terminology of this document should be considered preliminary.  
+terminology of this document should be considered preliminary.
+
+\section{\cl{} implementations}
+\label{sec-implementations}
+
+SBCL is the primary \cl{} implementation for \sysname{}: it supports the
+full library, including the Wayland and X11 display backends
+(\code{:sdl} and \code{:clx-framebuffer}), Fontconfig font lookup, and
+image file reading and writing.
+
+Clozure CL (tested on x86-64 Linux, version 1.13) is supported for
+headless use, covering the core library through \code{clim3-application}
+and the offscreen \code{clim3-framebuffer} backend (layout, painting,
+bidirectional text, paragraphs, streams, tables, presentations,
+commands, dialogs, and inspection).  Unicode character properties and
+NFC pair normalization are loaded from ICU via CFFI; set the environment
+variable \code{CLIM3\_ICU\_LIBRARY} to the versioned \code{libicuuc.so}
+file before loading \code{clim3-characters}.  Fontconfig queries are not
+used on Clozure CL, so only registered font families and font files in
+\code{CLIM3\_FONT\_PATH} are available.  The Wayland and X11 display
+backends (\code{:sdl} and \code{:clx-framebuffer}) and the image file
+decoder are not supported on Clozure CL.  
 
 
 
