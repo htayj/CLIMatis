@@ -466,6 +466,18 @@
 (define-regression events.clx-caps-lock-is-not-for-shortcuts.typed-with-shift
   events.clx-caps-lock-is-not-for-shortcuts 0 #x03)
 
+(define-regression backends.no-call-after-a-memory-fault.while-advancing
+  backends.no-call-after-a-memory-fault :advance :memory-fault)
+
+(define-regression backends.no-call-after-a-memory-fault.while-preparing
+  backends.no-call-after-a-memory-fault :prepare :memory-fault)
+
+(define-regression backends.no-call-after-a-memory-fault.error-while-waiting
+  backends.no-call-after-a-memory-fault :wait :error)
+
+(define-regression backends.no-window-is-destroyed-after-a-memory-fault.fault
+  backends.no-window-is-destroyed-after-a-memory-fault :memory-fault)
+
 (define-regression backends.failed-reopening-is-not-tried-again.two-updates
   backends.failed-reopening-is-not-tried-again 2)
 

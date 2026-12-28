@@ -83,6 +83,135 @@
         (lambda () (clim3-sdl::driver-main driver (clim3-sdl::make-promise))))))
     (5am:is-false waited-p)))
 
+;;; An output that fails in one step, and that knows how often it was called.
+(defclass failing-output (clim3-sdl::output)
+  ((failure :initarg :failure :reader output-failure)
+   (calls :initform '() :accessor output-calls)))
+
+(defun call-failing-output (output step)
+  (push step (output-calls output))
+  (funcall (output-failure output) step)
+  nil)
+
+(defmethod clim3-sdl::advance ((output failing-output))
+  (call-failing-output output :advance))
+
+(defmethod clim3-sdl::prepare ((output failing-output))
+  (call-failing-output output :prepare))
+
+(defun call-without-sdl (wait function)
+  "Call FUNCTION, which can run DRIVER-MAIN in this thread. WAIT is called without
+arguments when the driver would wait for events."
+  (let ((thread (bt:current-thread)))
+    (flet ((here (replacement)
+             (lambda (original &rest arguments)
+               (if (eq (bt:current-thread) thread)
+                   (funcall replacement)
+                   (apply original arguments)))))
+      (call-with-replaced
+       'clim3-sdl::initialize-sdl (here (constantly t))
+       (lambda ()
+         (call-with-replaced
+          'clim3-sdl::sdl-quit (here (constantly nil))
+          (lambda ()
+            (call-with-replaced
+             'clim3-sdl::sdl-wait-event-timeout (here wait) function))))))))
+
+(defun planned-condition (kind)
+  (ecase kind
+    (:memory-fault (make-condition 'sb-sys:memory-fault-error :address 0))
+    (:error (make-condition 'clim3-sdl:sdl-error :message "planned"))))
+
+;;; One window fails, and somebody gives the driver a command just before that.
+;;; After a memory fault, or if nothing handles the error, the driver ends.
+(defproperty backends.no-call-after-a-memory-fault
+    ((place (gen-member :advance :prepare :wait)) (kind (gen-member :memory-fault :error)))
+    (:suite :clim3.properties.backends)
+  (let* ((clim3-sdl::*broken-p* nil)
+         (clim3-sdl::*activity* clim3-sdl::*activity*)
+         (driver (clim3-sdl::make-driver))
+         (mailbox (clim3-port:make-mailbox))
+         (promise (clim3-sdl::make-promise))
+         (ends-p (or (eq place :wait) (eq kind :memory-fault)))
+         (failed-p nil)
+         (calls-after 0)
+         (waits 0))
+    (labels ((fail (step)
+               (cond (failed-p
+                      (incf calls-after))
+                     ((eq step place)
+                      (setf failed-p t)
+                      (push (cons (constantly '()) promise)
+                            (clim3-sdl::driver-commands driver))
+                      (error (planned-condition kind)))))
+             (wait ()
+               (incf waits)
+               (fail :wait)
+               (setf (clim3-sdl::driver-stop-p driver) t)
+               nil))
+      (let ((natives (loop for id from 1 to 2
+                           collect (clim3-sdl::make-native-window
+                                    :id id :entry id :mailbox mailbox
+                                    :output (make-instance 'failing-output
+                                              :window nil :failure #'fail)))))
+        (dolist (native natives)
+          (setf (gethash (clim3-sdl::native-window-id native)
+                         (clim3-sdl::driver-windows driver))
+                native))
+        (call-without-sdl #'wait
+                          (lambda ()
+                            (clim3-sdl::driver-main driver (clim3-sdl::make-promise))))
+        (holds failed-p)
+        (holds (= (clim3-sdl::driver-error-count driver) 1))
+        (holds (eq ends-p clim3-sdl::*broken-p*))
+        (holds (eq ends-p (zerop calls-after)))
+        (holds (= waits (if (and ends-p (not (eq place :wait))) 0 1)))
+        ;; The driver ends in any case.
+        (holds (clim3-sdl::driver-finished-p driver))
+        (holds (clim3-sdl::promise-done-p promise))
+        (holds (typep (clim3-sdl::promise-error promise) 'clim3-sdl:sdl-error))
+        (holds (every #'clim3-sdl::native-window-lost-p natives))
+        (holds (null (set-exclusive-or '((:lost 1) (:lost 2))
+                                       (loop repeat 2
+                                             collect (clim3-port:mailbox-pop mailbox))
+                                       :test #'equal)))))))
+
+(defproperty backends.no-window-is-destroyed-after-a-memory-fault
+    ((kind (gen-member :memory-fault :error)))
+    (:suite :clim3.properties.backends)
+  (let ((clim3-sdl::*broken-p* nil)
+        (driver (clim3-sdl::make-driver))
+        (promise (clim3-sdl::make-promise))
+        (window (cffi:make-pointer 1))
+        (destroyed '()))
+    (call-with-replaced
+     'clim3-sdl::sdl-create-window
+     (lambda (original &rest arguments)
+       (declare (ignore original arguments))
+       window)
+     (lambda ()
+       (call-with-replaced
+        'clim3-sdl::sdl-destroy-window
+        (lambda (original pointer)
+          (declare (ignore original))
+          (push pointer destroyed))
+        (lambda ()
+          (call-with-replaced
+           'clim3-sdl::make-output
+           (lambda (original &rest arguments)
+             (declare (ignore original arguments))
+             (error (planned-condition kind)))
+           (lambda ()
+             (clim3-sdl::run-command
+              driver
+              (lambda ()
+                (clim3-sdl::create-native-window
+                 driver "" 1 1 :automatic nil nil (constantly t)))
+              promise)))))))
+    (holds (= (length destroyed) (if (eq kind :error) 1 0)))
+    (holds (eq clim3-sdl::*broken-p* (eq kind :memory-fault)))
+    (holds (typep (clim3-sdl::promise-error promise) 'clim3-sdl:sdl-error))))
+
 ;;; The close comes after the caller's check, before the driver runs the command.
 (defproperty backends.commands-are-for-the-same-live-window
     ((change (gen-member :none :destroyed :replaced)))

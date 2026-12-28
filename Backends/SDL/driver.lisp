@@ -411,7 +411,8 @@
       (sdl-failure "SDL_CreateWindow"))
     (let* ((output (handler-case (make-output driver window presentation)
 		     (error (condition)
-		       (sdl-destroy-window window)
+		       (unless (typep condition 'sb-sys:memory-fault-error)
+			 (sdl-destroy-window window))
 		       (error condition))))
 	   (native (make-native-window :id (sdl-get-window-id window)
 				       :pointer window
@@ -618,9 +619,12 @@
       (sdl-failure "SDL_RegisterEvents"))
     (setf (driver-wake-type driver) type)))
 
+;;; The driver goes on after an error, but not after a memory fault.
 (defun note-error (driver condition)
   (incf (driver-error-count driver))
-  (setf (driver-last-error driver) (princ-to-string condition)))
+  (setf (driver-last-error driver) (princ-to-string condition))
+  (when (typep condition 'sb-sys:memory-fault-error)
+    (note-broken driver)))
 
 (defun fulfill-with-loss (promise)
   (fulfill promise '()
@@ -680,8 +684,6 @@
 (defun try-to-translate-event (driver event)
   (note-activity "translating an event")
   (handler-case (translate-event driver event)
-    (sb-sys:memory-fault-error ()
-      (note-broken driver))
     (error (condition)
       (note-error driver condition))))
 
@@ -711,12 +713,13 @@
 	(when (driver-finished-p driver)
 	  (return))
 	(run-commands driver)
-	(when (driver-finished-p driver)
-	  (return))
 	(advance-windows driver)
 	;; If nothing is to be prepared, the time limit is only there in case
 	;; an event that was meant to wake us up got lost.
 	(let ((limit (prepare-windows driver 1000)))
+	  ;; Each of the three can have ended in a memory fault.
+	  (when (driver-finished-p driver)
+	    (return))
 	  (note-activity "waiting for events")
 	  (when (sdl-wait-event-timeout event limit)
 	    (try-to-translate-event driver event)
@@ -731,11 +734,15 @@
 	  (setf *broken-p* t))))))
 
 ;;; If the thread ends in any other way than by returning, nobody knows what
-;;; state SDL is in.
+;;; state SDL is in.  An error that nothing else handles ends it as well,
+;;; because every window would be frozen while the driver is in the debugger.
 (defun driver-main (driver promise)
   (let ((returned-p nil))
-    (unwind-protect (progn (run-driver driver promise)
-			   (setf returned-p t))
+    (unwind-protect
+	 (handler-case (progn (run-driver driver promise)
+			      (setf returned-p t))
+	   (serious-condition (condition)
+	     (note-error driver condition)))
       (unless returned-p
 	(note-broken driver)
 	(unless (promise-done-p promise)
