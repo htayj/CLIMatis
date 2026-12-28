@@ -4559,11 +4559,13 @@
     (call-original damage width height width height)))
 
 (define-planted-defect damage.interrupted-updates-are-thought-to-be-finished
-    (:suite :clim3.properties.damage :function clim3-framebuffer::repaint-entry)
-  (lambda (entry old-skeleton skeleton find-damage width height force)
-    (unwind-protect
-         (call-original entry old-skeleton skeleton find-damage width height force)
-      (setf (clim3-framebuffer::hierarchy entry) skeleton))))
+    (:suite :clim3.properties.damage :function clim3-framebuffer::update-entry-once)
+  (lambda (entry force)
+    (let ((skeleton (clim3-framebuffer::hierarchy entry)) (finished-p nil))
+      (unwind-protect (multiple-value-prog1 (call-original entry force)
+                        (setf finished-p t))
+        (unless finished-p
+          (setf (clim3-framebuffer::hierarchy entry) skeleton))))))
 
 (define-planted-defect buffers.the-edge-is-not-reported
     (:suite :clim3.properties.buffers :function clim3-sdl::contents-size-p)
