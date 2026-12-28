@@ -1330,7 +1330,10 @@ scope that it began with."
       (:answer (note-waiting (alexandria:lastcar activation) nil)
        (clim3:supply 1))
       (:reply (clim3:supply "text"))
-      (:abort (note-waiting loop-scope nil)
+      ;; In a posted function this does not abandon the command that is waiting.
+      (:abort (note-waiting (find-if (lambda (scope) (member (first scope) '(:loop :posted)))
+                                     *scopes*)
+                            nil)
        (clim3:abort))
       (:question (wait-in-scope :question (format nil "Question ~D" argument)))
       (:command (wait-in-scope :command argument))
