@@ -728,7 +728,7 @@
 
 (defparameter *focusable-kinds*
   '(:button :butcon :toggle :slider :radio-box :check-box :list-box :long-list :option-pane
-    :heading :bar-action :divider :text-field :wrong-field :text-editor))
+    :heading :bar-action :divider :automatic-scroller :text-field :wrong-field :text-editor))
 
 (defparameter *selecting-kinds* '(:toggle :radio-box :check-box :list-box :long-list))
 
@@ -751,6 +751,8 @@ next key is for is also selected."
                                         :menu '(("File" ("Open" probe-none))
                                                 ("Run" probe-none)))))
             (:divider (clim3-gadgets:hsplit (list (clim3:brick 30 40) (clim3:brick 30 40))))
+            (:automatic-scroller
+             (clim3-gadgets:scroller (clim3:brick 300 200) :bars :when-needed))
             (:text-field (clim3-gadgets:text-field :value "ab"))
             (:wrong-field (clim3-gadgets:text-field :value "ab" :wrong-range '(0 . 1)))
             (:text-editor (clim3-gadgets:text-editor :value "ab")))))

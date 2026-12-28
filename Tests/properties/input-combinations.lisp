@@ -141,17 +141,26 @@
 (define-regression input-combinations.the-restored-request-follows-the-focus.throw
   input-combinations.the-restored-request-follows-the-focus 7 t)
 
-(defun drag-to-number (number)
+(defun drag-to-number (field number click-p)
   (flet ((point (value)
            (let ((zone (find value (zones-in 'clim3:standard-presentation (picker-zone))
                              :key #'clim3:gem)))
              (multiple-value-bind (x y) (zone-origin zone)
                (clim3-framebuffer:handle-pointer-position
                 (edge-entry) (+ x (floor (clim3:width zone) 2)) (+ y (floor (clim3:height zone) 2)))))))
-    (point 1)
-    (clim3-framebuffer:handle-button-press (edge-entry) 1 0)
-    (unwind-protect (point number)
-      (clim3-framebuffer:handle-button-release (edge-entry) 1 0))))
+    (point (if click-p number 1))
+    (let ((before (clim3-gadgets:value field))
+          (picker (picker-zone)))
+      (clim3-framebuffer:handle-button-press (edge-entry) 1 0)
+      (unwind-protect
+           (progn
+             ;; Without the drag translator a click inserts on the press.
+             (holds (equal before (clim3-gadgets:value field)))
+             (unless click-p
+               (point number)
+               (holds (eq field (clim3:focused-zone (edge-window))))
+               (holds (eq picker (picker-zone)))))
+        (clim3-framebuffer:handle-button-release (edge-entry) 1 0)))))
 
 ;;; A picker never answers a request, not even the one for its own field.
 (defproperty input-combinations.a-picker-inserts-in-its-own-field
@@ -182,9 +191,7 @@
                                      :name 'pick-by-dragging :from-type 'picked-number
                                      :destination-type 'picked-number :to-type 'picked-number
                                      :function (lambda (from to) (declare (ignore from)) to)))
-                                  (if (eq way :drag)
-                                      (click-on-number number)
-                                      (drag-to-number number))
+                                  (drag-to-number field number (eq way :drag))
                                   number))
                                (:target (choose-with-keys 1)))))
                  (settle)

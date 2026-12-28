@@ -2423,9 +2423,10 @@
 
 (define-planted-defect modal.other-windows-are-not-blocked
     (:suite :clim3.properties.modal :function clim3-framebuffer::input-layer)
-  (lambda (entry)
-    (let ((zone (clim3-framebuffer:zone entry)))
-      (values (if (typep zone 'clim3:window) (first (clim3-ext:layers zone)) nil)
+  (lambda (entry &key for-focus)
+    (let* ((zone (clim3-framebuffer:zone entry))
+           (layers (when (typep zone 'clim3:window) (clim3-ext:layers zone))))
+      (values (if for-focus (find-if #'clim3-layout::suspends-focus-p layers) (first layers))
               nil))))
 
 (define-planted-defect modal.commands-can-be-supplied
@@ -3648,6 +3649,11 @@
     (:suite :clim3.properties.dragging :function clim3-presentation::presentations-at)
   (lambda (drag hpos vpos)
     (reverse (call-original drag hpos vpos))))
+
+(define-planted-defect dragging.feedback-takes-the-focus
+    (:suite :clim3.properties.dragging
+     :method (clim3-layout::suspends-focus-p (clim3-presentation::drag-layer)))
+  (constantly t))
 
 (define-planted-defect dragging.layer-stays
     (:suite :clim3.properties.dragging :function clim3-ext:remove-layer)

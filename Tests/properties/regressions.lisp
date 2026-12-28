@@ -2820,6 +2820,12 @@
   ((integer clim3:command :select 0 t probe-none))
   () 3 (probe-none) 0 :click)
 
+(define-regression dragging.feedback-leaves-the-focus-alone.release
+  dragging.feedback-leaves-the-focus-alone nil)
+
+(define-regression dragging.feedback-leaves-the-focus-alone.escape
+  dragging.feedback-leaves-the-focus-alone t)
+
 (define-regression dragging.agrees-with-reference.inner-destination
   dragging.agrees-with-reference
   ((3 0) (0 0) (0 0) (0 0)) () ((integer creature clim3:command 0 t probe-none)) ()

@@ -28,8 +28,9 @@
 ;;; Return the most recent layer, or NIL if there is none, and as a second
 ;;; value true if ENTRY gets no input because that layer is in some other
 ;;; window.
-(defun input-layer (entry)
-  (let ((layer (first (clim3-ext:layers (port entry)))))
+(defun input-layer (entry &key for-focus)
+  (let* ((layers (clim3-ext:layers (port entry)))
+	 (layer (if for-focus (find-if #'clim3-layout::suspends-focus-p layers) (first layers))))
     (cond ((null layer)
 	   (values nil nil))
 	  ((eq (clim3-ext:parent layer) (zone entry))
@@ -198,7 +199,7 @@
 ;;; If a layer has been opened or closed since the last time, move the
 ;;; focus, and return true.  The zone that gets it back is not asked.
 (defun refresh-focus-layer (entry)
-  (multiple-value-bind (layer blocked-p) (input-layer entry)
+  (multiple-value-bind (layer blocked-p) (input-layer entry :for-focus t)
     (cond ((or blocked-p (eq layer (focus-layer entry)))
 	   nil)
 	  (t
@@ -278,7 +279,8 @@
 (defun focus-path (entry)
   (refresh-focus entry)
   (let ((zone (focused-zone entry)))
-    (if (null zone)
+    ;; A drag keeps the focus, but keys still go only to the input layer.
+    (if (or (null zone) (not (reachable-p entry zone)))
 	(list (or (input-layer entry) (zone entry)))
 	(cons zone (ancestors zone)))))
 

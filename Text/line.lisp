@@ -144,12 +144,11 @@
   (incf (version row))
   (invalidate-row row))
 
-(defun append-chars (row string start end style color)
+;;; Add the characters to the last one of ITEMS if it is a run of the same kind.
+(defun add-to-runs (items string start end style color)
   (when (< start end)
-    (let* ((items (items row))
-	   (count (length items))
-	   (last (if (zerop count) nil (aref items (1- count))))
-	   (count-added (- end start)))
+    (let* ((count (length items))
+	   (last (if (zerop count) nil (aref items (1- count)))))
       (unless (and (typep last 'run)
 		   (eq (style last) style)
 		   (eq (color last) color))
@@ -157,14 +156,18 @@
 	(vector-push-extend last items))
       (let* ((chars (chars last))
 	     (old-length (length chars))
-	     (new-length (+ old-length count-added)))
+	     (new-length (+ old-length (- end start))))
 	(when (> new-length (array-dimension chars 0))
 	  (adjust-array chars (max new-length
 				   (* 2 (array-dimension chars 0)))))
 	(setf (fill-pointer chars) new-length)
-	(replace chars string :start1 old-length :start2 start :end2 end))
-      (incf (column row) count-added)
-      (note-row-changed row))))
+	(replace chars string :start1 old-length :start2 start :end2 end)))))
+
+(defun append-chars (row string start end style color)
+  (when (< start end)
+    (add-to-runs (items row) string start end style color)
+    (incf (column row) (- end start))
+    (note-row-changed row)))
 
 ;;; Return the number of characters that ZONE counts as when it is in a row.
 (defgeneric columns-of (zone))

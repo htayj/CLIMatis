@@ -42,6 +42,10 @@
 (defclass drag-layer (clim3-ext:layer)
   ((%drag :initarg :drag :reader drag)))
 
+;;; Suspending the focus would dismiss the very picker being dragged in.
+(defmethod clim3-layout::suspends-focus-p ((layer drag-layer))
+  nil)
+
 (defmethod clim3:cursor ((zone drag-layer))
   (if (null (target (drag zone))) :not-allowed :move))
 

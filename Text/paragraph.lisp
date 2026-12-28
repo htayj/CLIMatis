@@ -240,15 +240,15 @@
   (let ((items (items paragraph)))
     (if (notany #'inline-line-p items)
 	items
-	(let ((row (make-instance 'line :style (style paragraph)))
+	(let ((expanded (make-array (length items) :adjustable t :fill-pointer 0))
 	      (index 0)
 	      (spans '()))
 	  (flet ((add (item)
 		   (incf index (item-length item))
 		   (if (typep item 'run)
-		       (append-chars row (chars item) 0 (length (chars item))
-				     (style item) (color item))
-		       (vector-push-extend item (items row)))))
+		       (add-to-runs expanded (chars item) 0 (length (chars item))
+				    (style item) (color item))
+		       (vector-push-extend item expanded))))
 	    (loop for item across items
 		  do (if (inline-line-p item)
 			 (let ((start index))
@@ -256,7 +256,7 @@
 			   (push (list item start index) spans))
 			 (add item))))
 	  (setf (spans paragraph) (nreverse spans))
-	  (items row)))))
+	  expanded))))
 
 (defun measure-words (paragraph)
   (let ((port (clim3-ext:client paragraph))

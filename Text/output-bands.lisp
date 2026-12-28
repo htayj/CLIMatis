@@ -36,6 +36,18 @@
 	       (let ((edge (visual-cell-right (aref cells (1- (length cells))))))
 		 (funcall band edge (+ edge delta)))))))))
 
+;;; A soft break can skip spaces.  After a hard break the next line
+;;; starts immediately after the newline, even if it starts with blanks.
+;;; The closing newline of a transcript row has its own place instead.
+(defun selected-line-tail-p (row line next a b)
+  (if next
+      (let ((start (line-start next)))
+	(and (< (line-end line) start)
+	     (< (output-place-index a) start)
+	     (<= start (output-place-index b))
+	     (after-newline-p row start)))
+      (output-place-after-p b)))
+
 ;;; Call FUNCTION for each selected band that meets [TOP,BOTTOM).  A
 ;;; partially selected child owns its bands instead of the outer line.
 (defun map-output-bands (function output start end top bottom &optional cache)
@@ -106,11 +118,8 @@
 		    (loop for i from first below count for line = (aref lines i)
 			  while (< (+ y (line-vpos line)) bottom)
 			  do (visual row line x y a b
-				     (and (<= (output-place-index a) (line-end line))
-					  (if (= (1+ i) count)
-					      (output-place-after-p b)
-					      (and (< (line-end line) (line-start (aref lines (1+ i))))
-						   (> (output-place-index b) (line-end line)))))))))
+				     (selected-line-tail-p
+				      row line (when (< (1+ i) count) (aref lines (1+ i))) a b)))))
 		 (row (visual row nil x y a b (output-place-after-p b)))
 		 (t (let ((item (placed-block-item row)))
 		      (if (or (output-place-inner a) (output-place-inner b)
