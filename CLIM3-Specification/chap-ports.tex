@@ -1116,7 +1116,8 @@ partial painting only pixels inside the current damage rectangle are
 altered.  Each primitive calls the corresponding generic
 function in \code{clim3-ext} with the value of \code{*port*} as an
 additional first argument; \code{paint-opaque},
-\code{paint-translucent}, \code{paint-trapezoids},
+\code{paint-translucent}, the one-argument form of \code{paint-pixel},
+\code{paint-trapezoids},
 \code{paint-polygons}, and \code{paint-paths} are convenience
 functions implemented in terms of \code{clim3-ext:paint-rectangle},
 \code{clim3-ext:fill-path}, and \code{clim3-ext:stroke-path}.
@@ -1131,6 +1132,13 @@ Compose \code{ink} over every pixel of the clipping region.
 
 Abbreviations for \code{(paint-rectangle color)} and
 \code{(paint-rectangle (make-pixel color opacity))}.
+
+\Defun {paint-pixel} {ink}
+
+Compose \code{ink} over the unit square at the origin, subject to
+clipping, as if by \code{(with-area (0 0 1 1) (paint-rectangle ink))}.
+The ink can be a color, a pixel or a tile.  Inside \code{with-pixels}
+the unit square is one pixel.
 
 \Defun {paint-pixel} {red green blue alpha}
 

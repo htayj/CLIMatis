@@ -24,7 +24,8 @@ window.  The command loop does not get a field either, because it
 always asks for something.
 
 \Defun {interactor-pane} {\key (command-prompt "Command") (columns 40) \newline
-  focused-p transcript-lines (transcript-limit 2000)}
+  focused-p transcript-lines grow-transcript-p \newline
+  (transcript-limit 2000)}
 
 Return a new pane.  \code{command-prompt} is shown when an action is
 asked for, and \code{columns} is the natural width of the field in
@@ -32,13 +33,13 @@ characters.  If \code{focused-p} is \emph{true}, the first field has
 the focus.
 
 If \code{transcript-lines} is not \code{nil}, the pane has a transcript
-above the prompt.  It is a positive integer, the height of the
-transcript in lines.  This is the natural height and also the largest
-one: the transcript can become smaller, but it never takes room from
-what the application shows next to the pane.  An application that wants
-a log that grows with the window puts a transcript of its own into a
-\code{sponge} or a split.  The pane keeps the last
-\code{transcript-limit} lines, $2000$ by default.
+above the prompt.  It is a positive integer, the natural height of the
+transcript in lines.  By default this is also the largest height: the
+transcript can become smaller, but leaves extra room to the other panes.
+If \code{grow-transcript-p} is \emph{true}, the transcript can grow
+with its window instead.  The transcript keeps the last
+\code{transcript-limit} lines, $2000$ by default, or all of them if
+\code{transcript-limit} is \code{nil}.
 
 The transcript has a line for each answer that \code{accept} or
 \code{acquire-action} returns, with the prompt and the text of the
@@ -62,6 +63,13 @@ Return a text output stream that writes to the transcript of
 binds \code{*standard-output*} to it while a command is executed.  If it
 is \code{nil}, \code{*standard-output*} stays as it is.  An application
 can have a method that returns another stream.
+
+For a \code{paned-application}, \code{interactor-stream} prefers the
+stream of an \code{output-pane} in one of its windows.  Of several such
+panes the first listed by the port is used.  Prompts and answers still
+go to the transcript of the interactor, if any.  If no output pane is
+shown when a command starts, its output goes to that transcript as well,
+if there is one.
 
 After each change of the text or of the caret, the contents are parsed
 once, as a member of the type that is asked for.  What the pane shows,
@@ -287,6 +295,26 @@ the transcript shows \code{***} in the place of the secret, and only the
 other parts of a typed line are presentations.  An object that contains
 a secret and was not typed is shown the same way, without any
 presentation.  What a command itself writes is not checked.
+
+For a supplied object both the requested type and the label count.  For
+example, a password supplied as a password in answer to a request for a
+string is still secret.  A sequence supplied as one object is secret if
+one of its elements is secret.  If it is inserted in a line, nothing
+that includes that object is remembered or made a presentation in the
+transcript.  Other arguments of the same line can still be used again.
+For an action the parameters say which arguments are secret, even when
+an earlier argument is \code{?} and the text of the action can not be
+read back.
+
+A secret default is not shown in an automatically generated prompt,
+in the help, in a command line or as a hint in a dialog.  A secret
+object put into a text field by the application has \code{***} for its
+text, but the value of the field is the object.
+
+Returning \code{nil} from \code{history-key} does not make a password
+entry control.  In particular it does not hide what the user types in
+the live field or prevent copying from that field.  The application is
+responsible for its own prompts, documentation, and other output.
 
 \Defun {input-history} {application key}
 

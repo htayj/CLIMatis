@@ -43,7 +43,7 @@ in which they were defined.
 The superclass of all demos.  This class is a subclass of \code{view}.
 
 \Defmacro {clim3-demo:define-demo} {name slots \key title group \newline
-  documentation commands keystrokes menu \newline
+  command-table documentation commands keystrokes menu \newline
   page-width page-height}
 
 Define a subclass \code{name} of \code{clim3-demo:demo} with the given
@@ -65,7 +65,10 @@ that are active while the demo is running, in addition to
 \code{(\textit{keystroke} \textit{action})}, compiled into the demo's
 command table via \code{make-command-table} (which checks that each
 referenced command is active in the demo).  The \code{menu} argument supplies the
-menu of that table.  None of the three arguments is evaluated.
+menu of that table.  None of the three arguments is evaluated.  The
+option \code{:command-table} of \code{clim3-demo:define-demo}, if
+present, names a variable to define with the command table of the demo
+as its value.  Use this variable to define translators for the demo.
 
 \Defgeneric {clim3-demo:make-zone} {demo}
 

@@ -185,6 +185,25 @@ created and when they are painted.  Loading the system
 \code{clim3-gadgets-default} sets the value of this variable to an
 instance of the default theme.
 
+\Defmacro {clim3-gadgets:with-theme} {(theme) \body body}
+
+\code{clim3-gadgets:with-theme} is for the whole run of an application.
+Evaluate \code{theme} once and bind \code{clim3-gadgets:*theme*} to
+its value while evaluating \code{body}.  Return the values of the
+last form.  For example:
+\begin{verbatim}
+(clim3-gadgets:with-theme (dark)
+  (clim3:run-application (make-instance 'editor)))
+\end{verbatim}
+The binding does not attach a theme to a zone.  In particular,
+\begin{verbatim}
+(clim3-gadgets:with-theme (dark)
+  (clim3-gadgets:button label action))
+\end{verbatim}
+chooses the base color and border space from \code{dark}, but the
+button gets its edge opacity from the theme current when it is painted
+and its highlight color from the theme current when it is highlighted.
+
 \section{Graphics gadgets}
 
 \subsection{Raise}
@@ -221,7 +240,8 @@ directions.
 
 \subsection{Text}
 
-\Defun {clim3-gadgets:text} {string}
+\Defun {clim3-gadgets:text} {string \newline
+  \key (base-direction :left-to-right)}
 
 Create a \code{text} zone \seesec{sec-zones-graphic-text} displaying
 \code{string}, using the text style and the text color of the current
@@ -893,11 +913,37 @@ the scrollee is much larger than the scroller.
 
 \Defclass {clim3-gadgets:scroller}
 
-\Defun {clim3-gadgets:scroller} {zone \key (horizontal t) (vertical t)}
+\Defun {clim3-gadgets:scroller} {zone \key (horizontal t) (vertical t) \newline
+  (bars :always)}
 
-Return a zone that shows a part of \code{zone}, with scrollbars.  At least one of \code{horizontal} and \code{vertical} must be true.  Without a
-scrollbar for some dimension, \code{zone} gets the size of the view in that
-dimension.  The scroller handles the arrow keys, page up, page down, home, and
+Return a zone that shows a part of \code{zone}, with scrollbars.
+At least one of \code{horizontal} and \code{vertical} must be true.
+In a dimension in which the view cannot move, \code{zone} gets the size
+of the view.
+
+With \code{:bars :always}, a scrollbar is always there in each dimension
+in which the view can move.  In that dimension \code{zone} gets its
+natural size.
+
+With \code{:bars :when-needed}, \code{zone} fills the view.  In a
+scrolling dimension the scroller prefers the natural size of \code{zone},
+but it can be made smaller or larger.  Only when there is not enough
+room does it put a scrollbar beside or below the view.  The height that
+\code{zone} needs is the one for the width that it gets.  The scroller
+tries first without bars, so that two bars that are needed only because
+of each other both go away.  If a vertical bar is needed at the full
+width, it stays even if the narrower layout needs less height.  This
+can happen in a \code{flow} of zones of different heights.  Removing
+the bar would leave too little room again.
+
+For example, a page that needs a height of at least $400$ pixels can be
+shown as follows:
+\begin{verbatim}
+(clim3-gadgets:scroller (clim3:vframe 400 400 nil page)
+                        :horizontal nil :bars :when-needed)
+\end{verbatim}
+
+The scroller handles the arrow keys, page up, page down, home, and
 end when a zone inside it has the focus and does not handle them.
 A scroller accepts the focus if its contents are larger than the view,
 it is not part of another focusable control, and nothing inside it
