@@ -183,6 +183,11 @@
 (defun layers-in-entry (entry)
   (clim3-ext:layers (clim3-framebuffer:zone entry)))
 
+(defun check-focus-in-layer (entry)
+  (let ((zone (clim3-ext:focused-zone (clim3-framebuffer:port entry)
+                                      (clim3-framebuffer:zone entry))))
+    (holds (or (null zone) (not (null (clim3-gadgets::find-layer zone)))))))
+
 ;;; A button that was pressed while a menu was open is still down when it is
 ;;; closed. The other window has not seen the press, so it does not see the release
 ;;; either.
@@ -263,9 +268,11 @@
                       (unless (open-p)
                         (call-other operation))
                       (perform-twin-operation entry operation))))
-                 (if (open-p)
-                     (clim3-framebuffer:update-entry entry)
-                     (check-closed))))
+                 (cond ((open-p)
+                        (clim3-framebuffer:update-entry entry)
+                        (check-focus-in-layer entry))
+                       (t
+                        (check-closed)))))
         ;; The menus run their own event loop, which is this function.
         (let ((*twin-with-menu* #'run))
           (loop until (null operations)
