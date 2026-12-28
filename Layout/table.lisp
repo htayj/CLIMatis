@@ -373,10 +373,7 @@
     (unless (equalp new-zones (row-zones zone))
       (clim3-ext:note-changed zone))
     (setf (slot-value zone '%row-zones) new-zones)
-    (loop for row-zone in old-zones
-	  do (unless (find row-zone new-zones :test #'eq)
-	       (when (eq (clim3-ext:parent row-zone) zone)
-		 (setf (clim3-ext:parent row-zone) nil))))
+    (clim3-zone::release-removed-children zone old-zones new-zones)
     (loop for row-zone in (existing-row-zones zone)
 	  do (when (null (clim3-ext:parent row-zone))
 	       (setf (clim3-ext:parent row-zone) zone)))))

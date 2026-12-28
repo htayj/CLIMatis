@@ -154,26 +154,19 @@
 			  index
 			  (clim3-characters:previous-boundary string index)))
 	       (char (char string index))
-	       (same-p (cond ((alphanumericp char)
-			      (lambda (char)
-				(or (alphanumericp char)
-				    (clim3-characters:combining-p char))))
+	       (same-p (cond ((alphanumericp char) #'alphanumericp)
 			     ((whitespace-p char) #'whitespace-p)
-			     (t nil))))
-	  (if (null same-p)
-	      (values (cons line index)
-		      (cons line (clim3-characters:next-boundary string index)))
-	      (values (cons line
-			    (let ((before (position-if-not
-					   same-p string
-					   :end index :from-end t)))
-			      (if (null before)
-				  0
-				  (clim3-characters:next-boundary
-				   string before))))
-		      (cons line (or (position-if-not same-p string
-						      :start index)
-				     (length string)))))))))
+			     (t nil)))
+	       (start index)
+	       (end (clim3-characters:next-boundary string index)))
+	  (when same-p
+	    (loop for previous = (clim3-characters:previous-boundary string start)
+		  while (and (plusp start) (funcall same-p (char string previous)))
+		  do (setf start previous))
+	    (loop while (and (< end (length string))
+			     (funcall same-p (char string end)))
+		  do (setf end (clim3-characters:next-boundary string end))))
+	  (values (cons line start) (cons line end))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -285,18 +278,18 @@
 ;;; kill ring.  The text that is killed by several commands in a row
 ;;; becomes a single element.
 (defun kill-to (buffer position)
-  (let ((text (region-text buffer (point buffer) position))
-	(continue-p (and (eq (previous-command-kind buffer) :kill)
-			 (not (null *kill-ring*)))))
+  (let ((empty-p (position= position (point buffer))))
+    (unless empty-p (check-writable buffer))
     (setf (command-kind buffer) :kill)
-    (unless (position= position (point buffer))
-      (if continue-p
-	  (setf *kill-ring*
-		(cons (if (position< position (point buffer))
-			  (join-texts text (first *kill-ring*))
-			  (join-texts (first *kill-ring*) text))
-		      (rest *kill-ring*)))
-	  (add-kill text))
+    (unless empty-p
+      (let ((text (region-text buffer (point buffer) position)))
+	(if (and (eq (previous-command-kind buffer) :kill) *kill-ring*)
+	    (setf *kill-ring*
+		  (cons (if (position< position (point buffer))
+			    (join-texts text (first *kill-ring*))
+			    (join-texts (first *kill-ring*) text))
+			(rest *kill-ring*)))
+	    (add-kill text)))
       (delete-region buffer (point buffer) position))))
 
 (defun delete-characters (buffer count)

@@ -23,6 +23,17 @@
         always (<= (abs (- (ldb (byte 8 shift) a) (ldb (byte 8 shift) b)))
                    tolerance)))
 
+(5am:def-test color.resampling-shrinks-the-long-axis-first (:suite :clim3.properties.color)
+  (let* ((pixels (make-array '(512 1) :element-type '(unsigned-byte 32)
+                                       :initial-element #xff336699))
+         (start (sb-ext:get-bytes-consed))
+         (result (clim3-color:scale-image-array pixels 512 1))
+         (allocated (- (sb-ext:get-bytes-consed) start)))
+    (5am:is (equal '(1 512) (array-dimensions result)))
+    (5am:is (= #xff336699 (aref result 0 511)))
+    ;; Two 512 by 512 arrays of four doubles would take 16 MiB.
+    (5am:is (< allocated (expt 2 23)))))
+
 (defproperty color.compose-over-is-associative
     ((a (gen-ink)) (b (gen-ink)) (c (gen-ink)))
     (:suite :clim3.properties.color)
@@ -48,7 +59,24 @@
                     (clim3:paint-rectangle (clim3-color:compose-over above below)))
                   0 0)))))
 
+(defproperty color.a-pixel-takes-an-ink-or-four-components
+    ((ink (gen-ink)) (hpos (gen-integer-in -1 4)) (vpos (gen-integer-in -1 4)))
+    (:suite :clim3.properties.color)
+  (let ((pixel (descriptor-ink ink)))
+    (flet ((draw (&rest arguments)
+             (painting (7 7)
+               (clim3:with-area (1 2 4 4)
+                 (clim3:with-position (hpos vpos)
+                   (apply #'clim3:paint-pixel arguments))))))
+      (holds (equalp (draw pixel) (apply #'draw (clim3-color:ink-components pixel)))))))
+
+(5am:test (color.incomplete-components :suite :clim3.properties.color)
+  (painting (1 1)
+    (5am:signals error (clim3:paint-pixel 0 1))
+    (5am:signals error (clim3:paint-pixel 0 1 0))))
+
 (defun paint-with-every-function (ink)
+  (clim3:with-position (37 36) (clim3:paint-pixel ink))
   (clim3:with-area (0 0 6 6) (clim3:paint-rectangle ink))
   (clim3:with-position (6 0)
     (clim3:paint-mask #2A((0 1/2 1) (1/4 1 0)) ink))

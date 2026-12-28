@@ -147,9 +147,9 @@
    (%bottom-part :initarg :bottom-part :reader bottom-part)))
 
 (defmethod clim3-ext:impose-child-layouts :after ((zone shadowed))
-  (let* ((offset (after zone))
-	 (content-width (clim3:width (content zone)))
-	 (content-height (clim3:height (content zone))))
+  (let ((offset (after zone))
+	(content-width (clim3:width (content zone)))
+	(content-height (clim3:height (content zone))))
     ;; If ZONE is smaller than OFFSET, then its shadow does not touch it.
     (impose-area (right-part zone)
 		 (max content-width offset) offset

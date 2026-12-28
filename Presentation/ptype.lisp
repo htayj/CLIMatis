@@ -35,13 +35,30 @@
 
 ;;; The name of the class for each name of a type.  They are different
 ;;; for the types that have the name of a Common Lisp type.
-(defvar *class-names* (make-hash-table :test #'eq :synchronized t))
+(defvar *class-names* (clim3-runtime:make-shared-table #'eq))
+
+;;; The reverse lookup for the default HISTORY-KEY, including NIL for
+;;; the empty type.  Registering a name can change the answer.
+(defvar *type-names* (clim3-runtime:make-shared-table #'eq))
+
+(defun registered-type-name (class-name)
+  (multiple-value-bind (name found-p) (gethash class-name *type-names*)
+    (if found-p
+	name
+	(clim3-runtime:with-locked-table (*type-names*)
+	  (setf (gethash class-name *type-names*)
+		(loop for name being the hash-keys of *class-names*
+			using (hash-value other)
+		      when (eq other class-name) return name
+		      finally (return class-name)))))))
 
 ;;; The instance that was made without any parameters for each class.
-(defvar *parameterless-types* (make-hash-table :test #'eq :synchronized t))
+(defvar *parameterless-types* (clim3-runtime:make-shared-table #'eq))
 
 (defun clim3-ext:register-presentation-type (name class-name)
-  (setf (gethash name *class-names*) class-name)
+  (clim3-runtime:with-locked-table (*type-names*)
+    (setf (gethash name *class-names*) class-name)
+    (clrhash *type-names*))
   (remhash (find-class class-name) *parameterless-types*)
   name)
 
@@ -59,7 +76,7 @@
 ;;; When two threads make the type for CLASS at the same time, both get the
 ;;; first one.
 (defun remember-type (class type)
-  (sb-ext:with-locked-hash-table (*parameterless-types*)
+  (clim3-runtime:with-locked-table (*parameterless-types*)
     (or (gethash class *parameterless-types*)
 	(setf (gethash class *parameterless-types*) type))))
 

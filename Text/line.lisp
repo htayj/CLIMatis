@@ -47,7 +47,7 @@
 
 ;;; Characters that have the same text style and the same color.
 (defclass run ()
-  ((%chars :initform (make-array 8 :element-type 'character
+  ((%chars :initarg :chars :initform (make-array 8 :element-type 'character
 				   :adjustable t :fill-pointer 0)
 	   :reader chars)
    (%style :initarg :style :reader style)
@@ -62,6 +62,9 @@
   (;; The runs, the zones, and the stops.
    (%items :initform (make-array 1 :adjustable t :fill-pointer 0)
 	   :reader items)
+   ;; A transcript makes its own rows, but it can also be given a row as a block.
+   (%transcript-line-p :initarg :transcript-line-p :initform nil
+		       :accessor transcript-line-p)
    ;; The number of characters, where a zone counts as COLUMNS-OF says.
    (%column :initform 0 :accessor column)
    ;; A row that contains nothing is as high as this text style.
@@ -70,6 +73,9 @@
    (%line-format :initarg :line-format :initform nil :accessor line-format)
    ;; The number of times that the row has been modified.
    (%version :initform 0 :accessor version)
+   ;; The text of several runs for keyboard motion, or :MIXED for a
+   ;; row with stops or zones.  NIL until needed.
+   (%motion-text :initform nil :accessor cached-motion-text)
    ;; What the subclass has found out about the dimensions of the
    ;; contents, or NIL if it is not known.
    (%arrangement :initform nil :accessor cached-arrangement)))
@@ -134,15 +140,15 @@
   (forget-dimensions zone))
 
 (defun note-row-changed (row)
+  (setf (cached-motion-text row) nil)
   (incf (version row))
   (invalidate-row row))
 
-(defun append-chars (row string start end style color)
+;;; Add the characters to the last one of ITEMS if it is a run of the same kind.
+(defun add-to-runs (items string start end style color)
   (when (< start end)
-    (let* ((items (items row))
-	   (count (length items))
-	   (last (if (zerop count) nil (aref items (1- count))))
-	   (count-added (- end start)))
+    (let* ((count (length items))
+	   (last (if (zerop count) nil (aref items (1- count)))))
       (unless (and (typep last 'run)
 		   (eq (style last) style)
 		   (eq (color last) color))
@@ -150,14 +156,18 @@
 	(vector-push-extend last items))
       (let* ((chars (chars last))
 	     (old-length (length chars))
-	     (new-length (+ old-length count-added)))
+	     (new-length (+ old-length (- end start))))
 	(when (> new-length (array-dimension chars 0))
 	  (adjust-array chars (max new-length
 				   (* 2 (array-dimension chars 0)))))
 	(setf (fill-pointer chars) new-length)
-	(replace chars string :start1 old-length :start2 start :end2 end))
-      (incf (column row) count-added)
-      (note-row-changed row))))
+	(replace chars string :start1 old-length :start2 start :end2 end)))))
+
+(defun append-chars (row string start end style color)
+  (when (< start end)
+    (add-to-runs (items row) string start end style color)
+    (incf (column row) (- end start))
+    (note-row-changed row)))
 
 ;;; Return the number of characters that ZONE counts as when it is in a row.
 (defgeneric columns-of (zone))
@@ -196,12 +206,15 @@
 	       (integer (append-stop to item))
 	       (clim3:zone (append-child to item))))))
 
-;;; Return the characters of ROW.  Zones and stops are left out.
-(defun line-string (row)
+(defun string-of-runs (items)
   (with-output-to-string (stream)
-    (loop for item across (items row)
+    (loop for item across items
 	  do (when (typep item 'run)
 	       (write-string (chars item) stream)))))
+
+;;; Return the characters of ROW.  Zones and stops are left out.
+(defun line-string (row)
+  (string-of-runs (items row)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -339,7 +352,7 @@
 (defmethod clim3-ext:slot-roles append ((zone row))
   '((%items :derived) (%line-format :derived)
     (%column :derived) (%version :derived)
-    (%arrangement :derived)))
+    (%motion-text :derived) (%arrangement :derived)))
 
 (defmethod clim3-ext:described-children ((zone row))
   (clim3:children zone))
@@ -376,10 +389,7 @@
 		     collect (if (clim3:zone-p item)
 				 (clim3-ext:successor-for item zone)
 				 item))))
-    (loop for old-zone in old-zones
-	  do (when (and (eq (clim3-ext:parent old-zone) zone)
-			(not (member old-zone items :test #'eq)))
-	       (setf (clim3-ext:parent old-zone) nil)))
+    (clim3-zone::release-removed-children zone old-zones items)
     (setf (slot-value zone '%items)
 	  (make-array (length items)
 		      :adjustable t :fill-pointer t :initial-contents items))

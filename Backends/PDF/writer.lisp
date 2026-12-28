@@ -60,14 +60,24 @@
 (defun add-stream (objects octets control &rest arguments)
   (apply #'add-compressed-stream objects (compress octets) control arguments))
 
-;;; Return a string that represents a real number, with at most 4 digits
-;;; after the point.  PDF has no exponents.
-(defun decimal (number)
-  (let ((scaled (round (* 10000 (rational number)))))
-    (multiple-value-bind (whole rest) (floor (abs scaled) 10000)
+;;; PDF has no exponents.
+(defun decimal (number &optional (places 4))
+  (let* ((factor (expt 10 places))
+	 (scaled (round (* factor (rational number)))))
+    (multiple-value-bind (whole rest) (floor (abs scaled) factor)
       (format nil "~:[~;-~]~d~:[.~a~;~]"
 	      (minusp scaled) whole (zerop rest)
-	      (string-right-trim "0" (format nil "~4,'0d" rest))))))
+	      (string-right-trim "0" (format nil "~v,'0d" places rest))))))
+
+;;; An error in the scale is multiplied by the width of the entire page.
+(defun matrix-decimals (matrix)
+  (flet ((entry (number)
+	   (if (zerop number)
+	       "0"
+	       (loop for places from 10
+		     for value = (abs (rational number)) then (* 10 value)
+		     when (>= value 1) return (decimal number places)))))
+    (format nil "~{~a~^ ~}" (mapcar #'entry matrix))))
 
 ;;; The same with 10 digits, for the unit of a font.
 (defun exact-decimal (number)

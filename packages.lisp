@@ -9,7 +9,7 @@
    #:standard-zone
    #:key #:keyed #:update #:memo-zone #:missing-key
    #:hsprawl #:vsprawl
-   #:natural-size
+   #:natural-size #:natural-width #:natural-height
    #:frame #:hframe #:vframe
    #:brick #:hbrick #:vbrick
    #:sponge #:hsponge #:vsponge
@@ -119,10 +119,14 @@
    #:path #:make-path #:combine-paths
    #:line-path #:polyline-path #:polygon-path #:rectangle-path #:ellipse-path
    #:path-bounds #:path-contains-p
+   #:region #:empty-region #:rectangle-region #:path-region
+   #:region-union #:region-intersection #:region-difference
+   #:region-empty-p #:region-bounds #:region-contains-p
+   #:region-hit-test #:region-mask
    #:transformation #:make-transformation
    #:translation #:scaling #:rotation #:fit #:compose #:invert
    #:singular-transformation
-   #:transform-point #:transform-path
+   #:transform-point #:transform-path #:transform-region
    #:line-style #:thickness #:dashes #:dash-phase #:joint #:cap
    #:paint-rectangle
    #:paint-opaque
@@ -167,6 +171,8 @@
    #:with-text-color
    #:with-output-as-zone
    #:with-output-to-zone
+   #:with-output-as-table #:with-table-row #:with-table-cell
+   #:with-output-as-item-list #:with-list-item
    #:with-margins
    #:with-filled-output
    #:tab-to
@@ -222,6 +228,7 @@
    #:command-name
    #:command-table
    #:command-name-in-table-p
+   #:command-typable-p
    #:hashed-command-table
    #:list-command-table
    #:make-command-table
@@ -263,6 +270,8 @@
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
    #:status-pane #:title-pane #:menu-bar-pane #:prompt-pane
+   #:command-pane
+   #:output-pane
    #:interactor-pane
    #:interactor-stream
    #:typed-field #:typed-field-object
@@ -340,6 +349,7 @@
    #:argument-style #:accept-command
    #:make-field-control
    #:add-translator #:perform-translator
+   #:*default-translator-table* #:*check-translators-p*
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
    #:layers #:layer #:add-layer #:remove-layer #:add-overlay #:takes-space-p
@@ -348,6 +358,7 @@
    #:capture-pointer #:pointer-position
    #:add-gesture
    #:system-clipboard-text
+   #:text-of-contents
    #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event
@@ -432,6 +443,8 @@
    #:call-with-text-color
    #:call-with-output-as-zone
    #:call-with-output-to-zone
+   #:call-with-output-as-table #:call-with-table-row #:call-with-table-cell
+   #:call-with-output-as-item-list #:call-with-list-item
    #:call-with-output-as-presentation #:presented-line
    #:graph-node
    #:call-with-margins

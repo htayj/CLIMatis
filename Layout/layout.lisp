@@ -527,15 +527,17 @@
      clim3-ext:child-depth-insignificant-mixin)
   (;; What a change of the width has left at the top of the view, or NIL if
    ;; the view has been moved since then.
-   (%place :initform nil :accessor place)))
+   (%place :initform nil :accessor place)
+   ;; The top after a deletion, before rounding to units of the view.
+   (%unrounded-top :initform nil :accessor unrounded-top)))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:vscroll))
-  '((%place :derived)))
+  '((%place :derived) (%unrounded-top :derived)))
 
 (defmethod clim3-ext:notify-child-position-changed :after
     (child (zone clim3:vscroll))
   (declare (ignore child))
-  (setf (place zone) nil))
+  (setf (place zone) nil (unrounded-top zone) nil))
 
 (defmethod call-keeping-place ((zone clim3:vscroll) thunk)
   (let ((place (place zone)))
@@ -549,18 +551,17 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3:hsprawl (clim3:children zone)))))
 
-(defmethod clim3-ext:impose-child-layouts ((zone clim3:vscroll))
+;;; Keep the place also in a view whose child can be wider than the view,
+;;; or which gives the child some extra height.
+(defun impose-vscroll-layout (zone width minimum-height)
   (let ((child (clim3:children zone)))
     (unless (null child)
       (clim3-ext:ensure-hsprawl-valid child)
-      (let ((new-width-p (and (laid-out-p child)
-			      (/= (clim3:width child) (clim3:width zone)))))
+      (let ((new-width-p (and (laid-out-p child) (/= (clim3:width child) width))))
 	(when new-width-p
 	  (setf (place zone) (place-to-keep child (place zone))))
-	(setf (clim3-ext:hpos child) 0)
-	(clim3-ext:impose-size child
-			       (clim3:width zone)
-			       (height-for-width child (clim3:width zone)))
+	(clim3-ext:impose-size child width
+			       (max minimum-height (height-for-width child width)))
 	(when (and new-width-p (not (null (place zone))))
 	  ;; A zone can give itself other children for another width.
 	  (let ((position (place-position (place zone) child)))
@@ -570,6 +571,9 @@
 	(unless (null (place zone))
 	  (setf (place-view-height (place zone)) (clim3:height zone))))
       (limit-child-position zone child))))
+
+(defmethod clim3-ext:impose-child-layouts ((zone clim3:vscroll))
+  (impose-vscroll-layout zone (clim3:width zone) 0))
 
 (defmethod clim3-ext:scrollable-p ((zone clim3:vscroll) orientation)
   (eq orientation :vertical))

@@ -219,8 +219,8 @@
 ;;; INPUT-INCOMPLETE.
 (defun clim3:read-token (buffer)
   (clim3:skip-whitespace buffer)
-  (let* ((start (clim3:buffer-position buffer))
-	 (element (clim3:peek-element buffer)))
+  (let ((start (clim3:buffer-position buffer))
+	(element (clim3:peek-element buffer)))
     (setf (token-start buffer) start
 	  (token-types buffer) *parsing*
 	  (open-p buffer) nil)
@@ -353,6 +353,15 @@
     (object &optional (type (clim3:ptype-of object)) (view (default-view)))
   (with-output-to-string (stream)
     (clim3:unparse (clim3:ptype type) object stream view)))
+
+;;; A generated label, unlike the text that UNPARSE writes, does not have
+;;; to be readable as OBJECT.  The second value says whether a secret
+;;; prevents making a presentation of the text.
+(defgeneric display-text (type object view))
+
+(defmethod display-text (type object view)
+  (let ((secret (secret-type type object)))
+    (values (if secret "***" (clim3:present-to-string object type view)) secret)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

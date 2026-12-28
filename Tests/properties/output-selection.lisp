@@ -82,11 +82,97 @@
            (holds (null (clim3-gadgets::output-selection-string surface)))
            (check-damage entry after)))))))
 
+(defproperty select-text.a-nested-trim-clips-only-places-in-the-deleted-row
+    ((where (gen-member :before :forward :backward)) (depth (gen-integer-in 1 3)))
+    (:suite :clim3.properties.select-text)
+  (let* ((outer (clim3:transcript)) (before-p (eq where :before))
+         (inner (clim3:transcript :limit (if before-p 1 2)))
+         (stream (clim3:make-text-output-stream inner))
+         (surface (clim3:selectable-output outer))
+         (path (list inner)))
+    (write-line "abc" (clim3:make-text-output-stream outer))
+    (write-line "old" stream)
+    (unless before-p (write-line "kept" stream))
+    (loop repeat (1- depth) do
+      (let ((middle (clim3:transcript)))
+        (clim3-ext:append-block middle (first path))
+        (push middle path)))
+    (clim3-ext:append-block outer (first path))
+    (with-window (entry (clim3:vscroll surface) 180 100)
+      (clim3:focus surface)
+      (type-keystroke entry '(:right :shift))
+      (flet ((inside (rank index)
+               (let ((place (clim3-text::output-place (clim3:find-zone inner rank) index)))
+                 (dolist (row (reverse path) place)
+                   (setf place (clim3-text::output-place row 0 :inner place))))))
+        (let* ((start (inside 0 1)) (end (if before-p start (inside 1 2)))
+               (drag (clim3-gadgets::make-output-drag
+                      :start start :end end :previous-anchor start :previous-point end)))
+          (unless before-p
+            (when (eq where :backward) (rotatef start end))
+            (setf (clim3-gadgets::output-anchor surface) start
+                  (clim3-gadgets::output-point surface) end))
+          (setf (clim3-gadgets::output-tracking surface) drag)
+          (write-line "new" stream)
+          (holds (equal (if before-p "a" "ke") (clim3:output-selection-string surface)))
+          (holds (eq drag (clim3-gadgets::output-tracking surface)))
+          (clim3-gadgets::map-drag-places
+           (lambda (place)
+             (holds (clim3-text::output-place-current-p outer place))
+             place)
+           surface)
+          (setf (clim3-gadgets::output-tracking surface) nil)
+          (clim3-framebuffer:update-entry entry))))))
+
+(defproperty select-text.a-nested-transcript-starts-after-the-previous-block
+    ((above (gen-integer-in 1 50)))
+    (:suite :clim3.properties.select-text)
+  (let ((outer (clim3:transcript)) (inner (clim3:transcript)))
+    (clim3-ext:append-block outer (clim3:vbrick above))
+    (write-line "abc" (clim3:make-text-output-stream inner))
+    (clim3-ext:append-block outer inner)
+    (with-window (entry (clim3:vscroll outer) 180 80)
+      (let ((hit (clim3-text::output-hit outer 5 (+ above 2))))
+        (holds (eq inner (clim3-text::output-place-row hit)))
+        (holds (= above (clim3:offset inner)))
+        (holds (= above (nth-value 1 (clim3-text::output-place-position outer hit))))))))
+
 (defclass row-of-an-application (clim3:wrap)
   ((text :initarg :text :reader text-of-row)))
 
 (defmethod clim3-ext:output-content ((zone row-of-an-application))
   (text-of-row zone))
+
+(defproperty select-text.a-scale-inside-a-row-scales-the-gaps-and-the-mark
+    ((scale (gen-member 1/2 3/2 5/3 2)) (pad (gen-integer-in 0 8))
+     (index (gen-integer-in 1 7)))
+    (:suite :clim3.properties.select-text)
+  (let* ((output (clim3:transcript))
+         (text (clim3:paragraph "abcdefgh"))
+         (row (make-instance 'row-of-an-application :text text
+                             :child (clim3:scaled scale (clim3:border pad text))))
+         (local (clim3-text::output-place text index))
+         (end (clim3-text::output-place row 0 :inner local)))
+    (clim3-ext:append-block output row)
+    (with-window (entry (clim3:vscroll output) 320 120)
+      (multiple-value-bind (x y height) (clim3-text::output-place-position text local)
+        (let* ((left (* scale (+ pad x))) (top (* scale (+ pad y)))
+               (hit (clim3-text::output-hit output left top)))
+          (holds (equal (list left top (* scale height))
+                        (multiple-value-list (clim3-text::output-place-position output end))))
+          (holds (equal (subseq "abcdefgh" 0 index)
+                        (clim3-text::output-string output (clim3-text::output-start output) hit)))
+          (flet ((bands (doc point factor margin)
+                   (let ((bands '()))
+                     (clim3-text::map-output-bands
+                      (lambda (x y w h)
+                        (push (list (* factor (+ margin x)) (* factor (+ margin y))
+                                    (* factor w) (* factor h)) bands))
+                      doc (clim3-text::output-start doc) point 0 120)
+                     bands)))
+            (let ((expected (bands text local scale pad)))
+              (holds (consp expected))
+              (holds (equal expected (bands output end 1 0))))))))))
 
 ;;; The zones around the text of a row do not matter for places in it, and what is next to
 ;;; it is not marked.

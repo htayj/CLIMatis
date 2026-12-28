@@ -125,6 +125,15 @@ return the array."
      left top right bottom :rule rule)
     result))
 
+(5am:def-test drawing.snapping-respects-the-tie-direction (:suite :clim3.properties.drawing)
+  (let ((path (clim3:line-path 0 1 10 1))
+        (style (clim3:line-style))
+        (clim3-rendering:*line-alignment* :snap)
+        (clim3-rendering:*half-down-p* nil))
+    (5am:is (= 1.5d0 (cdr (caar (clim3-rendering:aligned-lines path style)))))
+    (let ((clim3-rendering:*half-down-p* t))
+      (5am:is (= 0.5d0 (cdr (caar (clim3-rendering:aligned-lines path style))))))))
+
 (defproperty drawing.coverage-is-exact
     ((polygons (gen-drawing-polygons))
      (rule (gen-member :nonzero :even-odd))
@@ -235,8 +244,8 @@ return the array."
          (points (loop for i from 0 below 64
                        for angle = (/ (* 2 pi i) 64)
                        collect (cons (* radius (cos angle)) (* radius (sin angle)))))
-         (before (sb-ext:get-bytes-consed)))
+         (before (allocated-bytes)))
     (holds (= 2500 (painted-area
                     (painting (50 50)
                       (clim3:paint-polygons (list points) *drawing-ink*)))))
-    (holds (< (- (sb-ext:get-bytes-consed) before) 5000000))))
+    (holds (< (- (allocated-bytes) before) 5000000))))

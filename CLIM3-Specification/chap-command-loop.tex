@@ -213,7 +213,11 @@ returns normally.  If the connection is lost while the window is being
 opened, \code{run-application} can signal an error instead.
 
 If \code{new-process} is \emph{true}, the application is run in a new
-thread, and that thread is returned immediately.
+thread, and that thread is returned immediately.  If
+\code{clim3-gadgets:*theme*} is bound when \code{run-application} is
+called with \code{:new-process t}, the new thread binds that variable to
+the same theme for the run of the application.  It does not make a copy
+of the theme.
 
 An application can be run by a command of another application, on the
 same port.
@@ -298,7 +302,9 @@ transfer of control out of it has undefined consequences.  Any thread
 can call this function, and it does not wait.  Return \emph{true} if
 \code{function} has been posted, as by \code{call-in-event-loop}, and
 \code{nil} if the application is not running.  If the application exits
-first, \code{function} is not called, and nobody is told.
+first, \code{function} is not called, and nobody is told.  If the
+application shows an \code{output-pane} when the call takes place,
+\code{*standard-output*} is bound to its stream for the call.
 
 \Defgeneric {handle-command-error} {application condition}
 
@@ -354,17 +360,34 @@ table.
 A command table in which the command names are the elements of a
 list.
 
-\Defun {make-command-table} {\key commands inherit-from \newline
-  keystrokes menu}
+\Defun {make-command-table} {\key commands untypable-commands \newline
+  inherit-from keystrokes menu}
 
-Return a new command table, which can not be modified.
+Return a new command table.  Its commands, parents, keystrokes and menu
+items can not be changed.  Translators can be added, replaced and
+removed.  They are inherited in the same order as the keystrokes.
+\seechap{chap-presentations}
 
-\code{commands} is a list of command names.  \code{inherit-from} is a
-list of command tables.  The commands, the keystrokes, and the menus
-of these tables, and of the tables that they inherit from, are also in
-the new table.  The \emph{nearest} table is the new table itself,
-followed by the elements of \code{inherit-from} in order, followed by
-the tables that those inherit from, and so on.
+\code{commands} and \code{untypable-commands} are lists of command
+names.  A name in both lists is an error.  A command in the second list
+can not be typed.  For instance, the user can give the command
+\code{next-page} with the space bar but not by typing its name:
+
+\begin{verbatim}
+(make-command-table :commands '(quit)
+                    :untypable-commands '(next-page)
+                    :keystrokes '((((#\Space)) next-page)))
+\end{verbatim}
+
+\code{inherit-from} is a list of command tables.  The commands, the
+keystrokes, and the menus of these tables, and of the tables that they
+inherit from, are also in the new table.  The \emph{nearest} table is
+the new table itself, followed by the elements of \code{inherit-from}
+in order, followed by the tables that those inherit from, and so on.
+The nearest table that gives a command name itself determines whether
+the command can be typed.  Thus, listing \code{next-page} in
+\code{commands} of a table that inherits from the one above lets the
+user type it as well as use the space bar.
 
 \code{keystrokes} is a list of elements of the form
 \code{(\textit{sequence} \textit{action})} where \textit{sequence} is
@@ -384,6 +407,16 @@ another one.
 
 Return \emph{true} if and only if \code{command-name} is in
 \code{command-table}.
+
+\Defgeneric {command-typable-p} {command-name command-table}
+
+Return \emph{true} if and only if \code{command-name} is in
+\code{command-table} and can be typed when enabled.  The default method
+calls \code{command-name-in-table-p}.
+
+Whether a command can be typed does not affect whether it is active.
+\code{map-over-command-names} visits both kinds.  Keystrokes, menus,
+gadgets, and translators can supply either kind of action.
 
 \Defgeneric {map-over-command-names} {function command-table}
 
@@ -499,9 +532,14 @@ A command whose parameter \code{form} has type \code{form}.  Evaluate
 on a line of its own.  In a transcript, it is a presentation of the
 value.
 
-An application that wants its users to type forms puts this command into
-its command table.  Where a command is expected, the user can then type
-a form instead.  Without it, a form is wrong input.
+The presentations of the values have the option \code{:wrap t}, so that,
+for example, a long printed name can take several visual lines in the
+transcript of an \code{interactor-pane}.
+
+An application that wants its users to type forms puts this command in
+\code{commands} of its command table.  Where a command is expected,
+the user can then type a form instead.  If \code{evaluate-form} is not
+active or can not be typed, a form is wrong input.
 
 \begin{itemize}
 \item A colon at the start says that a command follows, and a comma that
@@ -733,8 +771,52 @@ These functions must be called while \code{*application*} is bound to a
 \code{prompt-pane}, any application will do.  See also
 \code{pointer-documentation-pane}.  Such a pane shows changes even when
 it is behind a modal zone and, except for a \code{prompt-pane}, in no
-window.  For a pane in which the user types commands and arguments, put
-an \code{interactor-pane} in \code{:panes} \seechap{chap-typed-input}.
+window.  For typed commands, put a \code{command-pane} in \code{:panes},
+or use an \code{interactor-pane} if the pane is to be shared with other
+applications on the port \seechap{chap-typed-input}.
+
+\Defun {command-pane} {\key (prompt "Command") (columns 40) \newline
+  (focused-p t) transcript-lines grow-transcript-p \newline
+  (transcript-limit 2000)}
+
+Return an \code{interactor-pane} for the current application alone
+\seesec{sec-interactor}.  Even when another application runs on the
+same port, it does not use this pane to ask for anything.  While a
+command pane of the application can be used, only its own windows are
+considered when looking for an interactor.  The pointer still decides
+between those windows.  The first field has the focus unless
+\code{focused-p} is \code{nil}.
+\code{prompt} is the prompt for a command.  The width of the field and
+its optional transcript are as for \code{interactor-pane}.
+
+\Defun {output-pane} {\key (lines 12) (limit 2000)}
+
+Return a pane that shows what commands write to \code{*standard-output*}.
+Its transcript wraps, follows the end, and can be marked and copied.
+The natural height is \code{lines} lines, but the pane can grow with
+its window.  It keeps the last \code{limit} lines, or all of them if
+\code{limit} is \code{nil}.  An \code{update} that changes the limit
+keeps the stream and applies the new limit to the lines already shown.
+
+Here is a whole application.  Type \code{square 7} and press Return.
+The answer \code{49} appears in the upper pane, and \code{Do: square 7}
+in the lower one.  Type \code{quit} to leave.
+
+\begin{verbatim}
+(clim3:define-command square ((number integer))
+  (format t "~D~%" (* number number)))
+
+(clim3:define-application squares () ()
+  (:command-table
+   (clim3:make-command-table
+    :commands '(square clim3:quit)))
+  (:panes
+   (results (clim3:output-pane))
+   (input (clim3:command-pane :prompt "Do"
+                              :transcript-lines 3))))
+
+(clim3:run-application (make-instance 'squares))
+\end{verbatim}
 
 \Defun {status-pane} {\key (default "")}
 

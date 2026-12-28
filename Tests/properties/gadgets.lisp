@@ -30,6 +30,46 @@
 (defun copy-pixels (entry)
   (alexandria:copy-array (clim3-framebuffer:pixel-array entry)))
 
+(defproperty gadgets.an-outline-uses-the-current-theme
+    ((thickness (gen-integer-in 0 8)) (leave-p (gen-boolean)))
+    (:suite :clim3.properties.gadgets)
+  (let ((original clim3-gadgets:*theme*)
+        (outline (clim3-gadgets:outline))
+        (calls 0))
+    (flet ((theme (width)
+             (incf calls)
+             (make-instance 'clim3-gadgets:theme
+                            :outline-thickness width :outline-color clim3:+black+))
+           (width () (first (clim3-ext:appearance outline))))
+      (clim3-gadgets:with-theme ((theme thickness))
+        (holds (= thickness (width)))
+        (holds (equal (list (1+ thickness) :inner)
+                      (multiple-value-list
+                       (catch 'leave
+                         (clim3-gadgets:with-theme ((theme (1+ thickness)))
+                           (when leave-p (throw 'leave (values (width) :inner)))
+                           (values (width) :inner))))))
+        (holds (= thickness (width))))
+      (holds (= 2 calls))
+      (holds (eq original clim3-gadgets:*theme*)))))
+
+;;; Binding the theme for construction alone does not theme the button.
+(5am:test (gadgets.a-button-can-have-two-themes :suite :clim3.properties.gadgets)
+  (let* ((dark (make-instance 'clim3-gadgets-default::theme
+                              :foreground-color clim3:+black+ :raise-border-opacity 0))
+         (light (make-instance 'clim3-gadgets-default::theme
+                               :foreground-color clim3:+white+ :raise-border-opacity 1))
+         (button (clim3-gadgets:with-theme (dark)
+                   (clim3-gadgets:button (clim3:sponge) (constantly nil)))))
+    (clim3-gadgets:with-theme (light)
+      (with-window (entry button 60 40)
+        ;; The dark base remains, but the raised edge is now white.
+        (5am:is (= #x000000 (aref (shown-pixels entry) 20 30)))
+        (5am:is (= #xffffff (aref (shown-pixels entry) 1 30)))
+        (clim3-gadgets:with-theme (dark)
+          (clim3-framebuffer:update-entry entry)
+          (5am:is (= #x000000 (aref (shown-pixels entry) 1 30))))))))
+
 ;;; Commands.
 
 (defun action-tree-p (tree)
@@ -688,7 +728,7 @@
 
 (defparameter *focusable-kinds*
   '(:button :butcon :toggle :slider :radio-box :check-box :list-box :long-list :option-pane
-    :heading :bar-action :divider :text-field :wrong-field :text-editor))
+    :heading :bar-action :divider :automatic-scroller :text-field :wrong-field :text-editor))
 
 (defparameter *selecting-kinds* '(:toggle :radio-box :check-box :list-box :long-list))
 
@@ -711,6 +751,8 @@ next key is for is also selected."
                                         :menu '(("File" ("Open" probe-none))
                                                 ("Run" probe-none)))))
             (:divider (clim3-gadgets:hsplit (list (clim3:brick 30 40) (clim3:brick 30 40))))
+            (:automatic-scroller
+             (clim3-gadgets:scroller (clim3:brick 300 200) :bars :when-needed))
             (:text-field (clim3-gadgets:text-field :value "ab"))
             (:wrong-field (clim3-gadgets:text-field :value "ab" :wrong-range '(0 . 1)))
             (:text-editor (clim3-gadgets:text-editor :value "ab")))))

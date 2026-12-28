@@ -59,6 +59,60 @@ the new function and may call the original with CALL-ORIGINAL."
                                                  (funcall original arguments next-methods)))
                                       arguments)))))
 
+(defun accepted-arguments (lambda-list)
+  "The least and the largest number of positional arguments, what can follow them, which is NIL,
+:ANYTHING, or :KEYWORDS, the keywords, and true if other keywords are accepted as well."
+  (let ((least 0) (largest 0) (rest nil) (keywords '()) (others-p nil) (section '&required))
+    (dolist (parameter lambda-list)
+      (case parameter
+        ((&optional &aux) (setf section parameter))
+        ((&rest &body sb-int:&more) (setf section parameter rest :anything))
+        (&key (setf section parameter rest :keywords))
+        (&allow-other-keys (setf others-p t))
+        (t
+         (ecase section
+           (&required (incf least) (incf largest))
+           (&optional (incf largest))
+           (&key (let ((name (if (consp parameter) (first parameter) parameter)))
+                   (push (if (consp name) (first name) (alexandria:make-keyword name))
+                         keywords)))
+           ((&rest &body sb-int:&more &aux))))))
+    ;; Every function with keywords accepts this one.
+    (values least largest rest (remove :allow-other-keys keywords) others-p)))
+
+(defun accepts-the-same-p (lambda-list other)
+  "Return true if a function with LAMBDA-LIST accepts every call of one with OTHER, and does
+not take a keyword of it for a positional argument."
+  (multiple-value-bind (least largest rest keywords others-p) (accepted-arguments lambda-list)
+    (multiple-value-bind (other-least other-largest other-rest other-keywords other-others-p)
+        (accepted-arguments other)
+      (and (<= least other-least)
+           (ecase rest
+             (:anything t)
+             (:keywords (if (null other-rest)
+                            (<= other-largest largest)
+                            (and (eq other-rest :keywords)
+                                 (= largest other-largest)
+                                 (or others-p
+                                     (and (not other-others-p)
+                                          (subsetp other-keywords keywords))))))
+             ((nil) (and (null other-rest) (<= other-largest largest))))))))
+
+(defun stale-reason (defect)
+  "What is wrong if the replacement of DEFECT cannot be called like the function or method that
+it replaces, or NIL. A test would then only notice the wrong call."
+  (let* ((name (planted-defect-function defect))
+         (method (unless name (find-designated-method (planted-defect-method defect))))
+         (original (if name
+                       (sb-introspect:function-lambda-list (fdefinition name))
+                       (sb-mop:method-lambda-list method)))
+         (replacement (sb-introspect:function-lambda-list
+                       (funcall (planted-defect-make-replacement defect)
+                                (if name (fdefinition name) (constantly nil))))))
+    (unless (accepts-the-same-p replacement original)
+      (format nil "it takes ~:A, but ~S takes ~:A"
+              replacement (or name (planted-defect-method defect)) original))))
+
 (defun install-planted-defect (defect)
   "Install the mutant and return a function that restores the original."
   (let ((make-replacement (planted-defect-make-replacement defect))
@@ -171,7 +225,12 @@ are similar and so is the time that they take."
 
 (defun check-planted-defect (defect pins properties seed)
   "Return true if a pinned case catches DEFECT. The random trials of SEED run as
-well and are reported, but whether they catch it depends on the seed."
+well and are reported, but whether they catch it depends on the seed. A stale defect is not
+tried."
+  (alexandria:when-let ((reason (stale-reason defect)))
+    (format t "~&PLANTED-STALE ~(~A~): ~(~A~)~%" (planted-defect-name defect) reason)
+    (finish-output)
+    (return-from check-planted-defect (values nil nil)))
   (let ((name (planted-defect-name defect)) (start (get-internal-real-time)) (pin-seconds 0))
     (multiple-value-bind (pin condition failure)
         (call-with-planted-defect

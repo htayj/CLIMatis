@@ -20,92 +20,85 @@
 (defun atom-end-p (char)
   (or (whitespace-p char) (find char "()\"';`,")))
 
-(defun delimited-end (string start delimiter)
+;;; LIMIT is the start of the next object or the end of the buffer.  Even
+;;; an escape or an unfinished string must not consume part of an object.
+(defun delimited-end (string start delimiter limit)
   (loop with index = start
-	while (< index (length string))
+	while (< index limit)
 	do (let ((char (char string index)))
 	     (cond ((char= char delimiter) (return (1+ index)))
 		   ((char= char #\\) (incf index 2))
 		   (t (incf index))))
-	finally (return (length string))))
+	finally (return limit)))
 
-;;; Return the end of the atom at START.  An object ends it.
-(defun atom-end (string start objects)
+(defun atom-end (string start limit)
   (loop with index = start
-	while (and (< index (length string))
-		   (or (= index start)
-		       (not (or (atom-end-p (char string index))
-				(assoc index objects)))))
+	while (and (< index limit) (not (atom-end-p (char string index))))
 	do (setf index
 		 (case (char string index)
 		   (#\\ (+ index 2))
-		   (#\| (delimited-end string (1+ index) #\|))
+		   (#\| (delimited-end string (1+ index) #\| limit))
 		   (t (1+ index))))
-	finally (return (min index (length string)))))
+	finally (return (min index limit))))
 
-(defun starts-at-p (prefix string index)
-  (let ((mismatch (mismatch prefix string :start2 index)))
+(defun starts-at-p (prefix string index limit)
+  (let ((mismatch (mismatch prefix string :start2 index :end2 limit)))
     (or (null mismatch) (= mismatch (length prefix)))))
 
-(defun block-comment-end (string start)
+(defun block-comment-end (string start limit)
   (loop with depth = 1
 	with index = (+ start 2)
-	until (or (zerop depth) (>= index (length string)))
-	do (cond ((starts-at-p "|#" string index)
+	until (or (zerop depth) (>= index limit))
+	do (cond ((starts-at-p "|#" string index limit)
 		  (decf depth)
 		  (incf index 2))
-		 ((starts-at-p "#|" string index)
+		 ((starts-at-p "#|" string index limit)
 		  (incf depth)
 		  (incf index 2))
 		 (t
 		  (incf index)))
-	finally (return (min index (length string)))))
+	finally (return index)))
 
 ;;; Return the index after spaces and comments.
-(defun space-end (string start objects)
+(defun space-end (string start limit)
   (loop with index = start
-	while (and (< index (length string)) (not (assoc index objects)))
+	while (< index limit)
 	do (cond ((whitespace-p (char string index))
 		  (incf index))
 		 ((char= (char string index) #\;)
-		  (setf index (or (position #\Newline string :start index)
-				  (length string))))
-		 ((starts-at-p "#|" string index)
-		  (setf index (block-comment-end string index)))
+		  (setf index (or (position #\Newline string :start index :end limit)
+				  limit)))
+		 ((starts-at-p "#|" string index limit)
+		  (setf index (block-comment-end string index limit)))
 		 (t
 		  (return index)))
 	finally (return index)))
 
 ;;; Return the end of the sign at START that belongs to the expression after
 ;;; it, or NIL if there is none.
-(defun sign-end (string start)
-  (cond ((starts-at-p ",@" string start) (+ start 2))
+(defun sign-end (string start limit)
+  (cond ((starts-at-p ",@" string start limit) (+ start 2))
 	((find (char string start) "'`,") (1+ start))
 	((char/= (char string start) #\#) nil)
 	(t
 	 (let ((index (position-if-not #'digit-char-p string
-				       :start (1+ start))))
+				       :start (1+ start) :end limit)))
 	   (if (and (not (null index))
 		    (find (char string index) "'=.pcsaPCSA(\""))
 	       (if (find (char string index) "(\"") index (1+ index))
 	       nil)))))
 
-(defun character-name-end (string start objects)
-  (if (< (+ start 2) (length string))
-      (atom-end string (+ start 2) objects)
-      (length string)))
-
-;;; Return the expression at START, where there is one.  OBJECTS is a list with
-;;; an element (START END) for each object in the text.
+;;; OBJECTS is the remaining list of (START END) pairs, in text order.
 (defun expression-at (string start objects)
-  (let ((object (assoc start objects))
-	(char (char string start))
-	(sign-end (sign-end string start)))
-    (cond ((not (null object))
-	   (make-expression start (second object)))
+  (let* ((limit (or (caar objects) (length string)))
+	 (char (char string start))
+	 (sign-end (and (< start limit) (sign-end string start limit))))
+    (cond ((= start limit)
+	   (make-expression start (cadar objects)))
 	  ((not (null sign-end))
-	   (let ((next (space-end string sign-end objects)))
-	     (if (or (>= next (length string)) (char= (char string next) #\)))
+	   (let ((next (space-end string sign-end limit)))
+	     (if (or (>= next (length string))
+		     (and (< next limit) (char= (char string next) #\))))
 		 (make-expression start sign-end)
 		 (let ((part (expression-at string next objects)))
 		   (make-expression start (expression-end part) (list part))))))
@@ -114,26 +107,31 @@
 	       (expressions-from string (1+ start) objects t)
 	     (make-expression start end parts t)))
 	  ((char= char #\")
-	   (make-expression start (delimited-end string (1+ start) #\")))
-	  ((starts-at-p "#\\" string start)
-	   (make-expression start (character-name-end string start objects)))
+	   (make-expression start (delimited-end string (1+ start) #\" limit)))
+	  ((starts-at-p "#\\" string start limit)
+	   ;; The first character of a character name is taken literally.
+	   (make-expression start (atom-end string (min (+ start 3) limit) limit)))
 	  (t
-	   (make-expression start (atom-end string start objects))))))
+	   (make-expression start (atom-end string start limit))))))
 
 ;;; Return a list of the expressions from START to the end of the list that
 ;;; they are in, and that end.  If INSIDE-P is false, they are not in a list,
 ;;; and a parenthesis without a partner does not count.
 (defun expressions-from (string start objects inside-p)
   (loop with parts = '()
-	for index = (space-end string start objects)
+	for remaining = (loop while (and objects (< (caar objects) start))
+			      do (pop objects)
+			      finally (return objects))
+	for limit = (or (caar remaining) (length string))
+	for index = (space-end string start limit)
 	do (cond ((>= index (length string))
 		  (return (values (nreverse parts) (length string))))
-		 ((and (char= (char string index) #\)) (not (assoc index objects)))
+		 ((and (< index limit) (char= (char string index) #\)))
 		  (when inside-p
 		    (return (values (nreverse parts) (1+ index))))
 		  (setf start (1+ index)))
 		 (t
-		  (push (expression-at string index objects) parts)
+		  (push (expression-at string index remaining) parts)
 		  (setf start (expression-end (first parts)))))))
 
 (defun buffer-expression (buffer)
@@ -156,23 +154,26 @@
 	expression
 	(expression-around part index))))
 
-;;; Return the bounds of the next expression after INDEX, or before it if
-;;; BACKWARD-P is true, or NIL if there is none in the same list.  If INDEX is
-;;; inside an atom, then it is the rest of that.
-(defun neighbor-bounds (whole index backward-p)
+;;; Siblings in the direction of motion, nearest first.  Inside an atom
+;;; the next step takes us to its boundary, where the enclosing expression
+;;; must be found again.
+(defun neighboring-expressions (whole index backward-p)
   (let* ((around (expression-around whole index))
-	 (parts (expression-parts around))
-	 (part (if backward-p
-		   (find-if (lambda (part) (<= (expression-end part) index))
-			    parts :from-end t)
-		   (find-if (lambda (part) (<= index (expression-start part)))
-			    parts))))
-    (cond ((not (null part))
-	   (values (expression-start part) (expression-end part)))
-	  ((and (null parts) (not (expression-list-p around)))
-	   (values (expression-start around) (expression-end around)))
+	 (parts (expression-parts around)))
+    (cond ((and (null parts) (not (expression-list-p around)))
+	   (list around))
+	  (backward-p
+	   (loop with before = '()
+		 for part in parts while (<= (expression-end part) index)
+		 do (push part before)
+		 finally (return before)))
 	  (t
-	   nil))))
+	   (member-if (lambda (part) (<= index (expression-start part))) parts)))))
+
+(defun neighbor-bounds (whole index backward-p)
+  (let ((part (first (neighboring-expressions whole index backward-p))))
+    (when part
+      (values (expression-start part) (expression-end part)))))
 
 ;;; Return the position that is COUNT expressions after the point, or before it
 ;;; if COUNT is negative.  The second value is true if there are not that many.
@@ -180,12 +181,14 @@
   (loop with whole = (buffer-expression buffer)
 	with index = (position-index buffer (point buffer))
 	with backward-p = (minusp count)
+	with parts = '()
 	repeat (abs count)
-	do (multiple-value-bind (start end)
-	       (neighbor-bounds whole index backward-p)
-	     (when (null start)
-	       (return (values (index-position buffer index) t)))
-	     (setf index (if backward-p start end)))
+	do (when (null parts)
+	     (setf parts (neighboring-expressions whole index backward-p))
+	     (when (null parts)
+	       (return (values (index-position buffer index) t))))
+	   (let ((part (pop parts)))
+	     (setf index (if backward-p (expression-start part) (expression-end part))))
 	finally (return (values (index-position buffer index) nil))))
 
 (defun call-with-expression-position (function buffer count)

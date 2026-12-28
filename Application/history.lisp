@@ -15,29 +15,6 @@
 
 (defparameter clim3:*input-history-length* 30)
 
-;;; Return the key of the history that a request for TYPE uses.  By default,
-;;; the parameters of TYPE do not matter.  A method can return NIL for a type
-;;; such as that of passwords.  Then neither a text for TYPE is remembered,
-;;; nor any text that contains one.
-(defgeneric clim3:history-key (type))
-
-(defmethod clim3:history-key ((type clim3:presentation-type))
-  (let ((class-name (class-name (class-of type))))
-    (loop for name being the hash-keys of clim3-presentation::*class-names*
-	    using (hash-value other)
-	  when (eq other class-name)
-	    return name
-	  finally (return class-name))))
-
-(defmethod clim3:history-key ((type clim3:class-type))
-  (class-name (clim3-presentation::lisp-class type)))
-
-(defmethod clim3:history-key ((type clim3:and-type))
-  (clim3:history-key (clim3-presentation::leading-type type)))
-
-(defmethod clim3:history-key ((type clim3:satisfying-type))
-  (clim3:history-key (clim3-presentation::leading-type type)))
-
 ;;; Return a list of entries, the most recent one first.
 (defun clim3:input-history (application key)
   (if (typep application 'clim3:application)
@@ -126,7 +103,7 @@
 ;;; it consists of is only known after it has been parsed.  If that fails, the
 ;;; types that were expected count.
 (defun secret-text-p (type text)
-  (let ((reading (clim3-presentation::read-contents
+  (let ((reading (clim3-command::read-supplied-text
 		  type (clim3-edit:text-string text))))
     (or (some #'secret-type-p
 	      (mapcar #'first (clim3-presentation::parsed reading)))
@@ -141,6 +118,8 @@
 	   nil)
 	  ((typep gesture 'clim3:typed-input)
 	   (remember-typed-input application key gesture))
+	  ((secret-answer-type type object label)
+	   nil)
 	  (t
 	   ;; An object without a text can be an answer, but it is no entry.
 	   (let ((text (handler-case (object-fragment object label)
@@ -167,6 +146,8 @@
 ;;; the start and the end of the text that they can take the place of.  An
 ;;; empty field asks for the whole.
 (defun entries-at-caret (field)
+  (when (null (history field))
+    (return-from entries-at-caret nil))
   (multiple-value-bind (elements indices caret) (contents field)
     (let ((parts (if (clim3-presentation::blank-p elements)
 		     '()

@@ -69,15 +69,45 @@
       (push :presented-wrong-size (test-port-problems port)))
     (push (list entry width height) (test-port-presents port))))
 
-(defmethod clim3-ext:standard-key-decoder ((port test-port) key-code modifiers)
-  (clim3-sdl:decode-key key-code modifiers))
-
-(defmethod clim3-ext:standard-button-decoder ((port test-port) button-code modifiers)
-  (clim3-sdl:decode-button button-code modifiers))
-
 (defun test-port-present-count (port)
   (length (test-port-presents port)))
 
 (defun set-test-entry-size (entry width height)
   (setf (clim3-framebuffer:width entry) width
         (clim3-framebuffer:height entry) height))
+
+(defun call-with-window (zone width height function)
+  "Connect ZONE to a new test port and call FUNCTION with the entry of its window,
+which has the size WIDTH, HEIGHT."
+  (let* ((port (make-instance 'test-port))
+         (clim3:*port* port)
+         (clim3:*key-handler* clim3:*null-key-handler*)
+         (clim3:*button-handler* clim3:*null-button-handler*))
+    (clim3:connect zone port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+      (set-test-entry-size entry width height)
+      (clim3-framebuffer:update-entry entry)
+      (unwind-protect (funcall function entry)
+        (clim3:disconnect zone port)))))
+
+(defmacro with-window ((entry zone width height) &body body)
+  `(call-with-window ,zone ,width ,height
+                     (lambda (,entry) (declare (ignorable ,entry)) ,@body)))
+
+(defun white-background ()
+  (let ((zone (clim3:opaque clim3:+white+)))
+    (setf (clim3:depth zone) 1000)
+    zone))
+
+(defun ink-box (pixels)
+  "The left, right, top and bottom edge of what is not white, or NIL."
+  (let ((rows '()) (columns '()))
+    (dotimes (row (array-dimension pixels 0))
+      (dotimes (column (array-dimension pixels 1))
+        (unless (= #xffffff (ldb (byte 24 0) (aref pixels row column)))
+          (push row rows)
+          (push column columns))))
+    (if (null rows)
+        nil
+        (list (reduce #'min columns) (1+ (reduce #'max columns))
+              (reduce #'min rows) (1+ (reduce #'max rows))))))

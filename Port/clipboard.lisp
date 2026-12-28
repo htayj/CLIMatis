@@ -97,11 +97,15 @@
 	      (make-instance 'selection-contents :object object :text text))))
   object)
 
+;;; Return the string for the two values of CLIM3:CLIPBOARD, or NIL if there
+;;; are no contents.
+(defun clim3-ext:text-of-contents (object kind)
+  (ecase kind
+    ((nil) nil)
+    (:text object)
+    (:object (transferable-text object))))
+
 ;;; Return the contents of SELECTION as a string, or NIL if there are none.
 (defun clim3:clipboard-text (port &key (selection :clipboard))
-  (multiple-value-bind (object kind)
-      (clim3:clipboard port :selection selection)
-    (ecase kind
-      ((nil) nil)
-      (:text object)
-      (:object (transferable-text object)))))
+  (multiple-value-call #'clim3-ext:text-of-contents
+    (clim3:clipboard port :selection selection)))

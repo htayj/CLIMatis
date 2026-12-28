@@ -142,6 +142,19 @@
   (when (eq (clim3-ext:parent child) zone)
     (setf (clim3-ext:parent child) nil)))
 
+;;; NEW-ITEMS can also contain things other than children.  Index the
+;;; successors once instead of searching them again for each old child.
+(defun release-removed-children (zone old-children new-items)
+  (unless (null old-children)
+    (let ((staying (make-hash-table :test #'eq :size (length old-children))))
+      (map nil (lambda (item)
+		 (when (clim3:zone-p item)
+		   (setf (gethash item staying) t)))
+	   new-items)
+      (dolist (child old-children)
+	(unless (gethash child staying)
+	  (release-child child zone))))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class AT-MOST-ONE-CHILD-MIXIN.

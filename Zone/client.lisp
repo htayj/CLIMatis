@@ -2,7 +2,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Every zone has a client.  
+;;; Every zone has a client.
 ;;; FIXME: say more
 ;;;
 ;;; A zone can belong to at most one client at a time.  The nature of
@@ -10,7 +10,7 @@
 ;;; typically a port.
 ;;;
 ;;; By factoring out this class, we can safely add an :AFTER method to
-;;; (SETF PARENT), specialized to this class.  
+;;; (SETF PARENT), specialized to this class.
 
 (defgeneric clim3-ext:client (zone))
 

@@ -162,6 +162,16 @@ DOMAIN with its trial."
 (5am:def-test self-test-is-not-seen (:suite self-test-one)
   (5am:pass))
 
+(5am:test self-test.a-test-without-a-suite-is-missed
+  (let ((output (make-string-output-stream))
+        (nobody-s-tests (5am::tests (5am:get-test nil))))
+    (push 'self-test-is-not-seen (5am::%test-names nobody-s-tests))
+    (unwind-protect
+         (let ((5am:*test-dribble* output))
+           (5am:is-false (nth-value 1 (clim3-test-guard:run-tests 'self-test-one))))
+      (pop (5am::%test-names nobody-s-tests)))
+    (5am:is (search "without a suite: self-test-is-not-seen" (get-output-stream-string output)))))
+
 (defproperty self-test-aborts ((number (gen-integer-in 0 100))) (:suite nil)
   (when (> number 3)
     (abort)))
@@ -172,3 +182,80 @@ DOMAIN with its trial."
     (when failure
       (5am:is (equal '(4) (failure-shrunk failure)))
       (5am:is (search "ABORT" (failure-condition failure))))))
+
+;;; Planted defects that no longer fit what they replace
+
+(5am:test self-test.what-a-replacement-accepts
+  (loop for (replacement original fits-p)
+          in '(((a b) (a b) t)
+               ((a b) (a b c) nil)
+               ((a b c) (a b) nil)
+               ((&rest arguments) (a b &key c) t)
+               ((a) (a &optional b) nil)
+               ((a &optional b) (a) t)
+               ((a b) (a &rest b) nil)
+               ((a &key b) (a &key b) t)
+               ((a &key b) (a &key b c) nil)
+               ((a &key ((:b d)) &allow-other-keys) (a &key b c) t)
+               ((a &key b) (a b) nil)
+               ((a &key b) (a) t)
+               ((a &key b) (a &rest c) nil)
+               ((a &key b) (a &key b &allow-other-keys) nil)
+               ((a &rest c &key b) (a &key b c) nil)
+               ((&rest c &key b) (a &key b) nil)
+               ((a &key) (a &key b) nil)
+               ((a &key) (a &key) t)
+               ((a &aux b) (a) t)
+               ((a &aux b) (a b) nil)
+               ((a &optional b) (a &optional b &key c) nil)
+               ((a &key b) (a &key keywords) nil)
+               ((a &key b &allow-other-keys) (a &key keywords) t)
+               ((a &key ((t b))) (a &key b &allow-other-keys) nil)
+               ((a &key b &allow-other-keys) (a &key ((t b))) t)
+               ((a &key b) (a &key b allow-other-keys) t))
+        do (5am:is (eq fits-p (and (accepts-the-same-p replacement original) t))
+                   "~A for ~A" replacement original)))
+
+(defun self-test-replaced (a b)
+  (list a b))
+
+(5am:test self-test.a-stale-defect-is-not-tried
+  (flet ((output (replacement)
+           (let ((defect (make-planted-defect
+                          :name 'self-test-stale :suite :clim3.properties.self-test
+                          :function 'self-test-replaced
+                          :make-replacement (constantly replacement))))
+             (5am:is-true (stale-reason defect))
+             (with-output-to-string (*standard-output*)
+               (5am:is-false (check-planted-defect defect '() '() 1))))))
+    (5am:is (search "PLANTED-STALE self-test-stale: it takes (a), but"
+                    (output (lambda (a) a))))))
+
+;;; The scripts
+
+(defun script-output (name &rest arguments)
+  "The exit code of a script, and what it writes to the error output."
+  (multiple-value-bind (output errors code)
+      (uiop:run-program (list* "bash"
+                               (uiop:native-namestring
+                                (asdf:system-relative-pathname
+                                 "clim3-properties" (format nil "../../scripts/~A" name)))
+                               arguments)
+                        :error-output :string :ignore-error-status t)
+    (declare (ignore output))
+    (values code errors)))
+
+;;; With --help at the end, a script that accepts the options does not run any test either.
+(5am:test self-test.scripts-refuse-a-repeated-option
+  (loop for (script . arguments)
+          in '(("properties" "--suite" "render" "--suite" "text")
+               ("properties" "--seed" "1" "--suite" "text" "--seed" "1")
+               ("properties" "--defect" "a" "--defect" "b")
+               ("properties" "--deep" "--deep")
+               ("demo-tests" "--demo" "chart" "--demo" "text"))
+        do (multiple-value-bind (code errors)
+               (apply #'script-output script (append arguments '("--help")))
+             (5am:is (= 2 code) "~A ~A" script arguments)
+             (5am:is (search "can only be given once" errors))))
+  (5am:is (= 0 (script-output "properties" "--suite" "seed" "--seed" "1" "--help")))
+  (5am:is (= 0 (script-output "demo-tests" "--demo" "--check-changes" "--check-changes" "--help"))))

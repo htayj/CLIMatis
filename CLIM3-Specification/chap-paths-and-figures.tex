@@ -218,6 +218,83 @@ Return the coordinates of the transformed point as two values.
 
 Return the transformed path.
 
+\section{Regions}
+\label{sec-regions}
+
+A \emph{region} is an immutable, bounded part of the plane.  It need
+not be connected and can have holes.  Only parts with area count.
+A region is not a zone and does not change the shape of a zone.
+
+\Defclass {region}
+
+\Defun {empty-region} {}
+
+Return a region that contains no points.
+
+\Defun {rectangle-region} {x1 y1 x2 y2}
+
+Return the rectangle with these opposite corners.  The left and upper
+edges are inside, and the right and lower edges are outside.  If the
+corners have a coordinate in common, the region is empty.
+
+\Defun {path-region} {path \key (rule :nonzero) line-style}
+
+Return the inside of \code{path}, with the rule \code{:nonzero} or
+\code{:even-odd}, or, if \code{line-style} is not \code{nil}, the area
+of the stroke instead.  The stroke is not moved to align it with
+pixels.  Curves are replaced by the same line segments as for filling
+or stroking the path.  Edges count from their upper to their lower end,
+excluding the lower end.  On each horizontal line, each interval of
+the region includes its left end and excludes its right end.
+
+\Defun {region-union} {a b}
+
+\Defun {region-intersection} {a b}
+
+\Defun {region-difference} {a b}
+
+Return the region of points in at least one of the regions \code{a}
+and \code{b}, in both, or in \code{a} but not in \code{b}, respectively.
+These operations are performed before rounding to pixels.
+
+\Defun {region-empty-p} {region}
+
+Return \emph{true} if \code{region} contains no points.
+
+\Defun {region-contains-p} {region x y}
+
+Return \emph{true} if the point \code{x}, \code{y} is in \code{region}.
+
+\Defun {region-bounds} {region}
+
+Return the left, the top, the right, and the bottom of the smallest
+bounding rectangle, or four zeros for an empty region.
+
+\Defun {transform-region} {transformation region}
+
+Return the transformed area, with the same convention about which
+edges are inside, now in the new coordinates.  A transformation that
+collapses the area to a line or a point gives an empty region.  To
+approximate a curve at the new scale, transform the path before making
+the region.
+
+\Defun {region-mask} {region}
+
+Return an array of opacities for \code{masked} or \code{paint-mask},
+and the horizontal and vertical positions of its upper-left corner.
+The bounds are rounded out to whole units.  An element gives the
+fraction of its unit square covered by the region, to the precision
+of the renderer.  For an empty region the array has zero rows and
+columns and both positions are zero.
+
+\Defun {region-hit-test} {region \optional (left 0) (top 0)}
+
+Return a function for the \code{:inside-p} initarg of \code{visit}.
+The origin of the zone is at \code{left}, \code{top} in the coordinates
+of \code{region}.  For a zone showing the mask of the region, pass the
+two positions returned by \code{region-mask}.  The function tests the
+point at the center of the pointer pixel, not the opacity of the pixel.
+
 \section{Figures}
 \label{sec-figures}
 

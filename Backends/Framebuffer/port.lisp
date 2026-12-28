@@ -810,13 +810,16 @@
 (defparameter *maximum-update-rounds* 4)
 
 ;;; The window system has closed the window of ENTRY, but its zone is still
-;;; connected, so whoever was asked wants to keep it.  Open it again.
+;;; connected, so whoever was asked wants to keep it.  Open it again.  If that
+;;; fails, then no update tries it again, but the zone can be disconnected and
+;;; connected.
 (defun reopen-entry (entry)
   (setf (gone-p entry) nil)
   (setf (attributes entry) '(nil nil))
   (realize-zone-entry (port entry) entry
 		      (clim3:width (zone entry)) (clim3:height (zone entry)))
-  (give-up-hierarchy entry))
+  (give-up-hierarchy entry)
+  (forget-input entry))
 
 ;;; Somebody can keep an entry whose window is closed, or be collected late.
 ;;; That must not keep the pixels and what was on display as well.
@@ -856,7 +859,10 @@
 
 (defun update-connected-entry (entry force)
   (when (gone-p entry)
-    (reopen-entry entry))
+    (reopen-entry entry)
+    ;; The zones that are told about it can disconnect the window.
+    (unless (connected-p entry)
+      (return-from update-connected-entry)))
   (refresh-attributes entry)
   (refresh-fonts entry)
   (setf (largest-damage-size entry) nil)

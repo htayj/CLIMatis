@@ -73,11 +73,22 @@
 (defparameter *candidate-format*
   "%{file}|%{index}|%{fontformat}|%{outline}|%{color}|%{charset}\\n")
 
+;;; Only the filename can contain a vertical bar.
+(defun candidate-fields (line)
+  (let ((end (length line)) (fields '()))
+    (loop repeat 5
+	  for separator = (position #\| line :end end :from-end t)
+	  do (when (null separator)
+	       (return-from candidate-fields nil))
+	     (push (subseq line (1+ separator) end) fields)
+	     (setf end separator))
+    (cons (subseq line 0 end) fields)))
+
 ;;; The upper half of an index is the number of a named instance of a
 ;;; variable font, or says that it is the variable font itself.
 (defun parse-candidate (line face)
   (destructuring-bind (&optional file index format outline color coverage)
-      (uiop:split-string line :separator "|")
+      (candidate-fields line)
     (if (and coverage
 	     (member format '("TrueType" "CFF") :test #'string=)
 	     (string= outline "True")
@@ -123,7 +134,7 @@
 ;;; The registered families in the order of registration.
 (defvar *font-families* '())
 
-(defvar *search-lock* (sb-thread:make-mutex :name "missing characters"))
+(defvar *search-lock* (bt:make-recursive-lock "missing characters"))
 
 ;;; Keys are lists of a generic family, a face, and the name of one of the
 ;;; three parts of the search.  Values are lists of candidates.
@@ -132,11 +143,11 @@
 ;;; Keys are lists of a generic family, a face, and a character.  A value is a
 ;;; list of a font and the index of a glyph, or NIL if no font has the
 ;;; character.
-(defvar *found-glyphs* (make-hash-table :test #'equal :synchronized t))
+(defvar *found-glyphs* (clim3-runtime:make-shared-table #'equal))
 
 ;;; Keys are fonts, and values are lists of how far the letters of the font
 ;;; reach above and below the baseline, as fractions of its size.
-(defvar *letter-extents* (make-hash-table :test #'eq :synchronized t))
+(defvar *letter-extents* (clim3-runtime:make-shared-table #'eq))
 
 (defun family-candidate (family face patient-p)
   (loop for candidate in (list face (similar-face face) :roman)
@@ -177,10 +188,11 @@
 ;;; Return a list of candidates, or true as the second value if they are not
 ;;; known yet.  Nobody else has to wait while this function does.
 (defun ensure-candidates (part generic face patient-p)
-  (let ((key (list generic face part)))
+  (let ((key (list generic face part))
+	(table *candidates*))
     (flet ((known ()
-	     (sb-thread:with-recursive-lock (*search-lock*)
-	       (gethash key *candidates*))))
+	     (bt:with-recursive-lock-held (*search-lock*)
+	       (gethash key table))))
       (multiple-value-bind (candidates found-p) (known)
 	(if found-p
 	    candidates
@@ -188,13 +200,13 @@
 		(find-candidates part generic face patient-p)
 	      (if late-p
 		  (values '() t)
-		  (sb-thread:with-recursive-lock (*search-lock*)
+		  (bt:with-recursive-lock-held (*search-lock*)
 		    ;; Another thread can have been faster.
 		    (multiple-value-bind (others found-p)
-			(gethash key *candidates*)
+			(gethash key table)
 		      (if found-p
 			  others
-			  (setf (gethash key *candidates*) candidates)))))))))))
+			  (setf (gethash key table) candidates)))))))))))
 
 (defun open-candidate (candidate)
   (when (eq (candidate-font candidate) :unknown)
@@ -205,8 +217,8 @@
   (candidate-font candidate))
 
 (defun blank-character-p (char)
-  (not (null (or (member (sb-unicode:general-category char) '(:zs :cf))
-		 (sb-unicode:default-ignorable-p char)))))
+  (not (null (or (member (clim3-characters:general-category char) '(:zs :cf))
+		 (clim3-characters:default-ignorable-p char)))))
 
 ;;; Return a list of the font of CANDIDATE and the index of the glyph for CHAR,
 ;;; and as a second value its outline, or NIL if it can not be used for CHAR.
@@ -234,8 +246,9 @@
 ;;; is not known yet.  The second value is the outline of the glyph if it had to
 ;;; be read.
 (defun search-glyph (generic face char patient-p)
-  (let ((key (list generic face char)))
-    (multiple-value-bind (glyph found-p) (gethash key *found-glyphs*)
+  (let ((key (list generic face char))
+	(table *found-glyphs*))
+    (multiple-value-bind (glyph found-p) (gethash key table)
       (if found-p
 	  glyph
 	  (loop for part in '(:same-family :fontconfig :other-families)
@@ -244,21 +257,22 @@
 		     (when late-p
 		       (return nil))
 		     (multiple-value-bind (glyph outline)
-			 (sb-thread:with-recursive-lock (*search-lock*)
+			 (bt:with-recursive-lock-held (*search-lock*)
 			   (loop for candidate in candidates
 				 do (multiple-value-bind (found outline)
 					(candidate-glyph candidate char)
 				      (unless (null found)
 					(return (values found outline))))))
 		       (unless (null glyph)
-			 (return (values (setf (gethash key *found-glyphs*) glyph)
+			 (return (values (setf (gethash key table) glyph)
 					 outline)))))
-		finally (return (setf (gethash key *found-glyphs*) nil)))))))
+		finally (return (setf (gethash key table) nil)))))))
 
 (defun forget-found-glyphs ()
-  (sb-thread:with-recursive-lock (*search-lock*)
-    (clrhash *candidates*)
-    (clrhash *found-glyphs*)
+  (bt:with-recursive-lock-held (*search-lock*)
+    ;; An outstanding search publishes into the tables it started with.
+    (setf *candidates* (make-hash-table :test #'equal)
+	  *found-glyphs* (clim3-runtime:make-shared-table #'equal))
     (clrhash *letter-extents*)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

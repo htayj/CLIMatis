@@ -80,7 +80,7 @@
   (declare (ignore new-children))
   (unless (eq *zone-with-same-children* zone)
     (setf (clim3:hsprawl zone) nil)))
-  
+
 (defmethod (setf clim3:child) :after
   (new-child (zone clim3-ext:changing-children-changes-hsprawl-mixin))
   (declare (ignore new-child))
@@ -98,7 +98,7 @@
   (declare (ignore new-children))
   (unless (eq *zone-with-same-children* zone)
     (setf (clim3:vsprawl zone) nil)))
-  
+
 (defmethod (setf clim3:child) :after
   (new-child (zone clim3-ext:changing-children-changes-vsprawl-mixin))
   (declare (ignore new-child))
@@ -117,7 +117,7 @@
   (unless (eq *zone-with-same-children* zone)
     (setf (clim3:hsprawl zone) nil)
     (setf (clim3:vsprawl zone) nil)))
-  
+
 (defmethod (setf clim3:child) :after
   (new-child (zone clim3-ext:changing-children-changes-both-sprawls-mixin))
   (declare (ignore new-child))

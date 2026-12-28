@@ -427,6 +427,15 @@ A handler can invoke the restart \code{continue}.  Then the zone stays
 connected.  If the window system has already closed the window, it is opened
 again.
 
+If a window that is to be opened again cannot be opened, the error is
+signaled once, and the zone remains connected without a window.  Later
+updates do not try again.  An application that wants another attempt
+disconnects the zone and connects it again.
+
+A window that is opened again starts without any input: no button is
+down, no zone has captured the pointer, and the pointer is outside.  The
+zone that had the focus of the keyboard keeps it.
+
 In the \code{:sdl} backend, when the event loop has not asked for an
 event for some time, for instance because the application is in the
 debugger, the backend's driver thread closes the window at once.  The
@@ -458,12 +467,30 @@ no event loop is running at the time of the loss, the condition is
 signaled the next time events are handled.  The port remains usable: a
 zone can be connected to it again when a window system is available.
 
-If a library used by SDL fails with a memory fault, which can happen
-with the renderer if the connection is lost while opening a window,
-SDL is not
-called again in that Lisp process.  Open windows are treated as lost,
-and \code{make-port} with \code{:sdl} signals
-\code{clim3-sdl:sdl-error} from then on.
+A single thread, the driver, makes the calls to SDL for all ports of
+the Lisp process.  The driver ends for good if SDL, or a library that
+it uses, fails with a memory fault, which can happen with the renderer
+if the connection is lost while a window is being opened.  It also ends
+for good if an error that nothing handles, or anything else, ends its
+thread.  In each of these cases:
+\begin{itemize}
+\item Every open window is treated as lost, so that
+  \code{connection-lost} is signaled for its root zone as described
+  above.  The window itself can stay on the screen, without reacting,
+  until the Lisp process ends, because SDL is not called again.
+\item A thread that waits for an answer from the driver does not go on
+  waiting.  If the window that it was working on is lost, operations
+  such as showing pixels or changing the title do nothing.  Otherwise,
+  for instance while a window is being opened, it gets an error of the
+  type \code{clim3-sdl:sdl-error}.
+\item From then on, \code{make-port} with \code{:sdl}, and connecting a
+  zone to an existing \code{:sdl} port, signal
+  \code{clim3-sdl:sdl-error}.  Only a new Lisp process can use SDL
+  again.
+\end{itemize}
+An error that SDL reports while the driver shows or prepares pixels on
+its own is counted in \code{clim3-sdl:driver-statistics}, and the driver
+goes on.
 
 \Defgeneric {process-events} {port \key timeout}
 

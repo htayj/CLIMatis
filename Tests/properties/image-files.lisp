@@ -90,6 +90,13 @@
 (defun eight-bits (sample depth)
   (round (* 255 sample) (1- (expt 2 depth))))
 
+(5am:def-test image-files.replacing-a-reader (:suite :clim3.properties.image-files)
+  (let ((clim3-image-files::*readers* nil))
+    (clim3-ext:register-image-reader (copy-seq "Demo") (constantly t) #'identity)
+    (clim3-ext:register-image-reader (copy-seq "Demo") (constantly nil) #'identity)
+    (5am:is (= 1 (length clim3-image-files::*readers*)))
+    (5am:signals error (clim3-image-files::decode-octets (make-array 0)))))
+
 (defproperty image-files.reads-every-kind-of-png
     ((kind (apply #'gen-member *png-kinds*))
      (width (gen-integer-in 1 20)) (height (gen-integer-in 1 6))
@@ -173,6 +180,17 @@
                                 (logior #xff000000
                                         (* #x010101 (eight-bits sample depth)))))))))
 
+(5am:def-test image-files.a-zlib-trailer-is-required (:suite :clim3.properties.image-files)
+  (let ((stream (coerce #(120 156 99 0 0 0 1 0 1) 'clim3-image-files::octets)))
+    (5am:is (equalp #(0) (clim3-image-files::inflate stream 1)))
+    (5am:signals error (clim3-image-files::inflate (subseq stream 0 5) 1))
+    (incf (aref stream 8))
+    (5am:signals error (clim3-image-files::inflate stream 1)))
+  (let ((data (make-array 65537 :element-type '(unsigned-byte 8) :initial-element 0)))
+    (setf (aref data 65536) 1)
+    (5am:is (equalp data (clim3-image-files::inflate (clim3-pdf::compress data)
+                                                    (length data))))))
+
 (defproperty image-files.inflates-what-was-compressed
     ((size (gen-integer-in 0 3000)) (variety (gen-integer-in 1 256))
      (kind (gen-member :stored :fixed :dynamic)))
@@ -189,13 +207,14 @@
                                             collect (reverse (big-endian-octets
                                                               (logxor #xffff count) 2))
                                             collect (subseq data start end))))))
-    (holds (equalp data
-                   (clim3-image-files::inflate
-                    (ecase kind
-                      (:stored stored)
-                      (:fixed (image-octets (clim3-pdf::compress data)))
-                      (:dynamic (dynamic-block data)))
-                    size)))))
+    (let ((checksum (make-instance 'salza2:adler32-checksum)))
+      (salza2:update checksum data 0 size)
+      (let* ((trailer (big-endian-octets (salza2:result checksum) 4))
+             (stream (ecase kind
+                       (:stored (image-octets stored trailer))
+                       (:fixed (image-octets (clim3-pdf::compress data)))
+                       (:dynamic (image-octets (dynamic-block data) trailer)))))
+        (holds (equalp data (clim3-image-files::inflate stream size)))))))
 
 (defun dynamic-block (data)
   "Compress DATA with codes of 9 bits for all literals but the first ones, which
@@ -385,6 +404,14 @@ have 8 bits, and with 7 bits for the end."
                          ((5 6) (loop for sample in row
                                       append (big-endian-octets
                                               sample (if (> largest 255) 2 1))))))))
+
+(5am:def-test image-files.wide-bitmap (:suite :clim3.properties.image-files)
+  (let* ((bytes (concatenate '(simple-array (unsigned-byte 8) (*))
+                             (map 'list #'char-code (format nil "P4~%65536 1~%"))
+                             (make-array 8192 :initial-element 0)))
+         (pixels (clim3-image-files::read-pnm bytes)))
+    (5am:is (equal '(1 65536) (array-dimensions pixels)))
+    (5am:is (= #xffffffff (aref pixels 0 65535)))))
 
 (defproperty image-files.reads-pnm
     ((kind (gen-integer-in 1 6)) (width (gen-integer-in 1 20))

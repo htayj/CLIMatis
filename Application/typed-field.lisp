@@ -144,9 +144,7 @@
 (defun annotation-text (prompt type default)
   (format nil "(~a~@[, default ~a~]) "
 	  (or prompt (clim3-presentation:type-description type))
-	  (if (or (null default) (secret-type-p type))
-	      nil
-	      (clim3:present-to-string (first default) type))))
+	  (clim3-presentation:default-text type default)))
 
 (defun annotations-for (reading indices)
   (loop for (position prompt type default)
@@ -227,7 +225,7 @@
 	 (= (length elements) (length (known-elements field)))
 	 (every #'eql elements (known-elements field)))))
 
-(defun follow-contents (field)
+(defmethod follow-contents ((field clim3:typed-field))
   (when (field-current-p (host field) field)
     (unless (up-to-date-p field)
       (forget-old-yank field)
@@ -276,9 +274,22 @@
 (defun erase-input (field)
   (replace-text field 0 (length (clim3-gadgets:value field)) ""))
 
-(defun object-fragment (object label)
-  (let ((string (substitute #\Space #\Newline
-			    (clim3:present-to-string object label))))
+;;; Either the request or the label can make the entire object secret,
+;;; even when the other would hide only some of the arguments.
+(defun secret-answer-type (type object label)
+  (let ((requested (clim3-presentation:secret-type type object))
+	(supplied (when (and label (not (eq type label)))
+		    (clim3-presentation:secret-type label object))))
+    (cond ((and supplied (eq supplied label)) label)
+	  (requested type)
+	  (supplied label))))
+
+(defun object-fragment (object label &optional expected)
+  (let* ((label (clim3:ptype label))
+	 (type (or (and expected (secret-answer-type expected object label)) label))
+	 (string (substitute #\Space #\Newline
+			     (clim3-presentation:display-text
+			      type object (clim3-presentation:default-view)))))
     (when (string= string "")
       (setf string (clim3-presentation:type-description label)))
     (clim3-edit:make-fragment
@@ -296,7 +307,8 @@
 	     (insert-part field start end
 			  (object-fragment
 			   object
-			   (or label (clim3:input-context-type context)))))
+			   (or label (clim3:input-context-type context))
+			   (clim3:input-context-type context))))
 	   (follow-contents field)
 	   (clim3-ext:focus-in-place field)
 	   t)
@@ -359,13 +371,14 @@
 ;;; text that is right is never completed, so a name can be the beginning of
 ;;; another one.  READ is called with the elements and returns a reading.  A
 ;;; text that is right can still turn out to be wrong when it is entered.
-(defun complete-reading (field read)
+;;; A dialog defers finishing until the user has answered every question.
+(defun complete-reading (field read &key (finish-p t))
   (loop
     with length-after = nil
     do (multiple-value-bind (elements indices caret) (contents field)
 	 (let ((reading (funcall read elements)))
 	   (when (null (clim3-presentation::failure reading))
-	     (unless (clim3-presentation::finish-reading reading)
+	     (when (and finish-p (not (clim3-presentation::finish-reading reading)))
 	       (show-reading field elements indices caret t
 			     (clim3-presentation::failure reading))
 	       (return nil))
@@ -388,6 +401,16 @@
 			  '(0 . 0)
 			  (cons 0 (length (clim3-gadgets:value field)))))
 
+;;; The parser accepts a matching object in one step.  A secret inside
+;;; it therefore has no range of its own.  Count the entire object instead.
+(defun part-type (type start end object label elements)
+  (if (and (= end (1+ start))
+	   (typep (aref elements start) 'clim3:buffer-object))
+      (or (clim3-presentation:secret-type type object)
+	  (clim3-presentation:secret-type label object)
+	  type)
+      type))
+
 ;;; Return what has been typed.  COMPLETE-READING has returned a reading.
 (defun typed-input (field)
   (let ((indices (indices field)))
@@ -400,10 +423,11 @@
 				     (clim3:read-form-text object)
 				     object)
 				 label))
-      :all-parts (loop for (type start end)
+      :all-parts (loop with elements = (clim3-presentation::elements (reading field))
+		       for (type start end object label)
 			 in (clim3-presentation::parsed (reading field))
-		       collect (list type (aref indices start)
-				     (aref indices end))))))
+		       collect (list (part-type type start end object label elements)
+				     (aref indices start) (aref indices end))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -463,6 +487,8 @@
 ;;; Return a string that is read as OBJECT, or a fragment that contains OBJECT
 ;;; itself if there is no such string.
 (defun text-for-object (object type)
+  (when (clim3-presentation:secret-type type object)
+    (return-from text-for-object (object-fragment object type)))
   (let* ((string (substitute #\Space #\Newline
 			     (clim3:present-to-string object type)))
 	 (reading (clim3-presentation::read-contents
@@ -549,6 +575,10 @@
 	(multiple-value-bind (elements indices caret) (contents old)
 	  (parse-field old elements indices caret))))))
 
+;;; An invalid value belongs in the diagnostic only if it can be shown.
+(defun value-for-error (type value)
+  (if (clim3-presentation:secret-type type value) "***" value))
+
 ;;; Return a text field for a member of TYPE.  ON-CHANGE is performed with the
 ;;; object when the user has modified the text and it stands for another
 ;;; object than before, or is right again.  ON-ACTIVATE is performed with the
@@ -561,7 +591,7 @@
     (when value-p
       (unless (clim3:ptypep value type)
 	(error "The object ~s is not ~a."
-	       value (clim3-presentation:type-description type))))
+	       (value-for-error type value) (clim3-presentation:type-description type))))
     (make-instance 'clim3:typed-field
       :type type :given-objects (if value-p (list value) '())
       :prompt prompt :columns columns :enabled-p enabled-p

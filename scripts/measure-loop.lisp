@@ -138,7 +138,7 @@
 ;;; waited, for each thread of this process.
 (defun thread-switches ()
   (loop for directory in (directory "/proc/self/task/*/")
-	for lines = (ignore-errors
+	for lines = (ignore-errors ; mallet:suppress no-ignore-errors -- the thread can have ended
 		     (uiop:read-file-lines (merge-pathnames "status" directory)))
 	unless (null lines)
 	  collect (flet ((field (name)

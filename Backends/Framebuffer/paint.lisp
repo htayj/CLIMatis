@@ -10,7 +10,7 @@
 
 ;;; For each value of an 8-bit color channel, that value divided by 255.
 (declaim (type (simple-array double-float (256)) **components**))
-(sb-ext:defglobal **components**
+(global-vars:define-global-var* **components**
     (coerce (loop for value from 0 below 256 collect (/ value 255d0))
 	    '(simple-array double-float (256))))
 
@@ -219,11 +219,16 @@
   (declare (type pixel-array pa)
 	   (type (unsigned-byte 32) value hstart vstart hend vend))
   (count-work counters-pixels-filled (* (- hend hstart) (- vend vstart)))
-  (let ((width (array-dimension pa 1))
-	(vector (sb-ext:array-storage-vector pa)))
-    (loop for vpos from vstart below vend
-	  do (fill vector value :start (+ (* vpos width) hstart)
-				:end (+ (* vpos width) hend)))))
+  (when (and (< hstart hend) (< vstart vend))
+    (let* ((width (array-dimension pa 1))
+	   (vector (clim3-runtime:storage-vector pa))
+	   (first (+ (* vstart width) hstart))
+	   (end (+ (* vstart width) hend)))
+      (fill vector value :start first :end end)
+      (loop for vpos from (1+ vstart) below vend
+	    for row = (* vpos width)
+	    do (replace vector vector :start1 (+ row hstart) :end1 (+ row hend)
+				      :start2 first :end2 end)))))
 
 (defun blend-clipping-region (pa r g b hstart vstart hend vend)
   (declare (type (simple-array (unsigned-byte 8) (256)) r g b)
@@ -424,10 +429,10 @@
 ;;; Return true if METHOD can be called for a port with the class precedence
 ;;; list PRECEDENCE-LIST, instead of the method above or around it.
 (defun overriding-method-p (method precedence-list)
-  (let* ((specializer (first (sb-mop:method-specializers method)))
+  (let* ((specializer (first (closer-mop:method-specializers method)))
 	 (class (if (typep specializer 'class)
 		    specializer
-		    (class-of (sb-mop:eql-specializer-object specializer))))
+		    (class-of (closer-mop:eql-specializer-object specializer))))
 	 (position (position class precedence-list)))
     (and (not (eq method *own-mask-method*))
 	 (not (null position))
@@ -437,18 +442,18 @@
 
 ;;; Maps a class of ports to a CONS of its class precedence list and of true if
 ;;; the glyphs can be painted together.
-(defvar *joint-glyphs* (make-hash-table :test #'eq :synchronized t))
+(defvar *joint-glyphs* (clim3-runtime:make-shared-table #'eq))
 
 (defun glyphs-together-p (port)
   (let* ((class (class-of port))
-	 (precedence-list (sb-mop:class-precedence-list class))
+	 (precedence-list (closer-mop:class-precedence-list class))
 	 (entry (gethash class *joint-glyphs*)))
     (if (and (not (null entry)) (eq (car entry) precedence-list))
 	(cdr entry)
 	(let ((together-p
 		(notany (lambda (method)
 			  (overriding-method-p method precedence-list))
-			(sb-mop:generic-function-methods
+			(closer-mop:generic-function-methods
 			 #'clim3-ext:paint-mask))))
 	  (setf (gethash class *joint-glyphs*)
 		(cons precedence-list together-p))
@@ -461,14 +466,14 @@
 
 (defclass mask-watcher () ())
 
-(defmethod sb-mop:update-dependent
+(defmethod closer-mop:update-dependent
     (generic-function (dependent mask-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
   (forget-joint-glyphs))
 
 (defvar *mask-watcher*
   (let ((watcher (make-instance 'mask-watcher)))
-    (sb-mop:add-dependent #'clim3-ext:paint-mask watcher)
+    (closer-mop:add-dependent #'clim3-ext:paint-mask watcher)
     watcher))
 
 (defmethod clim3-fonts:paint-glyphs ((port framebuffer-port) font text ink)

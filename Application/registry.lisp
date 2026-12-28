@@ -154,6 +154,7 @@
 	(clim3:*key-handler* (make-instance 'application-key-handler))
 	(clim3:*button-handler* clim3:*null-button-handler*)
 	(clim3-ext:*input-context* '())
+	(clim3-presentation::*supply-source* nil)
 	(clim3-presentation:*requests-behind-menu* '())
 	(clim3-ext:*command-table* nil)
 	(*dialog* nil)
@@ -164,7 +165,8 @@
 ;;; CALL-AS-APPLICATION does.  Any thread can call this function, and it does
 ;;; not wait.  Return true if FUNCTION has been posted, and NIL if
 ;;; APPLICATION is not running.  FUNCTION is not called if the application
-;;; exits first.
+;;; exits first.  Look for its output pane at the time of the call, on its
+;;; own thread.
 ;;;
 ;;; An application whose thread has not started yet is not running.  The
 ;;; function is posted for the thread of the application, so no other
@@ -183,4 +185,11 @@
 	     (when (and (eq (find-entry application) entry)
 			(eq (entry-thread entry)
 			    (bordeaux-threads:current-thread)))
-	       (call-as-application application function))))))))
+	       (flet ((call ()
+			(let ((*standard-output*
+				(or (output-pane-stream application)
+				    *standard-output*)))
+			  (funcall function))))
+		 ;; The command that is waiting can be another application's.
+		 (catch 'clim3:abort
+		   (call-as-application application #'call))))))))))

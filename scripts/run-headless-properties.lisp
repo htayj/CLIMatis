@@ -1,0 +1,25 @@
+(require :asdf)
+
+(defvar *root*
+  (uiop:pathname-parent-directory-pathname
+   (uiop:pathname-directory-pathname *load-truename*)))
+
+(asdf:initialize-source-registry
+ `(:source-registry (:tree ,*root*) :inherit-configuration))
+
+(asdf:load-system "clim3-properties/headless")
+
+(let ((clim3-properties::*loaded-properties-only* t))
+  (load (merge-pathnames "Tests/properties/regressions.lisp" *root*)))
+
+(when (uiop:getenvp "CLIM3_CHECK_CHANGES")
+  (setf clim3-ext:*check-noted-changes-p* t))
+(when (uiop:getenvp "CLIM3_DISBELIEVE_MARKS")
+  (setf clim3-framebuffer::*marks-believed-p* nil))
+
+(let ((passed (every #'identity
+                     (mapcar #'clim3-properties:main
+                             (uiop:split-string (uiop:getenvp "CLIM3_HEADLESS_SUITES"))))))
+  (format t "~&RUN-ENDED~%")
+  (finish-output)
+  (uiop:quit (if passed 0 1)))

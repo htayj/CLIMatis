@@ -9,4 +9,5 @@
    (:file "path")
    (:file "transformation")
    (:file "line-style")
-   (:file "stroke")))
+   (:file "stroke")
+   (:file "regions")))

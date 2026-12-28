@@ -43,9 +43,10 @@
    (%keeps-focus-p :initarg :focused-p :accessor keeps-focus-p)
    (%prompt-wrap :initform (clim3:wrap) :reader prompt-wrap)
    (%field-wrap :initform (clim3:wrap) :reader field-wrap)
-   ;; The natural height of the transcript in lines, or NIL if there is none,
-   ;; and the largest number of lines that it keeps.
+   ;; The natural height in lines, or NIL if there is no transcript.
    (%transcript-lines :initarg :transcript-lines :reader transcript-lines)
+   (%grow-transcript-p :initarg :grow-transcript-p :reader grow-transcript-p)
+   ;; The largest number of lines to keep, or NIL for all of them.
    (%transcript-limit :initarg :transcript-limit :reader transcript-limit)
    (%transcript-frame :initform (clim3:vframe 0 0 0) :reader transcript-frame)
    ;; These are NIL until a transcript is shown.
@@ -56,7 +57,8 @@
    (%last-use :initform 0 :accessor last-use))
   (:default-initargs :command-prompt "Command" :columns *default-columns*
 		     :focused-p nil
-		     :transcript-lines nil :transcript-limit 2000))
+		     :transcript-lines nil :grow-transcript-p nil
+		     :transcript-limit 2000))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:interactor-pane))
   '((%session :derived) (%sessions :derived) (%keeps-focus-p :derived)
@@ -74,6 +76,8 @@
   (declare (ignore new))
   (show-prompt old)
   (show-transcript old)
+  (unless (null (transcript old))
+    (clim3-text::change-transcript-limit (transcript old) (transcript-limit old)))
   (let ((field (clim3:child (field-wrap old))))
     (unless (null field)
       (fit-field field old))))
@@ -104,7 +108,7 @@
    (%status :initform '(:hint "") :accessor status)
    ;; True if the field got the focus because the pane was to keep it.
    (%kept-p :initform nil :accessor kept-p)
-   ;; The window that the field was in when the session ended, or NIL.
+   ;; Remember the window even if the pane is removed from it.
    (%last-window :initform nil :accessor last-window)
    (%field :accessor field)
    ;; The request, and one that is the same except that it has no default.
@@ -145,10 +149,8 @@
 	    :columns (if (null (pane session))
 			 *default-columns*
 			 (columns (pane session)))
-	    :prompt (if (null (default-of session))
-			nil
-			(clim3:present-to-string
-			 (first (default-of session)) (request-type session)))))))
+	    :prompt (clim3-presentation:default-text
+		     (request-type session) (default-of session))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -298,21 +300,29 @@
   (show-transcript pane)
   (show-session pane nil))
 
-;;; Return a pane.  COMMAND-PROMPT is the prompt for a command, and COLUMNS
-;;; is the natural width of the field in characters.  If FOCUSED-P is true,
-;;; the first field gets the focus, whatever it is for.  If TRANSCRIPT-LINES is
-;;; not NIL, there is a transcript of at most that height in lines, which
-;;; keeps the last TRANSCRIPT-LIMIT lines.
-(defun clim3:interactor-pane
-    (&key (command-prompt "Command") (columns *default-columns*) focused-p
-       transcript-lines (transcript-limit 2000))
+(defun make-interactor-pane
+    (class command-prompt columns focused-p
+     transcript-lines grow-transcript-p transcript-limit)
   (check-type command-prompt string)
   (check-type columns (integer 1))
   (check-type transcript-lines (or null (integer 1)))
-  (check-type transcript-limit (integer 1))
-  (make-instance 'clim3:interactor-pane
+  (check-type transcript-limit (or null (integer 1)))
+  (make-instance class
     :command-prompt command-prompt :columns columns :focused-p focused-p
-    :transcript-lines transcript-lines :transcript-limit transcript-limit))
+    :transcript-lines transcript-lines :grow-transcript-p grow-transcript-p
+    :transcript-limit transcript-limit))
+
+;;; Return a pane.  COMMAND-PROMPT is the prompt for a command, and COLUMNS
+;;; is the natural width of the field in characters.  If FOCUSED-P is true,
+;;; the first field gets the focus, whatever it is for.  If TRANSCRIPT-LINES is
+;;; not NIL, that is the natural height of the transcript, which can grow
+;;; beyond it if GROW-TRANSCRIPT-P is true.  The transcript keeps the last
+;;; TRANSCRIPT-LIMIT lines, or all of them if that is NIL.
+(defun clim3:interactor-pane
+    (&key (command-prompt "Command") (columns *default-columns*) focused-p
+       transcript-lines grow-transcript-p (transcript-limit 2000))
+  (make-interactor-pane 'clim3:interactor-pane command-prompt columns focused-p
+			transcript-lines grow-transcript-p transcript-limit))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -439,9 +449,13 @@
 ;;; argument is wrong.  If it does not have an action for it, the line stays.
 (defun ask-in-dialog (session field)
   (when (asked-for-p session)
-    (multiple-value-bind (command-name arguments)
+    (multiple-value-bind (command-name arguments reading)
 	(clim3-command::split-abbreviated-command-line (contents field))
-      (if (null command-name)
+      ;; Without a field for it, wrong text must stay in the line.
+      (if (or (null command-name)
+	      (and (clim3-presentation::failure reading)
+		   (null (clim3-ext:command-parameters command-name))
+		   (not (clim3-command::rest-parameter-p command-name))))
 	  (show-contents field t)
 	  (let ((action (clim3-ext:complete-command-in-dialog
 			 clim3:*application* command-name arguments)))
@@ -528,7 +542,8 @@
 	 (outer (member-if-not (lambda (other) (member other inside :test #'eq))
 			       (sessions pane)))
 	 (innermost-p (eq outer (sessions pane))))
-    (setf (pane session) pane)
+    (setf (pane session) pane
+	  (last-window session) (clim3-ext:root-zone pane))
     (setf (sessions pane)
 	  (append (ldiff (sessions pane) outer) (cons session outer)))
     (fit-field (field session) pane)
@@ -662,8 +677,18 @@
   (let ((pane (pane session)))
     (when (or (null pane)
 	      (not (in-window-of-p pane clim3:*port*)))
+      (hide-possibilities session)
+      (hide-picker (field session))
       (leave-pane session)
       (hide-typein session)
+      ;; TAKE-FOCUS will remember the focus in the new window instead.
+      (let ((window (last-window session))
+	    (focused (focused-before session)))
+	(when (and (connected-window-p window) (not (null focused))
+		   (eq window (clim3-ext:root-zone focused)))
+	  (give-focus-back session)))
+      (setf (focused-before session) nil
+	    (last-window session) nil)
       (place-session session)
       (when (and (not (eq (null pane) (null (pane session))))
 		 (current-session-p session))
@@ -743,8 +768,7 @@
 	while (clim3:zone-p zone)
 	  thereis (find zone (clim3-ext:layers clim3:*port*) :test #'eq)))
 
-;;; Return true if PANE is only there for a request of some application other
-;;; than APPLICATION, so that it can not be used for one of APPLICATION.
+;;; Return true if PANE is reserved for another application.
 (defgeneric taken-p (pane application))
 
 (defmethod taken-p (pane application)
@@ -757,13 +781,14 @@
 ;;; it, or while there is no such layer if LAYER is NIL.
 (defun find-interactor (typein-p &optional (layer (input-layer))
 				   (application (current-application)))
-  (let ((panes (loop for pane in (reverse (listed-panes clim3:*port*))
-		     when (and (typep pane 'clim3:interactor-pane)
-			       (eq (layer-around pane) layer)
-			       (not (taken-p pane application))
-			       (or typein-p
-				   (not (typep pane 'typein-pane))))
-		       collect pane)))
+  (let* ((usable (loop for pane in (reverse (listed-panes clim3:*port*))
+		       when (and (typep pane 'clim3:interactor-pane)
+				 (eq (layer-around pane) layer)
+				 (not (taken-p pane application))
+				 (or typein-p
+				     (not (typep pane 'typein-pane))))
+			 collect pane))
+	 (panes (prefer-local-interactors application usable)))
     (or (find-if (lambda (pane)
 		   (eq (clim3-ext:root-zone pane)
 		       (clim3-ext:pointer-window clim3:*port*)))

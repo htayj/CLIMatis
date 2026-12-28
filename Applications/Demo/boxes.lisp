@@ -14,6 +14,7 @@
   :title "Boxes"
   :group :layout
   :page-width 1100
+  :page-height 470
   :documentation "Zones that lay out other zones."
   :commands (show-page add-box remove-box)
   :keystrokes (((#\1) (show-page 0))

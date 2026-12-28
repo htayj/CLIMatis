@@ -178,6 +178,13 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
     (clim3:with-output-to-zone (stream)
       (clim3:with-output-as-presentation (stream v)
         (write-string (update-word v) stream)))))
+(define-update-kind :flowing-presentation :none (v)
+  (let* ((row (clim3:paragraph "Value: " :style (update-style v)))
+         (stream (clim3:make-text-output-stream row)))
+    (clim3:with-output-as-presentation (stream v :wrap t)
+      (format stream "~A ~D ~A" (update-word v) v (update-word v)))
+    (write-string "." stream)
+    row))
 (define-update-kind :presented-block :none (v)
   (let ((stream (clim3:make-text-output-stream (clim3:transcript))))
     (clim3:with-output-to-zone (stream)
@@ -258,6 +265,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
     (dolist (child children)
       (clim3-demo::append-row scroller child))
     (clim3:hbrick 60 (clim3-demo::follow-zone scroller "row"))))
+(define-update-kind :demo-page :one (v children)
+  (clim3-demo::make-page (aref #(0 20 60 200 200 1000) v) (first children)))
 (define-update-kind :graph :any (v children)
   (let ((count (length children)))
     (clim3:graph (if children '(0) '())
@@ -387,10 +396,19 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :menu-bar-pane :none (v)
   (let ((clim3:*application* *update-application*))
     (clim3:menu-bar-pane :enabled-p (evenp v))))
+(define-update-kind :command-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:command-pane :prompt (update-word v) :columns (+ 3 v)
+                        :transcript-lines (if (evenp v) nil v)
+                        :grow-transcript-p (> v 2))))
+(define-update-kind :output-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:output-pane :lines (1+ v))))
 (define-update-kind :interactor-pane :none (v)
   (clim3:interactor-pane :command-prompt (update-word v) :columns (+ 3 v)
                          :focused-p (oddp v)
-                         :transcript-lines (if (evenp v) nil v)))
+                         :transcript-lines (if (evenp v) nil v)
+                         :grow-transcript-p (> v 2)))
 (define-update-kind :text-field :none (v)
   (clim3-gadgets:text-field :value (update-word v) :prompt (update-word v)
                             :columns (+ 3 v) :hidden-p (= v 3)
@@ -427,7 +445,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :vsplit :any (v children)
   (update-split #'clim3-gadgets:vsplit v children))
 (define-update-kind :scroller :one (v children)
-  (clim3-gadgets:scroller (update-pair (list (update-scrollee children))) :horizontal (evenp v)))
+  (clim3-gadgets:scroller (update-pair (list (update-scrollee children)))
+                          :horizontal (/= (mod v 3) 1) :vertical (/= (mod v 3) 2)
+                          :bars (if (< v 3) :always :when-needed)))
 (define-update-kind :plain-scrollbars :one (v children)
   (let ((scroll (clim3:scroll (update-scrollee children))))
     (clim3:vbox*
@@ -542,9 +562,9 @@ for its number and the node."
       (map-update-nodes
        (lambda (index node)
          (destructuring-bind (name variant key &rest children) node
-           (let* ((any-p (eq :any (update-kind-arity (find-update-kind name))))
-                  (position (min (or (and (integerp argument) argument) 0)
-                                 (length children))))
+           (let ((any-p (eq :any (update-kind-arity (find-update-kind name))))
+                 (position (min (or (and (integerp argument) argument) 0)
+                                (length children))))
              (cond ((/= index number) node)
                    ((eq operator :variant) (list* name argument key children))
                    ((eq operator :become) argument)
@@ -651,6 +671,8 @@ for its number and the node."
     clim3-layout::fixed-position clim3-layout::node clim3-layout::inner-node
     clim3-layout::leaf clim3-layout::2-node clim3-layout::3-node clim3-layout::tree
     clim3-text::row clim3-demo-shapes::canvas
+    ;; Only the subclass for a flowing presentation is made by the stream.
+    clim3-text::inline-line
     clim3-gadgets::part clim3-gadgets::decorated clim3-gadgets::box
     clim3-gadgets:text-control
     clim3-gadgets:choice clim3-gadgets:selection-mark clim3-gadgets:slider
@@ -1075,8 +1097,8 @@ is a list of a number and a variant."
              (clim3-framebuffer:update-entry entry)
              (check-update-hierarchy holder)))
       (show 0 t)
-      (let* ((slider (row-part 'clim3-gadgets:slider holder))
-             (port (clim3-ext:parent holder)))
+      (let ((slider (row-part 'clim3-gadgets:slider holder))
+            (port (clim3-ext:parent holder)))
         (multiple-value-bind (hpos vpos) (zone-origin slider)
           (clim3-framebuffer:handle-pointer-position
            entry (+ hpos 30) (+ vpos (floor (clim3:height slider) 2)))
@@ -1160,10 +1182,10 @@ is a list of a number and a variant."
                (clim3-framebuffer:update-entry entry)
                (check-update-hierarchy holder)))
         (show 0)
-        (let* ((zones (zones-in 'clim3:zone holder))
-               (note (row-part 'noted-zone holder))
-               (scrolled (clim3:children (row-part 'clim3:scroll holder)))
-               (choice (row-part 'clim3-gadgets:radio-box holder)))
+        (let ((zones (zones-in 'clim3:zone holder))
+              (note (row-part 'noted-zone holder))
+              (scrolled (clim3:children (row-part 'clim3:scroll holder)))
+              (choice (row-part 'clim3-gadgets:radio-box holder)))
           (setf (note note) noted
                 (clim3:vpos scrolled) (- scroll)
                 (clim3-gadgets::cursor choice) cursor)
@@ -1430,6 +1452,76 @@ is a list of a number and a variant."
                                             (nth (- top old-first) positions)
                                             0))))))))))))
 
+(defclass height-observer (clim3:wrap)
+  ((notifications :initform 0 :accessor height-notifications)))
+
+(defmethod clim3-ext:notify-child-vsprawl-changed :before
+    (child (parent height-observer))
+  (declare (ignore child))
+  (incf (height-notifications parent)))
+
+(defproperty update.a-change-of-both-sprawls-forgets-the-height-once
+    ((width (gen-integer-in 51 75)))
+    (:suite :clim3.properties.update)
+  (let ((holder (make-instance 'height-observer)))
+    (flet ((build (size spacing)
+             (let ((flow (clim3:flow (list (clim3:brick 40 10) (clim3:brick 40 10))
+                                     :vspacing spacing)))
+               (setf (clim3:hsprawl flow) (clim3-sprawl:sprawl 0 size nil))
+               flow)))
+      (let ((old (clim3:update holder (build 50 1))))
+        (holds (= 21 (clim3-sprawl:size (clim3-ext:vsprawl-for-width old 50))))
+        (setf (height-notifications holder) 0)
+        (holds (eq old (clim3:update holder (build width 2))))
+        (holds (= 1 (height-notifications holder)))
+        (holds (= 22 (clim3-sprawl:size (clim3-ext:vsprawl-for-width old 50))))))))
+
+(defproperty update.a-flow-forgets-the-height-for-the-old-spacing
+    ((width (gen-integer-in 40 79)) (gap (gen-integer-in 2 30)))
+    (:suite :clim3.properties.update)
+  (let ((holder (clim3:wrap)))
+    (flet ((build (spacing)
+             (let ((flow (clim3:flow (list (clim3:brick 40 10) (clim3:brick 40 10))
+                                     :vspacing spacing)))
+               (setf (clim3:hsprawl flow) (clim3-sprawl:sprawl 0 50 nil))
+               flow))
+           (height (zone)
+             (clim3-sprawl:size (clim3-ext:vsprawl-for-width zone width))))
+      (let ((old (clim3:update holder (build 1))))
+        (holds (= 21 (height old)))
+        (holds (= 21 (height holder)))
+        (holds (eq old (clim3:update holder (build gap))))
+        (holds (= (+ 20 gap) (height old) (height holder)))))))
+
+(defclass described-wrap (clim3:wrap)
+  ((data :initarg :data :reader wrap-data)))
+
+(defproperty update.the-length-of-a-vector-is-part-of-the-description
+    ((before (gen-integer-in 0 8)) (after (gen-integer-in 0 8)))
+    (:suite :clim3.properties.update)
+  (let ((holder (clim3:wrap)))
+    (flet ((build (count)
+             (make-instance 'described-wrap
+                            :data (make-array 8 :initial-element 3 :fill-pointer count))))
+      (let ((old (clim3:update holder (build before)))
+            (updated (clim3:update holder (build after))))
+        (holds (eq old updated))
+        (holds (= after (length (wrap-data updated))))))))
+
+(defproperty update.a-description-can-be-circular
+    ((prefix (gen-integer-in 0 8)) (period (gen-integer-in 1 8)))
+    (:suite :clim3.properties.update)
+  (let ((holder (clim3:wrap)))
+    (flet ((build ()
+             (let ((data (make-list (+ prefix period) :initial-element 1)))
+               (setf (cdr (last data)) (nthcdr prefix data))
+               (make-instance 'described-wrap :data data))))
+      (let* ((old (clim3:update holder (build)))
+             (updated (clim3:update holder (build)))
+             (data (wrap-data updated)))
+        (holds (eq old updated))
+        (holds (eq (nthcdr prefix data) (nthcdr (+ prefix period) data)))))))
+
 (defun successor-element (kind old new)
   (ecase kind
     (:zone new)
@@ -1442,6 +1534,24 @@ is a list of a number and a variant."
     (:zone old)
     (:old old)
     (:atom :plain)))
+
+(defproperty update.successor-finds-the-last-zone-of-a-long-list
+    ((prefix (gen-integer-in 990 1040)) (kind (gen-member :proper :dotted :circular)))
+    (:suite :clim3.properties.update)
+  (let* ((old (clim3:sponge))
+         (new (clim3:sponge))
+         (list (make-list prefix))
+         (tail (ecase kind
+                 (:proper (list new))
+                 (:dotted new)
+                 (:circular (cons new (nthcdr (floor prefix 2) list))))))
+    (setf (clim3-update::partner new) old
+          (cdr (last list)) tail)
+    (let* ((result (clim3-ext:successor list))
+           (end (nthcdr prefix result)))
+      (holds (eq old (if (eq kind :dotted) end (car end))))
+      (when (eq kind :circular)
+        (holds (eq (cdr end) (nthcdr (floor prefix 2) result)))))))
 
 (defproperty update.successor-replaces-zones-in-sequences
     ((vector-kind (gen-member :simple :adjustable :fill-pointer

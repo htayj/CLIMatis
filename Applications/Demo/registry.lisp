@@ -38,6 +38,11 @@
 (defgeneric page-width (view)
   (:method (view) (declare (ignore view)) *header-width*))
 
+;;; Return the height in pixels that what VIEW shows needs, or NIL if any
+;;; height is enough.  In a lower window it can be scrolled.
+(defgeneric page-height (view)
+  (:method (view) (declare (ignore view)) nil))
+
 ;;; Return a new zone hierarchy for DEMO.  The hierarchy must accept
 ;;; any size.
 (defgeneric make-zone (demo))
@@ -60,13 +65,15 @@
 (defgeneric keystroke-action (view keystroke))
 
 (defmethod keystroke-action (view keystroke)
-  (declare (ignore view keystroke))
-  nil)
+  (declare (ignore view))
+  (cond ((equal keystroke '(:page-up)) '(scroll-page -1))
+	((equal keystroke '(:page-down)) '(scroll-page 1))
+	(t nil)))
 
 ;;; The commands that are available in every demo.
 (defparameter *common-command-table*
   (clim3:make-command-table
-   :commands '(back quit)
+   :commands '(back quit scroll-page)
    :keystrokes '((((:left :meta)) back))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -94,36 +101,47 @@
 (defun demo-prototype (name)
   (allocate-instance (find-class name)))
 
+(defun make-demo-command-table (commands keystrokes menu)
+  (clim3:make-command-table
+   :commands commands
+   :inherit-from (list *common-command-table*)
+   :keystrokes (loop for (keystroke action) in keystrokes
+		     collect (list (list keystroke) action))
+   :menu menu))
+
 ;;; Define a class NAME that is a subclass of DEMO, and add it to the
 ;;; demos that the launcher shows.  SLOTS is a list of slot specifiers
-;;; as for DEFCLASS.  COMMANDS is a list of names of commands to which
+;;; as for DEFCLASS.  COMMAND-TABLE, if given, names a variable for the
+;;; command table, for instance to define translators in it.
+;;; COMMANDS is a list of names of commands to which
 ;;; BACK and QUIT are added.  KEYSTROKES is a list of elements of the
 ;;; form (KEYSTROKE ACTION).  MENU is what the command table of the demo
 ;;; has as its menu.  COMMANDS, KEYSTROKES, and MENU are not evaluated.
-;;; PAGE-WIDTH is what the function of that name returns.
+;;; PAGE-WIDTH and PAGE-HEIGHT are what the functions of these names return.
 ;;; The first line of DOCUMENTATION is shown in the header
 ;;; while the demo is running.
 (defmacro define-demo (name slots
-		       &key (title (string-capitalize name)) group
+		       &key (title (string-capitalize name)) group command-table
 			 documentation commands keystrokes menu
-			 (page-width '*header-width*))
+			 (page-width '*header-width*) page-height)
   (unless (member group *groups* :key #'first)
     (error "The group ~s of the demo ~s does not exist." group name))
   `(progn
+     ,@(when command-table
+	 `((defparameter ,command-table
+	     (make-demo-command-table ',commands ',keystrokes ',menu))))
      (defclass ,name (demo)
        ,slots
        (:default-initargs
-	:command-table (load-time-value
-			(clim3:make-command-table
-			 :commands ',commands
-			 :inherit-from (list *common-command-table*)
-			 :keystrokes ',(loop for (keystroke action) in keystrokes
-					     collect `((,keystroke) ,action))
-			 :menu ',menu)))
+	:command-table ,(or command-table
+			    `(load-time-value
+			      (make-demo-command-table
+			       ',commands ',keystrokes ',menu))))
        ,@(if (null documentation) '() `((:documentation ,documentation))))
      (defmethod title ((demo ,name)) ,title)
      (defmethod group ((demo ,name)) ,group)
      (defmethod page-width ((demo ,name)) ,page-width)
+     (defmethod page-height ((demo ,name)) ,page-height)
      (defmethod commands ((demo ,name)) ',commands)
      (defmethod keystrokes ((demo ,name)) ',keystrokes)
      (register-demo ',name)))

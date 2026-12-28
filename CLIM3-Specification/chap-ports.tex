@@ -108,6 +108,25 @@ Give the pointer a shape while it is in the window with the root zone
 Return or set the text that the display server has for \code{selection},
 or \code{nil}.
 
+\Defun {clim3-ext:text-of-contents} {object kind}
+
+Return the text for the contents of a selection, or \code{nil} if there
+are none.  The arguments are the two values of \code{clipboard}:
+if \code{kind} is \code{:text}, then \code{object} is the string to
+return; if it is \code{:object}, the text is the one that other programs
+see; and if it is \code{nil}, there are no contents.
+
+Another program can copy something at any time.  Code that wants the
+object if it can use it, and the text otherwise, therefore calls
+\code{clipboard} once and gives both values to this function, rather
+than calling \code{clipboard-text} as well:
+\begin{verbatim}
+(multiple-value-bind (object kind) (clim3:clipboard port)
+  (if (typep object 'my-object)
+      object
+      (clim3-ext:text-of-contents object kind)))
+\end{verbatim}
+
 \Defgeneric {clim3-ext:refresh-pointer} {port}
 
 Determine again which zones the pointer is in, updating \code{enter},
@@ -1116,7 +1135,8 @@ partial painting only pixels inside the current damage rectangle are
 altered.  Each primitive calls the corresponding generic
 function in \code{clim3-ext} with the value of \code{*port*} as an
 additional first argument; \code{paint-opaque},
-\code{paint-translucent}, \code{paint-trapezoids},
+\code{paint-translucent}, the one-argument form of \code{paint-pixel},
+\code{paint-trapezoids},
 \code{paint-polygons}, and \code{paint-paths} are convenience
 functions implemented in terms of \code{clim3-ext:paint-rectangle},
 \code{clim3-ext:fill-path}, and \code{clim3-ext:stroke-path}.
@@ -1131,6 +1151,13 @@ Compose \code{ink} over every pixel of the clipping region.
 
 Abbreviations for \code{(paint-rectangle color)} and
 \code{(paint-rectangle (make-pixel color opacity))}.
+
+\Defun {paint-pixel} {ink}
+
+Compose \code{ink} over the unit square at the origin, subject to
+clipping, as if by \code{(with-area (0 0 1 1) (paint-rectangle ink))}.
+The ink can be a color, a pixel or a tile.  Inside \code{with-pixels}
+the unit square is one pixel.
 
 \Defun {paint-pixel} {red green blue alpha}
 
@@ -1594,6 +1621,24 @@ Such breaks are allowed next to ideographs, kana, and certain wide
 punctuation, but not, for example, after an opening parenthesis or
 before closing punctuation, small kana, or a combining character.
 Two Hangul syllables do not admit such a break.
+
+\defun {clim3-characters:general-category} {char}
+\defun {clim3-characters:bidi-class} {char}
+\defun {clim3-characters:mirrored-p} {char}
+\defun {clim3-characters:bidi-mirroring-glyph} {char}
+\defun {clim3-characters:default-ignorable-p} {char}
+\Defun {clim3-characters:combining-class} {char}
+
+Return Unicode character properties of \code{char} (implemented via
+\code{sb-unicode} on SBCL and ICU on Clozure CL): the keyword General
+Category, the keyword Bidirectional Class, whether \code{char} is
+mirrored, its mirroring character (or \code{nil}), whether it is a
+default-ignorable code point, and its integer Canonical Combining Class.
+
+\Defun {clim3-characters:normalized-pair} {char mark}
+
+Return the NFC normalization of the two-character sequence \code{char}
+followed by \code{mark}, as a string.
 
 \subsection{Font files}
 \label{sec-ports-font-files}

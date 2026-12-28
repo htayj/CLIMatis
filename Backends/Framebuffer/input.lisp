@@ -28,8 +28,9 @@
 ;;; Return the most recent layer, or NIL if there is none, and as a second
 ;;; value true if ENTRY gets no input because that layer is in some other
 ;;; window.
-(defun input-layer (entry)
-  (let ((layer (first (clim3-ext:layers (port entry)))))
+(defun input-layer (entry &key for-focus)
+  (let* ((layers (clim3-ext:layers (port entry)))
+	 (layer (if for-focus (find-if #'clim3-layout::suspends-focus-p layers) (first layers))))
     (cond ((null layer)
 	   (values nil nil))
 	  ((eq (clim3-ext:parent layer) (zone entry))
@@ -86,7 +87,7 @@
 ;;; Return the zone of LISTING, or NIL if it does not exist any more, has
 ;;; been listed again, or belongs to some other client now.
 (defun listed-zone (listing)
-  (let ((zone (sb-ext:weak-pointer-value (listing-zone listing))))
+  (let ((zone (trivial-garbage:weak-pointer-value (listing-zone listing))))
     (if (and (not (null zone))
 	     (eq (clim3-input::listing zone) listing)
 	     (eq (clim3-ext:client zone) (listing-port listing)))
@@ -109,8 +110,8 @@
 
 (defun list-motion-zone (port zone entry)
   (let ((listing (make-listing :port port
-			       :zone (sb-ext:make-weak-pointer zone)
-			       :entry (sb-ext:make-weak-pointer entry))))
+			       :zone (trivial-garbage:make-weak-pointer zone)
+			       :entry (and entry (trivial-garbage:make-weak-pointer entry)))))
     (setf (clim3-input::listing zone) listing)
     (count-up *attachments*)
     (push listing (motion-listings port)))
@@ -127,15 +128,16 @@
     (unless (and (not (null listing))
 		 (eq (listing-port listing) new-client)
 		 (or (null entry)
-		     (eq (sb-ext:weak-pointer-value (listing-entry listing))
-			 entry)))
+		     (and (listing-entry listing)
+			 (eq (trivial-garbage:weak-pointer-value (listing-entry listing))
+			     entry))))
       (list-motion-zone new-client zone entry))))
 
 (defun call-motion-handlers (entry hpos vpos)
   (loop with hplace = (scale-place hpos (window-scale entry))
 	with vplace = (scale-place vpos (window-scale entry))
 	for listing in (find-motion-zones entry)
-	for zone = (sb-ext:weak-pointer-value (listing-zone listing))
+	for zone = (trivial-garbage:weak-pointer-value (listing-zone listing))
 	do ;; The handlers before can have moved it, or closed the window.
 	   (when (and (not (null zone))
 		      (attached-p entry zone)
@@ -198,7 +200,7 @@
 ;;; If a layer has been opened or closed since the last time, move the
 ;;; focus, and return true.  The zone that gets it back is not asked.
 (defun refresh-focus-layer (entry)
-  (multiple-value-bind (layer blocked-p) (input-layer entry)
+  (multiple-value-bind (layer blocked-p) (input-layer entry :for-focus t)
     (cond ((or blocked-p (eq layer (focus-layer entry)))
 	   nil)
 	  (t
@@ -278,7 +280,8 @@
 (defun focus-path (entry)
   (refresh-focus entry)
   (let ((zone (focused-zone entry)))
-    (if (null zone)
+    ;; A drag keeps the focus, but keys still go only to the input layer.
+    (if (or (null zone) (not (reachable-p entry zone)))
 	(list (or (input-layer entry) (zone entry)))
 	(cons zone (ancestors zone)))))
 
@@ -883,6 +886,20 @@
   (end-capture entry)
   (offer-event entry (focus-path entry)
 	       (make-instance 'clim3:focus-out-event :window (zone entry))))
+
+;;; ENTRY has a new window.  What happened to the pointer and to the keys while
+;;; it had none is not known, and the new window has not been asked for text.
+(defun forget-input (entry)
+  (setf (pointer-position entry) nil
+	(modifiers entry) '()
+	(buttons entry) '()
+	(aborting-p entry) nil
+	(held-keystroke entry) nil
+	(text-input entry) '(nil nil)
+	(shown-cursor (port entry)) '(nil . nil))
+  (if (keyboard-p entry)
+      (handle-focus-out entry)
+      (end-capture entry)))
 
 (defun handle-focus-in (entry)
   (setf (keyboard-p entry) t)

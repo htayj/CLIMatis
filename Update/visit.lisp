@@ -85,10 +85,16 @@
     (clim3-ext:update-mixin
      t)
     (cons
-     (loop repeat *cons-limit*
+     ;; Unlike a comparison, this search must reach even the last cons.
+     ;; A second pointer moving half as fast detects a cycle.
+     (loop with slow = value
+	   for step from 1
 	   while (consp value)
 	   when (typep (pop value) 'clim3-ext:update-mixin)
 	     return t
+	   when (evenp step)
+	     do (setf slow (cdr slow))
+		(when (eq slow value) (return nil))
 	   finally (return (typep value 'clim3-ext:update-mixin))))
     (vector
      (and (eq (array-element-type value) t)
@@ -149,7 +155,7 @@
 ;;; Comparing two zones.
 
 (defmacro slot-at (zone location)
-  `(sb-mop:standard-instance-access ,zone ,location))
+  `(closer-mop:standard-instance-access ,zone ,location))
 
 ;;; Return true if the slots of NEW make a visible difference, and as a
 ;;; second value true if some value must be given to OLD.  A function can

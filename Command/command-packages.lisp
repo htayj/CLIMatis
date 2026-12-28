@@ -3,4 +3,5 @@
 (defpackage #:clim3-command
   (:use #:common-lisp)
   (:export
-   ))
+   #:set-translator
+   #:table-translators))

@@ -263,8 +263,8 @@
   (let ((transient (clim3-ext:floating-at-p layer event)))
     (if (null transient)
 	(values nil nil)
-	(let* ((panel (find transient (panels layer) :key #'transient))
-	       (scroll (scroll-of transient)))
+	(let ((panel (find transient (panels layer) :key #'transient))
+	      (scroll (scroll-of transient)))
 	  (values panel
 		  (flet ((at-event-p (zone) (inside-zone-p zone event)))
 		    (if (at-event-p (viewport scroll))

@@ -43,7 +43,7 @@
 ;;; This function is repsonsible for computing and setting the
 ;;; horizontal sprawls of a zone.  It is only called on a zone with
 ;;; invalid horizontal sprawls.
-;;; 
+;;;
 ;;; After a call to this function, the horizontal sprawls of the zone
 ;;; are valid.
 
@@ -250,6 +250,16 @@
 ;;; notify the parent.
 (defmethod (setf clim3:vsprawl) :after (new-vsprawl (zone clim3:zone))
   (clim3-ext:notify-child-vsprawl-changed zone (clim3-ext:parent zone)))
+
+;;; Only compute the sprawls needed for the dimension asked for.  If
+;;; the height depends on the width, use the preferred width.
+(defun clim3:natural-width (zone)
+  (clim3-ext:ensure-hsprawl-valid zone)
+  (clim3-sprawl:size (clim3:hsprawl zone)))
+
+(defun clim3:natural-height (zone)
+  (clim3-ext:ensure-vsprawl-valid zone)
+  (clim3-sprawl:size (clim3:vsprawl zone)))
 
 ;;; Return as two values the natural width and the natural height of
 ;;; the zone.  We use this function to determine the size of a zone

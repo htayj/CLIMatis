@@ -15,7 +15,7 @@
 ;;; For each class that DEFINE-APPLICATION has defined, a list of its direct
 ;;; superclasses and of the names of its own panes.  The macro needs it when
 ;;; the classes do not exist yet.
-(defvar *application-definitions* (make-hash-table :test #'eq :synchronized t))
+(defvar *application-definitions* (clim3-runtime:make-shared-table #'eq))
 
 (defun note-application-definition (name superclasses pane-names)
   (setf (gethash name *application-definitions*)
@@ -25,7 +25,7 @@
   (let ((class (find-class class-name nil)))
     (if (null class)
 	'()
-	(mapcar #'class-name (sb-mop:class-direct-superclasses class)))))
+	(mapcar #'class-name (closer-mop:class-direct-superclasses class)))))
 
 ;;; Return the names of all panes of the class with the name CLASS-NAME that
 ;;; are known when a macro is expanded.

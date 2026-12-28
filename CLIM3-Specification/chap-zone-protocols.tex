@@ -453,6 +453,16 @@ Set the vertical sprawl of the zone without triggering the
 sprawls-change protocol.  Methods on \code{clim3-ext:compute-vsprawl}
 use this function to store the sprawl that they compute.
 
+\Defun {natural-width} {zone}
+
+\Defun {natural-height} {zone}
+
+Return the preferred size of the horizontal or vertical sprawl of
+\code{zone}, respectively.  Compute the sprawls needed for the answer
+if they are not valid.  If the height depends on the width, the natural
+height is the height at the natural width, not at the width most
+recently given to the zone.
+
 \Defun {natural-size} {zone}
 
 Return as two values the natural width and the natural height of the
@@ -759,7 +769,7 @@ horizontal sprawl and the vertical sprawl are handled independently.
 
 A sprawl that depends on something that has changed is invalidated by
 setting it to \code{nil} using \texttt{(setf hsprawl)} or
-\texttt{(setf vsprawl)}.\mfigSprawlInvalidation[-5.5cm]{}  Since those functions notify the parent, and
+\texttt{(setf vsprawl)}.\mfigSprawlInvalidation{}  Since those functions notify the parent, and
 since a parent the sprawl of which depends on the sprawl of its
 children reacts to the notification by invalidating its own sprawl,
 the invalidation propagates up the hierarchy until a zone is reached

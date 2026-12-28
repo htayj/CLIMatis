@@ -47,7 +47,9 @@
   :title "Presentations"
   :group :input
   :page-width 900
+  :page-height 350
   :documentation "Choose a command and click on what it asks for, or drag a person."
+  :command-table *command-table*
   :commands (describe-anything set-salary transfer undo-transfer)
   :keystrokes (((#\d) describe-anything)
 	       ((#\s) set-salary)
@@ -156,7 +158,8 @@
 
 (defmacro define-description-translator (name type)
   `(clim3:define-translator ,name (,type clim3:command)
-       (:documentation (lambda (object stream)
+       (:command-table *command-table*
+	:documentation (lambda (object stream)
 			 (format stream "Describe ~a" (name object))))
      (object)
      `(describe-anything ,object)))
@@ -166,20 +169,22 @@
 (define-description-translator describe-department department)
 
 (clim3:define-translator transfer-person (person clim3:command)
-    (:gesture nil
+    (:command-table *command-table* :gesture nil
      :documentation (lambda (person stream)
 		      (format stream "Transfer ~a" (name person))))
   (person)
   `(transfer ,person clim3:?))
 
 (clim3:define-translator undo-transfer-in-menu (person clim3:command)
-    (:gesture nil :documentation "Undo the last transfer")
+    (:command-table *command-table* :gesture nil
+     :documentation "Undo the last transfer")
   (person)
   'undo-transfer)
 
 ;;; A person can also be dragged to a department.
 (clim3:define-drag-translator drag-person (person department clim3:command)
-    (:documentation (lambda (person stream)
+    (:command-table *command-table*
+     :documentation (lambda (person stream)
 		      (format stream "drag ~a to a department" (name person)))
      :drop-documentation (lambda (person department stream)
 			   (format stream "Move ~a to ~a"
@@ -191,12 +196,14 @@
 
 ;;; The right button shows everything that can be done.  Two of the
 ;;; translators above are only there.
-(clim3:define-presentation-menu person-menu (person))
+(clim3:define-presentation-menu person-menu (person)
+  :command-table *command-table*)
 
-(clim3:define-presentation-menu department-menu (department))
+(clim3:define-presentation-menu department-menu (department)
+  :command-table *command-table*)
 
 (clim3:define-translator first-member (department person)
-    (:tester #'members
+    (:command-table *command-table* :tester #'members
      :documentation (lambda (department stream)
 		      (format stream "~a, the first of ~a"
 			      (name (first (members department)))

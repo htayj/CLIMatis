@@ -107,14 +107,13 @@
      (steps (list (gen-drag-step) :max-length 5))
      (end (gen-member :release :release :release :escape :close)))
     (:suite :clim3.properties.dragging)
-  (with-translators (clicks)
+  (with-translators (clicks (probe-table '(probe-none probe-one)))
     (loop for drag in drags
           for name from 100
           do (clim3-ext:add-translator (make-random-drag-translator name drag)))
     (let* ((*highlighted* '())
            (requests (cons '(clim3:command nil) inner-requests))
            (open (open-requests requests))
-           (clim3-ext:*command-table* (probe-table '(probe-none probe-one)))
            (cells (map 'vector (lambda (cell) (apply #'make-drag-cell cell)) cells))
            (wraps (loop for (outer) across cells collect (clim3:wrap outer)))
            (root (clim3:window (clim3:vsnug (clim3:hbox* (clim3:hbox wraps)
@@ -231,6 +230,45 @@
               (holds (null (clim3:captured-zone (clim3-framebuffer:port entry)))))))))))
 
 ;;; The documentation says what a click and what a drag would do.
+(defproperty dragging.feedback-leaves-the-focus-alone ((cancel-p (gen-boolean)))
+    (:suite :clim3.properties.dragging)
+  (with-translators ('())
+    (clim3-ext:add-translator (make-random-drag-translator 100 '(integer integer integer 0 t 5)))
+    (let* ((field (clim3:typed-field 'integer :value 42))
+           (source (clim3:present 1))
+           (target (clim3:present 2))
+           (root (clim3:window (clim3:vbox* field (clim3:hbox* source (clim3:hbrick 30) target)))))
+      (with-window (entry root 400 120)
+        (flet ((point (zone)
+                 (multiple-value-bind (x y) (zone-origin zone)
+                   (clim3-framebuffer:handle-pointer-position
+                    entry (+ x (floor (clim3:width zone) 2)) (+ y (floor (clim3:height zone) 2)))))
+               (check-field ()
+                 (holds (eq field (clim3:focused-zone root)))
+                 (holds (eql 42 (clim3:typed-field-object field)))))
+          (clim3:focus field)
+          (check-field)
+          (let ((result
+                  (call-with-requests
+                   '((integer nil))
+                   (lambda ()
+                     (point source)
+                     (clim3-framebuffer:handle-button-press entry 1 0)
+                     (unwind-protect
+                          (progn
+                            (point target)
+                            (clim3-framebuffer:update-entry entry)
+                            (holds (typep (clim3:captured-zone clim3:*port*)
+                                          'clim3-presentation::drag-layer))
+                            (check-field)
+                            (when cancel-p (type-gadget-key entry :escape)))
+                       (clim3-framebuffer:handle-button-release entry 1 0))))))
+            (holds (if cancel-p (null result) (eql 5 (second result)))))
+          (clim3-framebuffer:update-entry entry)
+          (holds (null (clim3:captured-zone clim3:*port*)))
+          (holds (null (clim3-ext:layers root)))
+          (check-field))))))
+
 (5am:test (dragging.documentation :suite :clim3.properties.dragging)
   (with-translators ('())
     (clim3-ext:add-translator

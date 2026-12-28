@@ -146,7 +146,7 @@
 (test stream.chunks
   (loop with clim3:*port* = (make-instance 'script-port
 			      :events '() :width 500 :height 300)
-	with random-state = (sb-ext:seed-random-state 7)
+	with random-state = (clim3-runtime:seed-random-state 7)
 	for maximum-length in '(1 2 5 20 300)
 	for width in '(700 90 250 400 1000)
 	for response = (clim3-demo-stream::make-response random-state)

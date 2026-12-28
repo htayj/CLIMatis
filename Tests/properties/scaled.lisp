@@ -522,6 +522,21 @@ come last if they have no depth."
                                         (/ (ldb (byte 8 24) argb) 255d0))
                        2))))))
 
+;;; Only the damaged part of a tile is made when a window is painted again.
+(defproperty scaled.a-part-of-a-tile-is-the-same-as-in-the-whole
+    ((width (gen-integer-in 1 6)) (height (gen-integer-in 1 6)) (factor (gen-scale-factor))
+     (left (gen-integer-in 0 11)) (top (gen-integer-in 0 11))
+     (part-width (gen-integer-in 1 12)) (part-height (gen-integer-in 1 12)))
+    (:suite :clim3.properties.scaled)
+  (let* ((tile (clim3:tile (random-image width height)))
+         (whole (clim3-color:tile-part tile (/ factor) 0 0 24 24))
+         (part (clim3-color:tile-part tile (/ factor) (/ left factor) (/ top factor)
+                                      part-width part-height)))
+    (dotimes (row part-height)
+      (dotimes (column part-width)
+        (holds (= (aref whole (+ top row) (+ left column)) (aref part row column))
+               "at row ~D, column ~D" row column)))))
+
 ;;; An image fills the pixels whose centers are in it, and an image that was made
 ;;; smaller is painted from the original.
 (defproperty scaled.images-fill-their-area
