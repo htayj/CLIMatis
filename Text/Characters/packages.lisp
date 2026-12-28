@@ -4,6 +4,9 @@
   (:use #:common-lisp)
   (:export
    #:general-category
+   #:bidi-class
+   #:mirrored-p
+   #:bidi-mirroring-glyph
    #:default-ignorable-p
    #:combining-class
    #:normalized-pair

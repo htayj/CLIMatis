@@ -7,4 +7,5 @@
 	   #:storage-vector
 	   #:on-restart
 	   #:install-page
+	   #:seed-random-state
 	   #:methods-using-classes))

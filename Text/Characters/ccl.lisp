@@ -24,6 +24,18 @@
       (let ((name (call-icu "u_getPropertyValueName" :int number :int i :int 0 :string)))
 	(setf (aref names i) (when name (intern (string-upcase name) :keyword)))))))
 
+(defun bidi-class (char)
+  (aref (load-time-value (property-names #x1000))
+	(call-icu "u_charDirection" :int32 (char-code char) :int)))
+
+(defun mirrored-p (char)
+  (not (zerop (call-icu "u_isMirrored" :int32 (char-code char) :int8))))
+
+;;; ICU returns CHAR itself when there is no mirroring glyph.
+(defun bidi-mirroring-glyph (char)
+  (let ((mirror (call-icu "u_charMirror" :int32 (char-code char) :int32)))
+    (unless (= mirror (char-code char)) (code-char mirror))))
+
 (defun general-category (char)
   (aref (load-time-value (property-names #x1005)) (property char #x1005)))
 

@@ -39,13 +39,13 @@
 
 ;;; The reverse lookup for the default HISTORY-KEY, including NIL for
 ;;; the empty type.  Registering a name can change the answer.
-(defvar *type-names* (make-hash-table :test #'eq :synchronized t))
+(defvar *type-names* (clim3-runtime:make-shared-table #'eq))
 
 (defun registered-type-name (class-name)
   (multiple-value-bind (name found-p) (gethash class-name *type-names*)
     (if found-p
 	name
-	(sb-ext:with-locked-hash-table (*type-names*)
+	(clim3-runtime:with-locked-table (*type-names*)
 	  (setf (gethash class-name *type-names*)
 		(loop for name being the hash-keys of *class-names*
 			using (hash-value other)
@@ -56,7 +56,7 @@
 (defvar *parameterless-types* (clim3-runtime:make-shared-table #'eq))
 
 (defun clim3-ext:register-presentation-type (name class-name)
-  (sb-ext:with-locked-hash-table (*type-names*)
+  (clim3-runtime:with-locked-table (*type-names*)
     (setf (gethash name *class-names*) class-name)
     (clrhash *type-names*))
   (remhash (find-class class-name) *parameterless-types*)

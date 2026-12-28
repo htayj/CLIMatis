@@ -35,7 +35,7 @@
           :initial-value #xCBF29CE484222325))
 
 (defun trial-random-state (seed name trial)
-  (seed-random-state
+  (clim3-runtime:seed-random-state
    (reduce (lambda (hash integer) (mix-64 (logxor hash integer)))
            (list (ldb (byte 64 0) seed)
                  (fnv1a-64 (string name))
@@ -528,7 +528,7 @@ trial was classified under."
   (gethash (symbol-name (property-name property)) *pinned-descriptors*))
 
 (defun run-pinned (property descriptors)
-  (values (run-body property descriptors (seed-random-state 0)
+  (values (run-body property descriptors (clim3-runtime:seed-random-state 0)
                     (budget-time-cap (find-budget :quick)))))
 
 (defun pinned-failure-p (property)

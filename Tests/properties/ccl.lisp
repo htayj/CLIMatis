@@ -1,11 +1,5 @@
 (cl:in-package #:clim3-properties)
 
-(defun seed-random-state (seed)
-  (apply #'ccl::initialize-mrg31k3p-state
-         (loop repeat 6
-               do (setf seed (ldb (byte 64 0) (+ (* 6364136223846793005 seed) 1)))
-               collect (1+ (ldb (byte 30 32) seed)))))
-
 (defun utf-8 (string)
   (babel:string-to-octets string :encoding :utf-8))
 

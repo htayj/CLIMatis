@@ -21,8 +21,8 @@
   (terpri stream))
 
 (defun write-slots (object stream)
-  (loop for slot in (sb-mop:class-slots (class-of object))
-	for name = (sb-mop:slot-definition-name slot)
+  (loop for slot in (closer-mop:class-slots (class-of object))
+	for name = (closer-mop:slot-definition-name slot)
 	do (if (slot-boundp object name)
 	       (write-part stream name (slot-value object name))
 	       (format stream "~&~a:  <unbound>~%" name))))

@@ -119,15 +119,15 @@
       (clim3:sponge))
      (clim3:vbrick 5)
      (clim3:vbox
-      (loop for slot in (sb-mop:class-slots (class-of object))
+      (loop for slot in (closer-mop:class-slots (class-of object))
+	    for name = (closer-mop:slot-definition-name slot)
 	    collect
 	    (clim3:hbox*
-	     (make-inspectable-object-zone
-	      (slot-value slot 'sb-pcl::name))
+	     (make-inspectable-object-zone name)
 	     (clim3:hbrick 20)
 	     (make-inspectable-object-zone
-	      (if (slot-boundp object (slot-value slot 'sb-pcl::name))
-		  (slot-value object (slot-value slot 'sb-pcl::name))
+	      (if (slot-boundp object name)
+		  (slot-value object name)
 		  "Unbound slot"))
 	     (clim3:sponge)))))))
 

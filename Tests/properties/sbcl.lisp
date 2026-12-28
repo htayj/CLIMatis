@@ -1,8 +1,5 @@
 (cl:in-package #:clim3-properties)
 
-(defun seed-random-state (seed)
-  (sb-ext:seed-random-state seed))
-
 (defun utf-8 (string)
   (sb-ext:string-to-octets string :external-format :utf-8))
 

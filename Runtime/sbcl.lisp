@@ -13,6 +13,9 @@
 (defun storage-vector (array)
   (sb-ext:array-storage-vector array))
 
+(defun seed-random-state (seed)
+  (sb-ext:seed-random-state seed))
+
 (defun on-restart (function)
   (pushnew function sb-ext:*init-hooks*))
 

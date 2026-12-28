@@ -21,6 +21,13 @@
     (assert (zerop offset))
     vector))
 
+;;; Reproducible on this implementation, not the same stream as on SBCL.
+(defun seed-random-state (seed)
+  (apply #'ccl::initialize-mrg31k3p-state
+         (loop repeat 6
+               do (setf seed (ldb (byte 64 0) (+ (* 6364136223846793005 seed) 1)))
+               collect (1+ (ldb (byte 30 32) seed)))))
+
 (defun on-restart (function)
   (pushnew function ccl:*lisp-startup-functions*))
 
