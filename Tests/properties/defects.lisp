@@ -5952,3 +5952,7 @@
   (lambda (zone child)
     (declare (ignore zone))
     (/= 0 (clim3:vpos child))))
+
+(define-planted-defect keyboard.what-covers-an-obstacle-is-not-looked-at
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::zones-to-look-at)
+  (constantly '()))

@@ -85,29 +85,51 @@
 ;;; The number of places to look at before giving up on a zone.
 (defparameter *place-count* 64)
 
-;;; Return the position of a pixel of ZONE for which TEST returns true, as two
-;;; values, or NIL if there is none.  TEST is called with the path at the
-;;; pixel, innermost zone first, and with the position.  If it returns false,
-;;; its second value is the zone that is in the way, or NIL if that is not
-;;; known.
-(defun find-place (entry zone test)
-  (loop with areas = (remove-if #'empty-area-p (list (visible-area entry zone)))
-	repeat *place-count*
-	until (null areas)
-	do (destructuring-bind (hmin vmin hmax vmax) (pop areas)
+;;; Return the position of a pixel in AREA for which TEST returns true, as two
+;;; values, or two times NIL if there is none.  The third value is how many of
+;;; COUNT places are left to look at.  See FIND-PLACE.
+(defun find-place-in-area (entry area test count)
+  (loop with areas = (remove-if #'empty-area-p (list area))
+	until (or (null areas) (zerop count))
+	do (decf count)
+	   (destructuring-bind (hmin vmin hmax vmax) (pop areas)
 	     (let* ((hpos (floor (+ hmin hmax) 2))
 		    (vpos (floor (+ vmin vmax) 2))
 		    (path (path-at-pixel entry hpos vpos)))
 	       (multiple-value-bind (found-p obstacle) (funcall test path hpos vpos)
 		 (when found-p
-		   (return (values hpos vpos)))
+		   (return (values hpos vpos count)))
 		 (setf areas
 		       (append areas
 			       (area-difference
 				(list hmin vmin hmax vmax)
 				(area-in-the-way entry obstacle path
 						 hpos vpos)))))))
-	finally (return nil)))
+	finally (return (values nil nil count))))
+
+;;; Return the position of a pixel of ZONE for which TEST returns true, as two
+;;; values, or NIL if there is none.  TEST is called with the path at the
+;;; pixel, innermost zone first, and with the position.  If it returns false,
+;;; its second value is the zone that is in the way, or NIL if that is not
+;;; known.
+;;;
+;;; What is in the way can itself be covered in a part of its area, and ZONE
+;;; can be found there.  What covers it is inside ZONE as well, so those zones
+;;; are looked at last, outermost ones first.
+(defun find-place (entry zone test)
+  (let ((zones (list zone))
+	(count *place-count*))
+    (loop until (or (null zones) (zerop count))
+	  do (let ((next (pop zones)))
+	       (multiple-value-bind (hpos vpos left)
+		   (find-place-in-area entry (visible-area entry next) test count)
+		 (unless (null hpos)
+		   (return (values hpos vpos)))
+		 (setf count left
+		       zones (append zones (zones-to-look-at entry next))))))))
+
+(defun zones-to-look-at (entry zone)
+  (children-in-view entry zone nil))
 
 ;;; Return true if the pointer could be on ZONE.
 (defun on-top-p (entry zone)
