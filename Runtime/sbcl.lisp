@@ -68,9 +68,10 @@
   `(sb-thread:make-waitqueue :name ,name))
 
 ;;; The thread holds LOCK.  Release it, wait at PLACE for at most SECONDS,
-;;; and take LOCK again, also when the wait is left.  Between the release
-;;; and the wait no call of WAKE-ALL by a thread that holds LOCK is missed.
-;;; The wait can end without such a call, so the caller looks again.
+;;; a real number, and take LOCK again, also when the wait is left.  Between
+;;; the release and the wait no call of WAKE-ALL by a thread that holds LOCK
+;;; is missed.  The wait can end without such a call, so the caller looks
+;;; again.  A wait that can be left is left within 1/10 s of the request.
 (defun wait-with-lock (place lock seconds)
   (or (sb-thread:condition-wait place lock :timeout seconds)
       ;; After a timeout the lock is not held.
@@ -78,8 +79,8 @@
 
 ;;; Every thread that waits at PLACE goes on.  The caller holds the lock
 ;;; that they wait with.
-(defmacro wake-all (place)
-  `(sb-thread:condition-broadcast ,place))
+(defun wake-all (place)
+  (sb-thread:condition-broadcast place))
 
 ;;; The function that is called with a condition and itself when the
 ;;; debugger is about to be entered for that condition in this thread,

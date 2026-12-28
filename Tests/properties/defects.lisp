@@ -6409,3 +6409,13 @@
     (:suite :clim3.properties.session
      :function clim3-framebuffer::forget-firing)
   (constantly nil))
+
+(define-planted-defect runtime.the-lock-is-not-taken-again-after-a-timeout
+    (:suite :clim3.properties.runtime :function clim3-runtime:wait-with-lock)
+  (lambda (place lock seconds)
+    (sb-thread:condition-wait place lock :timeout seconds)))
+
+(define-planted-defect runtime.a-call-wakes-one-thread
+    (:suite :clim3.properties.runtime :function clim3-runtime:wake-all)
+  (lambda (place)
+    (sb-thread:condition-notify place)))

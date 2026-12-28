@@ -6422,3 +6422,60 @@
 
 (define-regression session.a-timer-whose-window-is-closed-waits-no-longer.again
   session.a-timer-whose-window-is-closed-waits-no-longer t)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.plain
+  runtime.a-stretch-is-left-only-where-it-allows :plain)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.nested
+  runtime.a-stretch-is-left-only-where-it-allows :nested)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.kept
+  runtime.a-stretch-is-left-only-where-it-allows :kept)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.allowed-in-nested
+  runtime.a-stretch-is-left-only-where-it-allows :allowed-in-nested)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.as-outside
+  runtime.a-stretch-is-left-only-where-it-allows :as-outside)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.cleanup
+  runtime.a-stretch-is-left-only-where-it-allows :cleanup)
+
+(define-regression runtime.only-the-outermost-stretch-allows-leaving.outside
+  runtime.only-the-outermost-stretch-allows-leaving t)
+
+(define-regression runtime.only-the-outermost-stretch-allows-leaving.inside
+  runtime.only-the-outermost-stretch-allows-leaving nil)
+
+(define-regression runtime.the-lock-is-held-after-a-wait.woken
+  runtime.the-lock-is-held-after-a-wait t)
+
+(define-regression runtime.the-lock-is-held-after-a-wait.timeout
+  runtime.the-lock-is-held-after-a-wait nil)
+
+(define-regression runtime.a-wait-is-left-only-where-it-may-be.left
+  runtime.a-wait-is-left-only-where-it-may-be t)
+
+(define-regression runtime.a-wait-is-left-only-where-it-may-be.kept
+  runtime.a-wait-is-left-only-where-it-may-be nil)
+
+(define-regression runtime.one-call-wakes-every-thread.eight
+  runtime.one-call-wakes-every-thread 8)
+
+(define-regression runtime.no-call-is-missed-between-the-release-and-the-wait.thousand
+  runtime.no-call-is-missed-between-the-release-and-the-wait 1000)
+
+(define-regression runtime.a-thread-ended-at-any-moment-leaves-the-lock-free.moments
+  runtime.a-thread-ended-at-any-moment-leaves-the-lock-free (0 1 2 3 5 8 10 13 17 20 25 30 40 0 4 9))
+
+(define-regression runtime.the-hook-is-called-before-the-debugger.error
+  runtime.the-hook-is-called-before-the-debugger :error)
+
+(define-regression runtime.the-hook-is-called-before-the-debugger.break
+  runtime.the-hook-is-called-before-the-debugger :break)
+
+(define-regression runtime.without-deadline-returns-the-values.two
+  runtime.without-deadline-returns-the-values (1 2))
+
+(define-regression runtime.without-deadline-returns-the-values.none
+  runtime.without-deadline-returns-the-values ())

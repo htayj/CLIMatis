@@ -29,6 +29,7 @@ processor.
 
 | Module     | What is checked                                                        |
 |------------|------------------------------------------------------------------------|
+| `runtime`  | what the names for interrupts, waiting and the debugger hook promise on each Lisp |
 | `sprawl`   | sizes add up and stay within limits; a `vtree` and an `htree` before and after changes |
 | `children` | parents, clients and sprawls after random changes, refused ones included |
 | `mailbox`  | order is kept, and only superseded motion and resize events are dropped |
