@@ -91,6 +91,12 @@
     (:suite :clim3.properties.backends :function clim3-sdl::note-fault)
   (constantly nil))
 
+(define-planted-defect backends.only-a-first-window-is-closed
+    (:suite :clim3.properties.backends :function clim3-sdl::close-abandoned-window)
+  (lambda (entry)
+    (when (null (clim3-sdl::native entry))
+      (call-original entry))))
+
 (define-planted-defect backends.window-of-the-same-identity-will-do
     (:suite :clim3.properties.backends :function clim3-sdl::current-window-p)
   (lambda (driver native)

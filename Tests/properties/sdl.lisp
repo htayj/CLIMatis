@@ -197,6 +197,52 @@ the driver and this thread are."
             (5am:is (equal before (multiple-value-list
                                   (clim3-sdl::window-text-input root port)))))))))
 
+;;; The driver has just opened the window, and the caller is interrupted before it knows.
+(defproperty sdl.window-of-an-interrupted-caller-is-closed
+    ((reopening-p (gen-boolean)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (let ((port (clim3:make-port :sdl))
+        (root (clim3:brick 40 40 (clim3:opaque (clim3:make-color 0 0 1))))
+        (windows (sdl-statistic :windows))
+        (opened (sb-thread:make-semaphore))
+        (continue (sb-thread:make-semaphore)))
+    (when reopening-p
+      (clim3:connect root port)
+      (sdl-settle port)
+      (setf (clim3-framebuffer::last-poll port) 0)
+      (clim3-sdl:inject-event root port :close)
+      (loop repeat 200
+            until (= (sdl-statistic :windows) windows)
+            do (sleep 1/100)))
+    (call-with-replaced
+     'clim3-sdl::create-native-window
+     (lambda (original &rest arguments)
+       (multiple-value-prog1 (apply original arguments)
+         (sb-thread:signal-semaphore opened)
+         (sb-thread:wait-on-semaphore continue :timeout 10)))
+     (lambda ()
+       (let ((caller (bt:make-thread
+                      (lambda ()
+                        (catch 'left
+                          (handler-bind ((clim3:close-requested
+                                           (lambda (condition)
+                                             (declare (ignore condition))
+                                             (invoke-restart 'continue))))
+                            (if reopening-p
+                                (clim3:process-events port)
+                                (clim3:connect root port)))
+                          :not-interrupted))
+                      :name "interrupted caller")))
+         (holds (sb-thread:wait-on-semaphore opened :timeout 10))
+         (bt:interrupt-thread caller (lambda () (throw 'left :interrupted)))
+         (holds (eq (bt:join-thread caller) :interrupted))
+         (sb-thread:signal-semaphore continue))))
+    ;; The driver has done everything that it was asked to do before this.
+    (clim3-sdl::call-in-driver #'identity)
+    (holds (= (sdl-statistic :windows) windows))
+    (clim3:disconnect root port)
+    (holds (= (sdl-statistic :windows) windows))))
+
 (defproperty sdl.windows-are-released
     ((descriptors (list (gen-zone 1) :max-length 3))
      (order (list (gen-natural) :max-length 3)))

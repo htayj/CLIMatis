@@ -295,6 +295,65 @@ Wayland in this thread."
         entry)))
     (holds (eq called-p (eq change :none)))))
 
+(defun call-with-replacements (replacements function)
+  "Call FUNCTION while each function in REPLACEMENTS, a list of lists of a name and a
+function, is replaced as by CALL-WITH-REPLACED."
+  (if (null replacements)
+      (funcall function)
+      (destructuring-bind ((name replacement) . others) replacements
+        (call-with-replaced name replacement
+                            (lambda () (call-with-replacements others function))))))
+
+;;; Another thread opens the window. Its caller leaves before that, while that is done, or
+;;; when it has the window but not the scale yet.
+(defproperty backends.window-of-a-caller-that-left-is-closed
+    ((moment (gen-member :never :before :while-opening :with-the-window))
+     (reopening-p (gen-boolean)))
+    (:suite :clim3.properties.backends)
+  (let* ((driver (clim3-sdl::make-driver))
+         (windows (clim3-sdl::driver-windows driver))
+         (port (make-instance 'clim3-sdl:sdl-port))
+         (entry (clim3-framebuffer:make-zone-entry port (clim3:window (clim3:wrap))))
+         (posted '()))
+    (when reopening-p
+      (setf (clim3-sdl::native entry) (clim3-sdl::make-native-window :id 1 :alive-p nil)))
+    (flet ((open-window (original &rest arguments)
+             (declare (ignore original arguments))
+             (values (setf (gethash 2 windows)
+                           (clim3-sdl::make-native-window :id 2 :entry entry))
+                     10 10 1))
+           (close-window (original driver native)
+             (declare (ignore original driver))
+             (remhash (clim3-sdl::native-window-id native) windows))
+           (call-in-driver (original function)
+             (declare (ignore original))
+             (when (eq moment :before)
+               (push function posted)
+               (throw 'left nil))
+             (multiple-value-prog1 (funcall function driver)
+               (when (eq moment :while-opening)
+                 (throw 'left nil))))
+           (post (original function)
+             (declare (ignore original))
+             (push function posted))
+           (change-scale (original &rest arguments)
+             (if (eq moment :with-the-window)
+                 (throw 'left nil)
+                 (apply original arguments))))
+      (call-with-replacements
+       `((clim3-sdl::create-native-window ,#'open-window)
+         (clim3-sdl::destroy-native-window ,#'close-window)
+         (clim3-sdl::call-in-driver ,#'call-in-driver)
+         (clim3-sdl::post-to-driver ,#'post)
+         (clim3-framebuffer:change-window-scale ,#'change-scale))
+       (lambda ()
+         (catch 'left
+           (clim3-framebuffer:realize-zone-entry port entry 10 10))
+         (dolist (function (reverse posted))
+           (handler-case (funcall function driver)
+             (clim3-sdl:sdl-error () nil))))))
+    (holds (= (hash-table-count windows) (if (eq moment :never) 1 0)))))
+
 ;;; The window goes away while a button is down in the field, and while it has
 ;;; the keyboard or not.
 (defproperty backends.reopened-window-has-no-old-input
