@@ -87,6 +87,10 @@
         (unless opened-p
           (setf (clim3-framebuffer::gone-p entry) t))))))
 
+(define-planted-defect backends.cleanup-forms-do-not-know-of-a-fault
+    (:suite :clim3.properties.backends :function clim3-sdl::note-fault)
+  (constantly nil))
+
 (define-planted-defect backends.window-of-the-same-identity-will-do
     (:suite :clim3.properties.backends :function clim3-sdl::current-window-p)
   (lambda (driver native)

@@ -88,11 +88,6 @@
 ;;; been started.
 (defvar *latest-driver* nil)
 
-;;; True if a function of SDL, or of a library that it uses, accessed
-;;; memory that is not there.  Such a function can hold locks and leave
-;;; anything in disorder, so SDL is not called again in this process.
-(defvar *broken-p* nil)
-
 (defvar *driver-lock* (bt:make-lock "CLIM3 SDL driver start"))
 
 ;;; What the driver does right now, and since when.  The first element is
@@ -409,11 +404,11 @@
 					   +window-high-pixel-density+))))
     (when (cffi:null-pointer-p window)
       (sdl-failure "SDL_CreateWindow"))
-    (let* ((output (handler-case (make-output driver window presentation)
-		     (error (condition)
-		       (unless (typep condition 'sb-sys:memory-fault-error)
-			 (sdl-destroy-window window))
-		       (error condition))))
+    (let* ((output (let ((output nil))
+		     (unwind-protect
+			  (setf output (make-output driver window presentation))
+		       (when (null output)
+			 (sdl-destroy-window window)))))
 	   (native (make-native-window :id (sdl-get-window-id window)
 				       :pointer window
 				       :output output
@@ -474,7 +469,7 @@
 (defun advance-windows (driver)
   (note-activity "showing pixels that had to wait")
   (loop for native in (alexandria:hash-table-values (driver-windows driver))
-	do (handler-case (update-output driver native #'advance)
+	do (handler-case (noting-faults (update-output driver native #'advance))
 	     (error (condition)
 	       (note-error driver condition)))))
 
@@ -489,7 +484,8 @@
 	  while (plusp delay)
 	  do (handler-case
 		 (setf delay (min delay
-				  (or (update-output driver native #'prepare)
+				  (or (noting-faults
+					(update-output driver native #'prepare))
 				      delay)))
 	       (error (condition)
 		 (note-error driver condition))))
@@ -660,7 +656,9 @@
   (handler-case
       (if (driver-finished-p driver)
 	  (fulfill-with-loss promise)
-	  (fulfill promise (multiple-value-list (funcall function)) nil))
+	  (fulfill promise
+		   (multiple-value-list (noting-faults (funcall function)))
+		   nil))
     (sb-sys:memory-fault-error ()
       (note-broken driver)
       (fulfill-with-loss promise))
@@ -683,7 +681,7 @@
 
 (defun try-to-translate-event (driver event)
   (note-activity "translating an event")
-  (handler-case (translate-event driver event)
+  (handler-case (noting-faults (translate-event driver event))
     (error (condition)
       (note-error driver condition))))
 
@@ -739,7 +737,7 @@
 (defun driver-main (driver promise)
   (let ((returned-p nil))
     (unwind-protect
-	 (handler-case (progn (run-driver driver promise)
+	 (handler-case (progn (noting-faults (run-driver driver promise))
 			      (setf returned-p t))
 	   (serious-condition (condition)
 	     (note-error driver condition)))
