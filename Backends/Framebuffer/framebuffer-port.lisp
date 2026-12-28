@@ -39,9 +39,6 @@
    (%reservations :initform '() :accessor reservations)
    ;; See baton.lisp.  It shares the lock of the mailbox of the port.
    (%baton :reader baton)
-   ;; The timers that are in the mailbox for the thread that they belong
-   ;; to.  Only a thread that has the baton looks at this.
-   (%pending-timers :initform '() :accessor pending-timers)
    ;; The time at which the event loop last asked for an event.
    (%last-poll :initform 0 :accessor last-poll)))
 

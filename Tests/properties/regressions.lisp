@@ -6479,3 +6479,39 @@
 
 (define-regression runtime.without-deadline-returns-the-values.none
   runtime.without-deadline-returns-the-values ())
+
+(define-regression session.a-timer-waits-its-turn-in-the-list.between
+  session.a-timer-waits-its-turn-in-the-list 2 2)
+
+(define-regression session.a-timer-waits-its-turn-in-the-list.first
+  session.a-timer-waits-its-turn-in-the-list 0 3)
+
+(define-regression session.a-timer-that-is-due-again-waits-once.returns
+  session.a-timer-that-is-due-again-waits-once nil)
+
+(define-regression session.a-timer-that-is-due-again-waits-once.leaves
+  session.a-timer-that-is-due-again-waits-once t)
+
+(define-regression session.a-timer-follows-its-zone.other
+  session.a-timer-follows-its-zone t)
+
+(define-regression session.a-timer-follows-its-zone.nowhere
+  session.a-timer-follows-its-zone nil)
+
+(define-regression session.a-cancelled-timer-leaves-no-event.once
+  session.a-cancelled-timer-leaves-no-event nil)
+
+(define-regression session.a-cancelled-timer-leaves-no-event.repeating
+  session.a-cancelled-timer-leaves-no-event t)
+
+(define-regression session.a-timer-without-a-window-waits-for-its-thread.handles
+  session.a-timer-without-a-window-waits-for-its-thread nil)
+
+(define-regression session.a-timer-without-a-window-waits-for-its-thread.ends
+  session.a-timer-without-a-window-waits-for-its-thread t)
+
+(define-regression session.a-timer-that-nobody-handles-is-reported.turns
+  session.a-timer-that-nobody-handles-is-reported 5)
+
+(define-regression session.the-timers-of-a-thread-that-ended-are-gone.hour
+  session.the-timers-of-a-thread-that-ended-are-gone 1)

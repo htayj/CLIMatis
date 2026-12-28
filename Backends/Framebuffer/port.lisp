@@ -1199,14 +1199,6 @@
 	 (funcall function))
     (merge-closes port entry)))
 
-;;; EVENT leaves the mailbox of PORT without being handled.  If a timer
-;;; put it there, that timer is no longer waiting in the mailbox.  The
-;;; current thread has the baton.
-(defun forget-firing (port event)
-  (when (eq (first event) :timer)
-    (setf (pending-timers port)
-	  (remove (third event) (pending-timers port) :test #'eq))))
-
 ;;; In one step: ENTRY is being disconnected by the current thread, and is
 ;;; out of the list of PORT, so no event is dispatched to it any more.
 ;;; Its events are out of the mailbox, and with them a request to close it.
@@ -1219,9 +1211,7 @@
     (clim3-port:delete-records-if
      (clim3-ext:event-queue port)
      (lambda (event)
-       (when (eq (event-entry port event) entry)
-	 (forget-firing port event)
-	 t)))
+       (eq (event-entry port event) entry)))
     (setf (zone-entries port) (remove entry (zone-entries port)))))
 
 ;;; In one step: nothing of ENTRY is left.

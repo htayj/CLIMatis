@@ -55,6 +55,9 @@
   ;; The timers in the order in which they are due.
   (timers '())
   (timer-count 0)
+  ;; The timers whose event in the list is for no window, and so waits for
+  ;; the thread of the timer.
+  (waiting-timers '())
   ;; A function that returns the current time in seconds.
   (clock 'seconds-now))
 
@@ -140,6 +143,13 @@
     (setf (mailbox-last mailbox) previous)))
 
 (defun remove-record (mailbox previous cell)
+  (let ((event (car (car cell))))
+    (when (eq (first event) :timer)
+      (setf (timer-listed-p (third event)) nil)
+      (unless (null (mailbox-waiting-timers mailbox))
+	(setf (mailbox-waiting-timers mailbox)
+	      (delete (third event) (mailbox-waiting-timers mailbox)
+		      :test #'eq)))))
   (unlink-cell mailbox previous cell)
   (forget-last-input mailbox cell)
   (decf (mailbox-count mailbox)))
@@ -173,6 +183,11 @@
 		   (:leave
 		    (setf previous cell))))
 	     (setf cell next))))
+
+;;; Return true if EVENT itself is in MAILBOX.  The caller holds the lock.
+(defun record-present-p (mailbox event)
+  (loop for record in (mailbox-events mailbox)
+	  thereis (and (not (null record)) (eq (car record) event))))
 
 ;;; Remove every event for which PREDICATE returns true.  The caller holds
 ;;; the lock.
@@ -249,7 +264,14 @@
    (%mailbox :initarg :mailbox :reader timer-mailbox)
    ;; The thread that set the timer.
    (%thread :initform (bt:current-thread) :reader timer-thread)
-   (%cancelled-p :initform nil :accessor timer-cancelled-p)))
+   (%cancelled-p :initform nil :accessor timer-cancelled-p)
+   ;; True while an event of the timer is in the list of the mailbox.  It
+   ;; changes with the lock, and becomes false only in REMOVE-RECORD.
+   (%listed-p :initform nil :accessor timer-listed-p)
+   ;; The time at which that event was put there.
+   (%fired-at :initform nil :accessor timer-fired-at)
+   ;; True if somebody has been told that no thread handles the timer.
+   (%reported-p :initform nil :accessor timer-reported-p)))
 
 (defun earlier-p (timer other)
   (or (< (deadline timer) (deadline other))
@@ -273,38 +295,82 @@
       (wake-waiters mailbox))
     timer))
 
-;;; Remove the first timer that was due at the time NOW from MAILBOX and
-;;; return it, or return NIL if there is none.  A timer with a number
-;;; greater than LIMIT does not count.  A repeating timer is put back with
-;;; a deadline that depends on NOW, so it does not catch up if it is late.
-(defun pop-due-timer (mailbox now limit)
+;;; Return the timers of MAILBOX that are due at the time NOW, in their
+;;; order, and the timers whose event waits in the list for their thread.
+(defun due-timers (mailbox now)
   (with-mailbox-locked (mailbox)
-    (let ((timer (find-if (lambda (timer) (<= (timer-number timer) limit))
-			  (mailbox-timers mailbox))))
-      (cond ((or (null timer) (> (deadline timer) now))
-	     nil)
-	    (t
-	     (setf (mailbox-timers mailbox)
-		   (remove timer (mailbox-timers mailbox) :test #'eq))
-	     (unless (null (repeat timer))
-	       (setf (deadline timer) (+ now (repeat timer)))
-	       (insert-timer mailbox timer))
-	     timer)))))
+    (values (loop for timer in (mailbox-timers mailbox)
+		  while (<= (deadline timer) now)
+		  collect timer)
+	    (copy-list (mailbox-waiting-timers mailbox)))))
 
-;;; Call FUNCTION with each timer that is due now, but not with the ones
-;;; that FUNCTION itself adds.  If FUNCTION transfers control, the
-;;; remaining timers are still there.  Return the number of calls.
-(defun map-over-due-timers (function mailbox)
-  (loop with now = (funcall (mailbox-clock mailbox))
-	with limit = (mailbox-timer-count mailbox)
-	for timer = (pop-due-timer mailbox now limit)
-	until (null timer)
-	count t
-	do (funcall function timer)))
+;;; TIMER is out of the schedule, or if it repeats, it is due again after
+;;; NOW, so it does not catch up if it is late.  The caller holds the lock.
+(defun advance-timer (mailbox timer now)
+  (setf (mailbox-timers mailbox)
+	(remove timer (mailbox-timers mailbox) :test #'eq))
+  (unless (null (repeat timer))
+    (setf (deadline timer) (+ now (repeat timer)))
+    (insert-timer mailbox timer)))
+
+;;; TIMER gives no more events, and one that is in the list is out of it.
+;;; The caller holds the lock.
+(defun cancel-timer (mailbox timer)
+  (setf (timer-cancelled-p timer) t)
+  (setf (mailbox-timers mailbox)
+	(remove timer (mailbox-timers mailbox) :test #'eq))
+  (when (timer-listed-p timer)
+    (delete-records-if mailbox
+		       (lambda (event)
+			 (and (eq (first event) :timer)
+			      (eq (third event) timer))))))
+
+;;; Cancel every timer of MAILBOX for which PREDICATE returns true.
+(defun cancel-timers-if (mailbox predicate)
+  (with-mailbox-locked (mailbox)
+    (dolist (timer (remove-if-not predicate (mailbox-timers mailbox)))
+      (cancel-timer mailbox timer))))
+
+;;; TIMER is due at the time NOW.  WINDOW is what stands for the window of
+;;; its client in the events of the port, NIL if the client has no window,
+;;; or :NONE if it is a zone that is not connected, in which case the timer
+;;; is cancelled, as is a timer without a window whose thread has ended.
+;;; Else the event (:TIMER WINDOW TIMER) is appended, for the thread of
+;;; the timer if there is no window, unless one is in the list already.
+;;; The caller holds the lock.
+(defun fire-timer (mailbox now timer window)
+  (cond ((or (timer-cancelled-p timer)
+	     (> (deadline timer) now)
+	     (not (member timer (mailbox-timers mailbox) :test #'eq)))
+	 nil)
+	((or (eq window :none)
+	     (and (null window)
+		  (not (bt:thread-alive-p (timer-thread timer)))))
+	 (cancel-timer mailbox timer))
+	(t
+	 (advance-timer mailbox timer now)
+	 (unless (timer-listed-p timer)
+	   (setf (timer-listed-p timer) t)
+	   (setf (timer-fired-at timer) now)
+	   (when (null window)
+	     (push timer (mailbox-waiting-timers mailbox)))
+	   (append-record mailbox (list :timer window timer)
+			  (if (null window) (timer-thread timer) nil))))))
+
+;;; In one step, each of TIMERS that is still due at the time NOW leaves
+;;; the schedule or moves on in it, and its event is in the list.  WINDOWS
+;;; has an element for each timer; see FIRE-TIMER.
+(defun fire-timers (mailbox now timers windows)
+  (with-mailbox-locked (mailbox)
+    (loop for timer in timers
+	  for window in windows
+	  do (fire-timer mailbox now timer window))
+    (wake-waiters mailbox)))
 
 ;;; Forget every event and every timer.
 (defun mailbox-clear (mailbox)
   (with-mailbox-locked (mailbox)
+    (delete-records-if mailbox (constantly t))
     (setf (mailbox-events mailbox) '()
 	  (mailbox-last mailbox) nil
 	  (mailbox-last-inputs mailbox) '()
@@ -344,7 +410,5 @@
 (defun clim3:cancel (timer)
   (let ((mailbox (timer-mailbox timer)))
     (with-mailbox-locked (mailbox)
-      (setf (timer-cancelled-p timer) t)
-      (setf (mailbox-timers mailbox)
-	    (remove timer (mailbox-timers mailbox) :test #'eq))))
+      (cancel-timer mailbox timer)))
   nil)

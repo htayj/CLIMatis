@@ -56,6 +56,9 @@
       (owner entry)
       nil))
 
+(defun timer-event-p (event)
+  (eq (first event) :timer))
+
 (defun close-event-p (event)
   (member (first event) '(:close :closed :lost) :test #'eq))
 
@@ -72,6 +75,8 @@
 ;;; A request to close a window of the thread itself is reserved if
 ;;; TAKE-P is true: see RESERVE-CLOSE.  A request that is reserved, and any
 ;;; other one for a window whose request the thread is deciding, stays.
+;;; The event of a timer for such a window is also reserved if TAKE-P is
+;;; true: see TAKE-FIRING.
 ;;;
 ;;; This is called with the lock of the mailbox held, under which the
 ;;; owner of a window and the list of runners change.
@@ -82,13 +87,16 @@
 	    (t :drop))
       (let ((entry (event-entry port event)))
 	(if (not (typep entry 'zone-entry))
-	    :take
+	    (if (and take-p (timer-event-p event)) :reserve :take)
 	    (let ((owner (owner entry)))
-	      (cond ((null owner) :take)
+	      (cond ((null owner)
+		     (if (and take-p (timer-event-p event)) :reserve :take))
 		    ;; Input for a window that is being connected waits.
 		    ((eq (entry-state entry) :provisional) :leave)
 		    ((eq owner thread)
-		     (cond ((not (close-event-p event)) :take)
+		     (cond ((timer-event-p event)
+			    (if take-p :reserve :take))
+			   ((not (close-event-p event)) :take)
 			   ((or (eq event (reserved-close entry))
 				(member entry *deciding* :test #'eq))
 			    :leave)
@@ -146,6 +154,17 @@
 ;;; never taken over here; that happens only when a thread starts to look
 ;;; after the port alone, see ADOPT-ENTRIES.
 (defun disconnect-windows-of-dead-threads (port)
+  (when (some (lambda (entry)
+		(let ((owner (owner entry)))
+		  (and (not (null owner)) (not (bt:thread-alive-p owner)))))
+	      (zone-entries port))
+    ;; What else a thread that has ended has left: its timers that are for
+    ;; no window, which nobody else handles.
+    (clim3-port:cancel-timers-if
+     (clim3-ext:event-queue port)
+     (lambda (timer)
+       (and (not (clim3:zone-p (clim3-port:client timer)))
+	    (not (bt:thread-alive-p (clim3-port:timer-thread timer)))))))
   (loop for entry in (copy-list (zone-entries port))
 	do (ecase (entry-duty port entry)
 	     ((nil) nil)
@@ -167,8 +186,10 @@
 	for raw = (clim3-port:mailbox-pop (clim3-ext:event-queue port)
 					  :claim claim)
 	until (null raw)
-	do (if (eq (first raw) :timer)
-	       (deliver-timer port (third raw))
+	do (if (timer-event-p raw)
+	       (let ((call (take-firing port thread raw)))
+		 (unless (null call)
+		   (return call)))
 	       (let* ((entry (event-entry port raw))
 		      (owner (entry-owner entry))
 		      (decoded (decode-event port raw)))
@@ -294,26 +315,64 @@
 	(clim3:handle-event client event))
       (clim3:handle-event client event)))
 
-;;; Return the thread other than the current one that is to handle TIMER,
-;;; or NIL.  A timer of a zone belongs to the owner of its window.  Any
-;;; other timer belongs to the thread that set it, if that runs the event
-;;; loop.  The current thread has the baton.
-(defun timer-stranger (port timer)
-  (let* ((client (clim3-port:client timer))
-	 (thread (if (clim3:zone-p client)
-		     (let ((entry (find-zone-entry
-				   port (clim3-ext:root-zone client))))
-		       (if (null entry) nil (owner entry)))
-		     (clim3-port:timer-thread timer))))
-    (if (or (null thread)
-	    (eq thread (bt:current-thread))
-	    (not (active-runner-p port thread)))
-	nil
-	thread)))
+;;; Return what stands for the window of the client of TIMER in the events
+;;; of PORT: its zone entry, NIL if the client has no window, or :NONE if
+;;; it is a zone that is not connected.  The current thread has the baton,
+;;; without which nobody walks from a zone to its window.
+(defun firing-window (port timer)
+  (let ((client (clim3-port:client timer)))
+    (cond ((not (clim3:zone-p client))
+	   nil)
+	  ((not (connected-client-p port client))
+	   :none)
+	  (t
+	   (find-zone-entry port (clim3-ext:root-zone client))))))
 
-;;; TIMER is due and belongs to the current thread.
+;;; The number of seconds that the event of a timer waits for a thread
+;;; that does not run the event loop before that is reported.
+(defparameter *timer-report-seconds* 5)
+
+(defun report-waiting-timer (timer seconds)
+  (format *error-output*
+	  "~&A timer for ~s has been due for ~d seconds.  It waits for the ~
+           thread ~s, which set it and does not run the event loop.  Use a ~
+           zone as the client of the timer, or post an event to the thread ~
+           that runs the event loop.~%"
+	  (clim3-port:client timer) (round seconds)
+	  (clim3-port:timer-thread timer)))
+
+;;; TIMERS have an event in the mailbox of PORT that waits for the thread
+;;; of the timer.  Tell once about each that nobody is going to handle.
+;;; The current thread has the baton.
+(defun report-waiting-timers (port now timers)
+  (dolist (timer timers)
+    (let ((thread (clim3-port:timer-thread timer))
+	  (seconds (- now (clim3-port:timer-fired-at timer))))
+      (when (and (not (clim3-port:timer-reported-p timer))
+		 (>= seconds *timer-report-seconds*)
+		 (bt:thread-alive-p thread)
+		 (not (active-runner-p port thread)))
+	(setf (clim3-port:timer-reported-p timer) t)
+	(handler-case (report-waiting-timer timer seconds)
+	  (error () nil))))))
+
+;;; The events of the timers of PORT that are due are in the mailbox, each
+;;; for the owner of its window or for the thread of the timer.  The
+;;; current thread has the baton.
+(defun fire-due-timers (port)
+  (let* ((mailbox (clim3-ext:event-queue port))
+	 (now (funcall (clim3-port:mailbox-clock mailbox))))
+    (multiple-value-bind (timers waiting) (clim3-port:due-timers mailbox now)
+      (unless (null waiting)
+	(report-waiting-timers port now waiting))
+      (unless (null timers)
+	(clim3-port:fire-timers
+	 mailbox now timers
+	 (mapcar (lambda (timer) (firing-window port timer)) timers))))))
+
+;;; TIMER belongs to the current thread, and its event is out of the
+;;; mailbox.
 (defun deliver-timer (port timer)
-  (setf (pending-timers port) (remove timer (pending-timers port)))
   (let ((client (clim3-port:client timer)))
     (cond ((clim3-port:timer-cancelled-p timer)
 	   nil)
@@ -328,26 +387,58 @@
 	  (t
 	   (clim3:cancel timer)))))
 
-;;; TIMER is due.  If it belongs to another thread, it is put into the
-;;; mailbox for that thread, once.
-(defun handle-timer (port timer)
-  (let ((stranger (timer-stranger port timer))
-	(client (clim3-port:client timer)))
-    (cond ((null stranger)
-	   (deliver-timer port timer))
-	  ((member timer (pending-timers port) :test #'eq)
-	   nil)
-	  (t
-	   (push timer (pending-timers port))
-	   (if (clim3:zone-p client)
-	       (clim3-port:mailbox-push
-		(clim3-ext:event-queue port)
-		(list :timer
-		      (find-zone-entry port (clim3-ext:root-zone client))
-		      timer))
-	       (clim3-port:mailbox-push
-		(clim3-ext:event-queue port) (list :timer nil timer)
-		:token stranger))))))
+;;; In one step: EVENT, the event of a timer that the current thread has
+;;; reserved, is settled.  WINDOW is what FIRING-WINDOW returns for the
+;;; timer now.  If the event has left the mailbox meanwhile, nothing
+;;; happens.  If the zone is not connected, the timer is cancelled.  If the
+;;; zone is in another window now, the event is for that window from now
+;;; on, at the place where it is, so it overtakes nothing.  If the window
+;;; belongs to another thread now, the event stays.  Otherwise the event is
+;;; out of the mailbox; return true then, and only then.
+(defun settle-firing (port event window)
+  (let ((mailbox (clim3-ext:event-queue port)))
+    (clim3-port:with-mailbox-locked (mailbox)
+      (cond ((not (clim3-port:record-present-p mailbox event))
+	     nil)
+	    ((eq window :none)
+	     (clim3-port:cancel-timer mailbox (third event))
+	     nil)
+	    ((not (eq window (second event)))
+	     (setf (second event) window)
+	     (clim3-port:wake-waiters mailbox)
+	     nil)
+	    ((not (own-entry-p window))
+	     nil)
+	    (t
+	     (clim3-port:delete-records-if
+	      mailbox (lambda (other) (eq other event)))
+	     t)))))
+
+;;; EVENT is the event of a timer that the current thread, THREAD, has
+;;; claimed in the mailbox of PORT.  Return an event that delivers it, or
+;;; NIL if the thread is not to deliver it.  The current thread has the
+;;; baton.
+;;;
+;;; An event without a window was for this thread and is out of the
+;;; mailbox, and so is one for the window of a thread that has ended,
+;;; which is the reason to disconnect that window.  Any other one is
+;;; still there, and what has become of the zone since the timer was due
+;;; is found out here, with the baton: see SETTLE-FIRING.
+(defun take-firing (port thread event)
+  (let* ((timer (third event))
+	 (entry (event-entry port event))
+	 (owner (entry-owner entry)))
+    (flet ((call ()
+	     (list :call nil (lambda () (deliver-timer port timer)))))
+      (cond ((null (second event))
+	     (call))
+	    ((and (not (null owner)) (not (eq owner thread)))
+	     (disconnect-abandoned port entry)
+	     nil)
+	    ((settle-firing port event (firing-window port timer))
+	     (call))
+	    (t
+	     nil)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -367,9 +458,9 @@
 ;;; waiting for the mailbox to be empty could take forever.
 (defparameter *batch-seconds* 1/100)
 
-;;; No event is taken out of the mailbox before the timers have been
-;;; handled, because it would be lost if one of them transferred control.
-;;; At least one event is handled if there is one.
+;;; The timers that are due give their events first, which are handled in
+;;; their order with the other events.  At least one event is handled if
+;;; there is one.
 ;;; The thread has the baton of the port while it handles events and
 ;;; updates windows, and not while it waits.
 (defun process-events-with-baton (port timeout)
@@ -386,9 +477,7 @@
     (call-without-baton (baton port)
 			(lambda ()
 			  (wait-for-event port timeout)))
-    (incf count (clim3-port:map-over-due-timers
-		 (lambda (timer) (handle-timer port timer))
-		 (clim3-ext:event-queue port)))
+    (fire-due-timers port)
     (loop with deadline = (+ (get-internal-real-time)
 			     (* *batch-seconds* internal-time-units-per-second))
 	  for event = (clim3-ext:next-event port)

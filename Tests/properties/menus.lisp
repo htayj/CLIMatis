@@ -335,12 +335,8 @@
                         (move-to-zone entry strip)
                         (turn (lambda ()
                                 (incf now 1/10)
-                                (clim3-port:map-over-due-timers
-                                 (lambda (timer)
-                                   (clim3-framebuffer::handle-timer
-                                    (clim3-framebuffer:port entry) timer))
-                                 (clim3-ext:event-queue
-                                  (clim3-framebuffer:port entry))))))
+                                (handle-due-timers
+                                 (clim3-framebuffer:port entry)))))
                       (click-visible-place entry zone)))))))
         (let ((*twin-with-menu* #'run))
           (holds (eql (catch 'away

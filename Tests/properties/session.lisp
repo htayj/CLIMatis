@@ -220,7 +220,9 @@ once and waits for GATE."
                     (when loop-p
                       (unwind-protect
                            (catch 'session-end
-                             (clim3:event-loop port))
+                             ;; A handler can leave the loop for AGAIN.
+                             (loop (catch 'again
+                                     (return (clim3:event-loop port)))))
                         (clim3:disconnect (session-runner-zone runner) port)))))
                  (unless (null gate)
                    (bt:wait-on-semaphore gate :timeout 20)))))
@@ -1261,15 +1263,15 @@ the thread is ended then."
                  (lambda ()
                    (session-wait-until
                     (lambda ()
-                      (member timer (clim3-framebuffer::pending-timers port)))
+                      (clim3-port:timer-listed-p timer))
                     5)))
-                (let ((waiting-p (member timer (clim3-framebuffer::pending-timers port))))
+                (let ((waiting-p (clim3-port:timer-listed-p timer)))
                   (clim3:disconnect zone port)
                   (when again-p
                     (clim3:connect zone port))
                   (setf state
                         (list waiting-p
-                              (member timer (clim3-framebuffer::pending-timers port))))))))
+                              (clim3-port:timer-listed-p timer)))))))
            (holds (session-wait-until (lambda () (not (null state))) 10))
            (holds (first state)
                   "The timer was not put into the mailbox for its thread.")
@@ -1278,6 +1280,368 @@ the thread is ended then."
                    still counts as waiting there."))
       (end-session-runner port runner)
       (end-session-runner port other)
+      (clim3:destroy-port port))))
+
+;;; A zone and an object that call a function with the tag of each event of
+;;; their timers.
+(defclass session-timer-zone (clim3:opaque)
+  ((%function :initarg :function :reader timer-function)))
+
+(defclass session-timer-client ()
+  ((%function :initarg :function :reader timer-function)))
+
+(defmethod clim3:handle-event ((zone session-timer-zone) (event clim3:timer-event))
+  (funcall (timer-function zone) (clim3:event-tag event)))
+
+(defmethod clim3:handle-event ((client session-timer-client) (event clim3:timer-event))
+  (funcall (timer-function client) (clim3:event-tag event)))
+
+(defun make-session-timer-zone (function)
+  (make-instance 'session-timer-zone
+    :color (aref *zone-colors* 0) :function function))
+
+(defun call-in-runner (port runner function)
+  "Have RUNNER call FUNCTION in its event loop, and return its value, or
+:LATE if that takes too long."
+  (let ((result nil)
+        (done-p nil))
+    (post-to-runner port runner
+                    (lambda ()
+                      (setf result (funcall function)
+                            done-p t)))
+    (if (session-wait-until (lambda () done-p) 10)
+        result
+        :late)))
+
+(defun session-firings (port timer)
+  "The number of events of TIMER in the mailbox of PORT."
+  (let ((mailbox (clim3-ext:event-queue port)))
+    (clim3-port:with-mailbox-locked (mailbox)
+      (count-if (lambda (record)
+                  (and (not (null record))
+                       (eq (first (car record)) :timer)
+                       (eq (third (car record)) timer)))
+                (clim3-port::mailbox-events mailbox)))))
+
+;;; The event of a timer stands in the mailbox where it was put when the
+;;; timer was due: behind the events that were there, before later ones.
+(defproperty session.a-timer-waits-its-turn-in-the-list
+    ((before (gen-integer-in 0 3))
+     (after (gen-integer-in 0 3)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (noted '())
+         (zone (make-session-timer-zone (lambda (tag) (push tag noted)))))
+    (unwind-protect
+         (progn
+           (holds (not (eq :late
+                           (call-in-runner
+                            port runner
+                            (lambda ()
+                              (setf (clim3:children (session-runner-zone runner))
+                                    zone)
+                              (dotimes (i before)
+                                (let ((i i))
+                                  (post-to-runner
+                                   port runner
+                                   (lambda () (push (list :before i) noted)))))
+                              (clim3:schedule zone 0 :tag :timer :port port)
+                              (clim3-framebuffer::fire-due-timers port)
+                              (dotimes (i after)
+                                (let ((i i))
+                                  (post-to-runner
+                                   port runner
+                                   (lambda () (push (list :after i) noted))))))))))
+           (holds (session-wait-until
+                   (lambda () (= (length noted) (+ before after 1)))
+                   5))
+           (holds (equal (reverse noted)
+                         (append (loop for i below before collect (list :before i))
+                                 (list :timer)
+                                 (loop for i below after collect (list :after i))))))
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+;;; A timer that repeats is due again while the handler of its event runs.
+;;; Its next event is in the mailbox, once, however often the timer is due
+;;; meanwhile, and whether the handler returns or is left.  Afterwards the
+;;; timer goes on.
+(defproperty session.a-timer-that-is-due-again-waits-once
+    ((leave-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (timer nil)
+         (handled 0)
+         (counts '())
+         (zone (make-session-timer-zone
+                (lambda (tag)
+                  (declare (ignore tag))
+                  (when (= (incf handled) 1)
+                    (dotimes (i 2)
+                      (sleep 3/100)
+                      (clim3-framebuffer::fire-due-timers port)
+                      (push (session-firings port timer) counts))
+                    (when leave-p
+                      (throw 'again nil)))))))
+    (unwind-protect
+         (progn
+           (holds (not (eq :late
+                           (call-in-runner
+                            port runner
+                            (lambda ()
+                              (setf (clim3:children (session-runner-zone runner))
+                                    zone)
+                              (setf timer (clim3:schedule zone 0 :repeat 1/100
+                                                                 :port port)))))))
+           (holds (session-wait-until (lambda () (= (length counts) 2)) 5))
+           (holds (equal counts '(1 1))
+                  "A timer that was due while its handler ran has ~s events ~
+                   in the mailbox."
+                  counts)
+           (holds (session-wait-until (lambda () (>= handled 4)) 5)
+                  "A timer that repeats gives no more events.")
+           (clim3:cancel timer))
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+;;; The zone of a timer goes to the window of another thread, or to no
+;;; window, after the timer was due and before its event is handled.  The
+;;; event goes with the zone, at its place in the mailbox, or the timer is
+;;; cancelled.
+(defproperty session.a-timer-follows-its-zone
+    ((connected-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (first (make-session-runner port))
+         (second (make-session-runner port))
+         (noted '())
+         (timer nil)
+         (zone (make-session-timer-zone
+                (lambda (tag)
+                  (push (list tag (bt:current-thread)) noted)))))
+    (flet ((note (tag)
+             (lambda () (push (list tag (bt:current-thread)) noted))))
+      (unwind-protect
+           (progn
+             (holds (not (eq :late
+                             (call-in-runner
+                              port first
+                              (lambda ()
+                                (setf (clim3:children (session-runner-zone first))
+                                      zone)
+                                (post-to-runner port second (note :before))
+                                (setf timer (clim3:schedule zone 0 :tag :timer
+                                                                   :port port))
+                                (clim3-framebuffer::fire-due-timers port)
+                                (post-to-runner port second (note :after))
+                                (setf (clim3:children (session-runner-zone first))
+                                      nil)
+                                (when connected-p
+                                  (setf (clim3:children (session-runner-zone second))
+                                        zone)))))))
+             (holds (session-wait-until
+                     (lambda () (= (length noted) (if connected-p 3 2)))
+                     5))
+             (sleep 1/10)
+             (let ((thread (session-runner-thread second)))
+               (holds (equal (reverse noted)
+                             (if connected-p
+                                 (list (list :before thread) (list :timer thread)
+                                       (list :after thread))
+                                 (list (list :before thread) (list :after thread))))))
+             (holds (zerop (session-firings port timer)))
+             (unless connected-p
+               (holds (clim3-port:timer-cancelled-p timer))))
+        (end-session-runner port first)
+        (end-session-runner port second)
+        (clim3:destroy-port port)))))
+
+;;; A timer that is cancelled while its event is in the mailbox gives no
+;;; event, and that one is out of the mailbox at once.
+(defproperty session.a-cancelled-timer-leaves-no-event
+    ((repeat-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (handled 0)
+         (zone (make-session-timer-zone
+                (lambda (tag)
+                  (declare (ignore tag))
+                  (incf handled)))))
+    (unwind-protect
+         (progn
+           (holds (equal '(1 t 0 nil)
+                         (call-in-runner
+                          port runner
+                          (lambda ()
+                            (setf (clim3:children (session-runner-zone runner))
+                                  zone)
+                            (let ((timer (clim3:schedule
+                                          zone 0 :repeat (if repeat-p 1/100 nil)
+                                                 :port port)))
+                              (clim3-framebuffer::fire-due-timers port)
+                              (let ((before (list (session-firings port timer)
+                                                  (clim3-port:timer-listed-p timer))))
+                                (clim3:cancel timer)
+                                (append before
+                                        (list (session-firings port timer)
+                                              (clim3-port:timer-listed-p timer)))))))))
+           (sleep 1/10)
+           (holds (zerop handled)))
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+;;; A timer whose client is not a zone is for the thread that set it.  Its
+;;; event waits for that thread, which handles it when it handles events,
+;;; and no other thread does.  If the thread ends, the event is dropped.
+(defproperty session.a-timer-without-a-window-waits-for-its-thread
+    ((ends-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (noted '())
+         (client (make-instance 'session-timer-client
+                   :function (lambda (tag)
+                               (declare (ignore tag))
+                               (push (bt:current-thread) noted))))
+         (timer nil)
+         (gate (bt:make-semaphore))
+         (setter (bt:make-thread
+                  (lambda ()
+                    (let ((clim3-port:*several-runners-p* t))
+                      (setf timer (clim3:schedule client 0 :port port))
+                      (bt:wait-on-semaphore gate :timeout 20)
+                      (unless ends-p
+                        (loop repeat 100
+                              until (not (null noted))
+                              do (clim3:process-events port :timeout 1/100)))))
+                  :name "session timer")))
+    (unwind-protect
+         (progn
+           (holds (session-wait-until
+                   (lambda ()
+                     (and (not (null timer)) (clim3-port:timer-listed-p timer)))
+                   5)
+                  "The timer gave no event.")
+           (sleep 2/10)
+           (holds (null noted)
+                  "A timer for no window was handled by a thread that did ~
+                   not set it.")
+           (bt:signal-semaphore gate)
+           (join-thread-quietly setter 10)
+           (holds (not (bt:thread-alive-p setter)))
+           (holds (session-wait-until
+                   (lambda ()
+                     (call-in-runner port runner (constantly nil))
+                     (not (clim3-port:timer-listed-p timer)))
+                   5)
+                  "The event of a timer whose thread has ended stays.")
+           (sleep 1/10)
+           (if ends-p
+               (holds (null noted))
+               (holds (equal noted (list setter)))))
+      (bt:signal-semaphore gate)
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+;;; A timer whose event waits for a thread that lives and does not run the
+;;; event loop is reported, once.
+(defproperty session.a-timer-that-nobody-handles-is-reported
+    ((turns (gen-integer-in 3 10)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (client (make-instance 'session-timer-client :function #'identity))
+         (timer nil)
+         (reports '())
+         (gate (bt:make-semaphore))
+         (setter (bt:make-thread
+                  (lambda ()
+                    (setf timer (clim3:schedule client 0 :port port))
+                    (bt:wait-on-semaphore gate :timeout 20))
+                  :name "session timer"))
+         (seconds clim3-framebuffer::*timer-report-seconds*))
+    (call-recording
+     'clim3-framebuffer::report-waiting-timer
+     (lambda (original waiting seconds)
+       (push (with-output-to-string (*error-output*)
+               (funcall original waiting seconds))
+             reports))
+     (lambda ()
+       (unwind-protect
+            (progn
+              (setf clim3-framebuffer::*timer-report-seconds* 1/10)
+              (holds (session-wait-until
+                      (lambda ()
+                        (call-in-runner port runner (constantly nil))
+                        (not (null reports)))
+                      5)
+                     "Nothing is said about a timer that nobody handles.")
+              (dotimes (i turns)
+                (call-in-runner port runner (constantly nil))
+                (sleep 1/50))
+              (holds (= (length reports) 1))
+              (holds (search "does not run the event loop" (first reports)))
+              (holds (not (clim3-port:timer-cancelled-p timer))))
+         (setf clim3-framebuffer::*timer-report-seconds* seconds)
+         (bt:signal-semaphore gate)
+         (join-thread-quietly setter 10)
+         (end-session-runner port runner)
+         (clim3:destroy-port port))))))
+
+;;; A thread that has a window and a timer for no window, far ahead, ends
+;;; and leaves both.  The thread that disconnects the window also cancels
+;;; the timer.
+(defproperty session.the-timers-of-a-thread-that-ended-are-gone
+    ((hours (gen-integer-in 1 5)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (zone (clim3:wrap))
+         (client (make-instance 'session-timer-client :function #'identity))
+         (timer nil)
+         (other nil)
+         (ready (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (application
+           (bt:make-thread
+            (lambda ()
+              (let ((clim3-port:*several-runners-p* t))
+                (clim3-port:call-as-runner
+                 port
+                 (lambda ()
+                   (clim3:connect zone port)
+                   (setf timer (clim3:schedule client (* hours 3600) :port port))
+                   (bt:signal-semaphore ready)
+                   (bt:wait-on-semaphore gate :timeout 20)))))
+            :name "session application")))
+    (unwind-protect
+         (progn
+           (holds (bt:wait-on-semaphore ready :timeout 20))
+           (setf other (clim3:schedule client 3600 :port port))
+           (bt:signal-semaphore gate)
+           (join-thread-quietly application 10)
+           (holds (session-wait-until
+                   (lambda ()
+                     (call-in-runner port runner (constantly nil))
+                     (null (clim3-framebuffer::find-zone-entry port zone)))
+                   10)
+                  "The window of a thread that has ended stays.")
+           (holds (session-wait-until
+                   (lambda () (clim3-port:timer-cancelled-p timer))
+                   5)
+                  "The timer of a thread that has ended stays.")
+           (let ((mailbox (clim3-ext:event-queue port)))
+             (holds (equal (clim3-port:with-mailbox-locked (mailbox)
+                             (copy-list (clim3-port:mailbox-timers mailbox)))
+                           (list other))
+                    "A timer of a thread that lives is gone too.")))
+      (bt:signal-semaphore gate)
+      (unless (null other)
+        (clim3:cancel other))
+      (end-session-runner port runner)
       (clim3:destroy-port port))))
 
 ;;; What tests record about locks: which locks of the library a thread has

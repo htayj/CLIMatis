@@ -69,6 +69,14 @@
       (push :presented-wrong-size (test-port-problems port)))
     (push (list entry width height) (test-port-presents port))))
 
+(defun handle-due-timers (port)
+  "Handle the timers of PORT that are due, and whatever else is in its mailbox
+for the current thread."
+  (clim3-framebuffer::fire-due-timers port)
+  (loop for event = (clim3-ext:next-event port)
+        until (null event)
+        do (clim3-framebuffer::dispatch-event port event)))
+
 (defun test-port-present-count (port)
   (length (test-port-presents port)))
 

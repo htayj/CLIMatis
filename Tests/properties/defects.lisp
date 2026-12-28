@@ -1507,15 +1507,10 @@
   (constantly nil))
 
 (define-planted-defect timers.catch-up-when-late
-    (:suite :clim3.properties.timers :function clim3-port::pop-due-timer)
-  (lambda (mailbox now limit)
-    (let* ((timer (first (clim3-port:mailbox-timers mailbox)))
-           (deadline (and timer (clim3-port::deadline timer)))
-           (popped (call-original mailbox now limit)))
-      (when (and popped (clim3-port::repeat popped))
-        (setf (clim3-port::deadline popped)
-              (+ deadline (clim3-port::repeat popped))))
-      popped)))
+    (:suite :clim3.properties.timers :function clim3-port::advance-timer)
+  (lambda (mailbox timer now)
+    (declare (ignore now))
+    (call-original mailbox timer (clim3-port::deadline timer))))
 
 (define-planted-defect timers.removed-zones-are-told
     (:suite :clim3.properties.timers :function clim3-framebuffer::connected-client-p)
@@ -5921,10 +5916,16 @@
      :function clim3-framebuffer::own-entry-p)
   (constantly t))
 
-(define-planted-defect session.a-timer-is-handled-by-whoever-finds-it
+(define-planted-defect session.a-timer-is-taken-by-whoever-finds-it
     (:suite :clim3.properties.session
-     :function clim3-framebuffer::timer-stranger)
-  (constantly nil))
+     :function clim3-framebuffer::claim-event)
+  (lambda (port thread event token &optional take-p)
+    (let ((claim (call-original port thread event token take-p)))
+      (if (and (eq claim :leave)
+               (clim3-framebuffer::timer-event-p event)
+               (not (null (second event))))
+          :take
+          claim))))
 
 (define-planted-defect layers.the-anchor-is-covered
     (:suite :clim3.properties.layers :function clim3-layout::room-clear-of)
@@ -6407,7 +6408,92 @@
 
 (define-planted-defect session.a-timer-whose-window-is-closed-still-waits
     (:suite :clim3.properties.session
-     :function clim3-framebuffer::forget-firing)
+     :function clim3-port::remove-record)
+  (lambda (mailbox previous cell)
+    (let ((event (car (car cell))))
+      (call-original mailbox previous cell)
+      (when (eq (first event) :timer)
+        (setf (clim3-port:timer-listed-p (third event)) t)))))
+
+(define-planted-defect session.a-timer-that-is-due-again-gives-a-second-event
+    (:suite :clim3.properties.session
+     :function clim3-port::fire-timer)
+  (lambda (mailbox now timer window)
+    (setf (clim3-port:timer-listed-p timer) nil)
+    (call-original mailbox now timer window)))
+
+(define-planted-defect session.a-cancelled-timer-leaves-its-event
+    (:suite :clim3.properties.session
+     :function clim3-port:cancel-timer)
+  (lambda (mailbox timer)
+    (let ((listed-p (clim3-port:timer-listed-p timer)))
+      (setf (clim3-port:timer-listed-p timer) nil)
+      (call-original mailbox timer)
+      (setf (clim3-port:timer-listed-p timer) listed-p))))
+
+(define-planted-defect session.a-timer-is-handled-whatever-became-of-its-zone
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::settle-firing)
+  (lambda (port event window)
+    (declare (ignore window))
+    (call-original port event (second event))))
+
+(define-planted-defect session.a-timer-without-a-window-is-for-any-thread
+    (:suite :clim3.properties.session
+     :function clim3-port::fire-timer)
+  (lambda (mailbox now timer window)
+    (prog1 (call-original mailbox now timer window)
+      (when (null window)
+        (let ((record (find timer (clim3-port::mailbox-events mailbox)
+                            :key (lambda (record) (third (car record))))))
+          (unless (null record)
+            (setf (cdr record) nil)))))))
+
+(define-planted-defect session.a-timer-overtakes-what-was-there
+    (:suite :clim3.properties.session
+     :function clim3-port::fire-timer)
+  (lambda (mailbox now timer window)
+    (call-original mailbox now timer window)
+    (let* ((events (clim3-port::mailbox-events mailbox))
+           (end (last events 2)))
+      (when (and (= (length end) 2)
+                 (not (null (car (second end))))
+                 (eq (third (car (second end))) timer))
+        (let ((cell (cdr end)))
+          (setf (cdr end) nil
+                (cdr cell) events
+                (clim3-port::mailbox-events mailbox) cell
+                (clim3-port::mailbox-last mailbox) end))))))
+
+(define-planted-defect session.a-timer-that-follows-its-zone-goes-to-the-end
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::settle-firing)
+  (lambda (port event window)
+    (let ((old (second event))
+          (mailbox (clim3-ext:event-queue port)))
+      (prog1 (call-original port event window)
+        (unless (eq old (second event))
+          (clim3-port:with-mailbox-locked (mailbox)
+            (clim3-port:delete-records-if mailbox (lambda (other) (eq other event)))
+            (setf (clim3-port:timer-listed-p (third event)) t)
+            (clim3-port::append-record mailbox event nil)))))))
+
+(define-planted-defect session.a-timer-that-nobody-handles-is-reported-again
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::report-waiting-timers)
+  (lambda (port now timers)
+    (dolist (timer timers)
+      (setf (clim3-port:timer-reported-p timer) nil))
+    (call-original port now timers)))
+
+(define-planted-defect session.the-timers-of-a-thread-that-has-ended-stay
+    (:suite :clim3.properties.session
+     :function clim3-port:cancel-timers-if)
+  (constantly nil))
+
+(define-planted-defect session.a-timer-that-nobody-handles-is-not-reported
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::report-waiting-timers)
   (constantly nil))
 
 (define-planted-defect runtime.the-lock-is-not-taken-again-after-a-timeout

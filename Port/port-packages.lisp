@@ -17,10 +17,11 @@
    #:timer-thread #:timer-cancelled-p
    #:replaces-p
    #:mailbox-count
-   #:mailbox-clear #:delete-records-if
+   #:mailbox-clear #:delete-records-if #:record-present-p #:wake-waiters
    #:mailbox-timers
    #:mailbox-clock
-   #:map-over-due-timers
+   #:due-timers #:fire-timers #:cancel-timer #:cancel-timers-if
+   #:timer-listed-p #:timer-fired-at #:timer-reported-p
    #:client
    #:tag
    #:clipping-port

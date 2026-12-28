@@ -1035,9 +1035,7 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
 ;;; and what stays in it keeps its zone.
 
 (defun run-due-timers ()
-  (clim3-port:map-over-due-timers
-   (lambda (timer) (clim3-framebuffer::handle-timer clim3:*port* timer))
-   (clim3-ext:event-queue clim3:*port*)))
+  (handle-due-timers clim3:*port*))
 
 (defun typing-possibilities ()
   (clim3-application::possibilities (typing-session)))
