@@ -1012,19 +1012,30 @@ the thread is ended then."
          (quick (make-session-runner port))
          (busy (make-session-runner port))
          (stop-p nil)
+         (rounds 0)
+         (posted 0)
+         (last 0)
          (handled 0))
     (labels ((again ()
                (unless stop-p
+                 (incf rounds)
                  (sleep 1/1000)
                  (post-to-runner port busy #'again))))
       (unwind-protect
            (progn
              (post-to-runner port busy #'again)
              (sleep 1/20)
+             (setf posted rounds)
              (dotimes (i events)
-               (post-to-runner port quick (lambda () (incf handled))))
+               (post-to-runner port quick (lambda ()
+                                            (setf last rounds)
+                                            (incf handled))))
              (holds (session-wait-until (lambda () (= handled events)) 3)
-                    "A thread whose work never runs out keeps the baton."))
+                    "A thread whose work never runs out keeps the baton.")
+             (holds (<= (- last posted) 30)
+                    "The other thread waited ~d turns of a thread whose work ~
+                     never runs out."
+                    (- last posted)))
         (setf stop-p t)
         (end-session-runner port quick)
         (end-session-runner port busy)
