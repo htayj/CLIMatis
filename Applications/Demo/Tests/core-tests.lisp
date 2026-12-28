@@ -340,3 +340,98 @@
 	     (pressed-texts
 	      (clim3:vscroll (clim3:vbox* (clim3:vbrick 8 (some-text))
 					  (some-lines 100)))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Pages that scroll in a low window.
+
+;;; Return the names of the demos whose pages scroll, and NIL for the launcher.
+(defun low-pages ()
+  (cons nil (remove-if (lambda (name)
+			 (null (clim3-demo:page-height
+				(clim3-demo::demo-prototype name))))
+		       clim3-demo:*demos*)))
+
+(defun page-view ()
+  (clim3-demo::page-view (clim3-demo::page clim3:*application*)))
+
+(defun page-position ()
+  (clim3-ext:scroll-position (page-view) :vertical))
+
+(defun page-limit ()
+  (clim3-ext:scroll-limit (page-view) :vertical))
+
+(defun page-bar-width ()
+  (clim3:width (clim3-demo::page-bar (clim3-demo::page clim3:*application*))))
+
+(defun check-page (function)
+  (check (lambda (demo) (declare (ignore demo)) (funcall function))))
+
+(test low-pages-scroll
+  (is (= 12 (length (low-pages))))
+  (dolist (name (low-pages))
+    (run-script name
+		`(,(check-page (lambda ()
+				 (is (zerop (page-position)))
+				 (is (plusp (page-limit)))
+				 (is (plusp (page-bar-width)))))
+		  (:move 100 150)
+		  ,@(loop repeat 60 collect '(:press 5))
+		  ,(check-page (lambda ()
+				 (is (= (page-limit) (page-position))
+				     "The end of ~a is not in view." name)))
+		  (:snapshot "low-window-end")
+		  (:resize 900 640)
+		  ,(check-page (lambda ()
+				 (is (zerop (page-position)))
+				 (is (zerop (page-bar-width))))))
+		:width 320 :height 240)))
+
+(test high-pages-do-not-scroll
+  (dolist (name (low-pages))
+    (run-script name
+		`((:key :page-down)
+		  ,(check-page (lambda ()
+				 (is (zerop (page-limit)))
+				 (is (zerop (page-bar-width)))
+				 (is (= 900 (clim3:width (page-view))))
+				 (is (= (clim3:height (page-view))
+					(clim3:height (clim3:children
+						       (page-view)))))))))))
+
+(test page-keys
+  (dolist (name '(nil clim3-demo-boxes:boxes))
+    (run-script name
+		`((:key :page-down)
+		  ,(check-page (lambda () (is (plusp (page-position)))))
+		  ,@(loop repeat 9 collect '(:key :page-down))
+		  ,(check-page (lambda () (is (= (page-limit) (page-position)))))
+		  ,@(loop repeat 9 collect '(:key :page-up))
+		  ,(check-page (lambda () (is (zerop (page-position))))))
+		:width 320 :height 240)))
+
+;;; What gets the focus comes into view.
+(test tab-in-a-low-window
+  (let ((positions '()))
+    (run-script nil
+		(loop repeat (length clim3-demo:*demos*)
+		      collect '(:key #\Tab)
+		      collect (check-page
+			       (lambda ()
+				 (let* ((zone (clim3:focused-zone
+					       (clim3-ext:root-zone (page-view))))
+					(vpos (nth-value 1 (zone-origin zone))))
+				   (push (page-position) positions)
+				   (is (<= 0 vpos (+ vpos (clim3:height zone))
+					   240))))))
+		:width 320 :height 240)
+    (is (some #'plusp positions))))
+
+;;; The arrow keys are for the tiles, also if the page could move.
+(test arrow-keys-in-a-low-window
+  (let ((*commands-run* '()))
+    (run-script 'clim3-demo-fifteen:fifteen
+		`((:key :up) (:key :down)
+		  ,(check-page (lambda () (is (zerop (page-position))))))
+		:width 320 :height 240)
+    (is (member 'clim3-demo-fifteen::slide *commands-run*))))

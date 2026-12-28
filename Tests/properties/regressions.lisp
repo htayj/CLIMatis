@@ -2332,6 +2332,12 @@
 (define-regression update.unused-zones-can-change-places.at-the-end
   update.unused-zones-can-change-places (:brick 0 nil (:following-vscroll 0 nil (:canvas 0 nil))) t)
 
+(define-regression update.unused-zones-can-change-places.a-table-at-the-end
+  update.unused-zones-can-change-places
+  (:following-vscroll 0 nil (:table 0 nil (:mixer 0 nil) (:opaque 0 nil) (:opaque 0 nil)
+                             (:opaque 0 nil)))
+  nil)
+
 (define-regression modal.return-presses-the-framed-button.first
   modal.return-presses-the-framed-button 2 nil)
 
@@ -5518,6 +5524,15 @@
 
 (define-regression command-dialogs.a-dialog-in-place-of-the-line.canceled
   command-dialogs.a-dialog-in-place-of-the-line (clim3:? 5) t)
+
+(define-regression dialogs.a-composition-is-in-one-field.vanished
+  dialogs.a-composition-is-in-one-field ((:focus 1) (:compose) (:count 1) (:compose) (:commit)))
+
+(define-regression dialogs.a-composition-is-in-one-field.goes-on
+  dialogs.a-composition-is-in-one-field ((:compose) (:count 3) (:compose) (:commit)))
+
+(define-regression dialogs.each-style-shows-the-value.number
+  dialogs.each-style-shows-the-value 3 0 t ((:set 1) (:key (:up))))
 
 (define-regression dialogs.a-neighbor-gets-the-focus.last
   dialogs.a-neighbor-gets-the-focus 2 1 2 1)

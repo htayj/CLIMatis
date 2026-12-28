@@ -27,10 +27,10 @@
        entry (floor (* scale hpos)) (floor (* scale vpos))))))
 
 (defun pointer-over-buttons (show entry width height)
-  (let* ((buttons (loop repeat (* (floor width 90) (floor height 40))
-			collect (clim3-gadgets:button
-				 (clim3-text:text "Button" *style* *ink*)
-				 (constantly nil)))))
+  (let ((buttons (loop repeat (* (floor width 90) (floor height 40))
+		       collect (clim3-gadgets:button
+				(clim3-text:text "Button" *style* *ink*)
+				(constantly nil)))))
     (funcall show (on-white (clim3:flow buttons :hspacing 8 :vspacing 8)))
     (lambda (i)
       (point-at entry (elt buttons (mod (* i 7) (length buttons))) 1/2))))

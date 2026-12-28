@@ -287,10 +287,10 @@
 
 (define-planted-defect pdf.tiles-stay-at-the-corner-of-the-page
     (:suite :clim3.properties.pdf :function clim3-pdf::pattern-matrix)
-  (lambda (port tile)
+  (lambda (port tile element-size)
     (let ((clim3-port:*zone-hpos* 0)
           (clim3-port:*zone-vpos* 0))
-      (call-original port tile))))
+      (call-original port tile element-size))))
 
 (define-planted-defect pdf.glyphs-have-the-widths-of-the-font
     (:suite :clim3.properties.pdf :function clim3-pdf::glyph-runs)
@@ -351,8 +351,8 @@
 
 (define-planted-defect sensitivity.outermost-zone-wins
     (:suite :clim3.properties.sensitivity :function clim3-ext:find-sensitive-zone)
-  (lambda (zones)
-    (call-original (reverse zones))))
+  (lambda (zones &rest arguments)
+    (apply #'call-original (reverse zones) arguments)))
 
 (define-planted-defect sensitivity.is-remembered
     (:suite :clim3.properties.sensitivity
@@ -1761,8 +1761,8 @@
 
 (define-planted-defect scaled.lines-are-not-closed-up
     (:suite :clim3.properties.scaled :function clim3-text::closing-shifts)
-  (lambda (paragraph start count excess origins)
-    (declare (ignore paragraph start excess origins))
+  (lambda (paragraph start count excess origins rights)
+    (declare (ignore paragraph start excess origins rights))
     (make-array count :initial-element 0)))
 
 (define-planted-defect scaled.words-are-measured-at-the-scale
@@ -2571,6 +2571,14 @@
   (lambda (dialog entry before)
     (declare (ignore entry before))
     (clim3-application::leave-fields dialog)))
+
+(define-planted-defect dialogs.a-composition-moves-with-the-focus
+    (:suite :clim3.properties.dialogs :function clim3-gadgets::cancel-input)
+  (constantly nil))
+
+(define-planted-defect dialogs.sliders-have-no-number
+    (:suite :clim3.properties.dialogs :function clim3-gadgets::show-value)
+  (constantly nil))
 
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
@@ -3798,7 +3806,9 @@
 
 (define-planted-defect typein.output-is-hidden-before-the-press
     (:suite :clim3.properties.typein :function clim3-application::hide-typeout-later)
-  #'clim3-application::hide-typeout)
+  (lambda (typeout &rest arguments)
+    (declare (ignore arguments))
+    (clim3-application::hide-typeout typeout)))
 
 (define-planted-defect typein.output-stays-after-the-answer
     (:suite :clim3.properties.typein :function clim3-application::note-request-over)
@@ -4369,8 +4379,9 @@
 
 (define-planted-defect damage.interrupted-updates-are-thought-to-be-finished
     (:suite :clim3.properties.damage :function clim3-framebuffer::repaint-entry)
-  (lambda (entry old-skeleton skeleton width height force)
-    (unwind-protect (call-original entry old-skeleton skeleton width height force)
+  (lambda (entry old-skeleton skeleton find-damage width height force)
+    (unwind-protect
+         (call-original entry old-skeleton skeleton find-damage width height force)
       (setf (clim3-framebuffer::hierarchy entry) skeleton))))
 
 (define-planted-defect buffers.the-edge-is-not-reported

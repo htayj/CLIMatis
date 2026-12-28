@@ -12,6 +12,7 @@
   :title "Gadgets"
   :group :input
   :page-width 1100
+  :page-height 490
   :documentation "Click, drag, turn the wheel, or use the tab key, the arrow keys, and space."
   :commands (set-size describe-planet)
   :keystrokes (((#\p) describe-planet)))

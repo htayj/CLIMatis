@@ -27,7 +27,7 @@
 ;;; triggers the depth-notification protocol which informs the parent
 ;;; that the depth of one of its children has changed.  This
 ;;; notification is done by an :AFTER method on this generic function,
-;;; specialized for DEPTH-MIXIN. 
+;;; specialized for DEPTH-MIXIN.
 
 (defgeneric (setf clim3:depth) (new-depth zone))
 
@@ -55,7 +55,7 @@
 ;;; the depths of the children are important should include
 ;;; CHILD-DEPTH-SIGNIFICANT-MIXIN in its superclasses.  Compound zones
 ;;; for which the depth of the children is are not imporant should
-;;; include CHILD-DEPTH-INSIGNIFICANT-MIXIN in its superclasses. 
+;;; include CHILD-DEPTH-INSIGNIFICANT-MIXIN in its superclasses.
 ;;;
 ;;; This function is used mainly for traversing zones to determine
 ;;; whether the pointer is inside.  For that reason, it maps over ALL
@@ -69,18 +69,18 @@
 ;;;
 ;;; The first argument is a function of a single argument.  The second
 ;;; argument is a zone.  This function calls the function given as the
-;;; first argument on each child of the zone given as a second argument.  
+;;; first argument on each child of the zone given as a second argument.
 ;;;
 ;;; The depths of the children are respected only if they are
 ;;; important to the rendering of the zone.  Commpound zones for which
 ;;; the depths of the children are important should include
 ;;; CHILD-DEPTH-SIGNIFICANT-MIXIN in its superclasses.  Compound zones
 ;;; for which the depth of the children is are not imporant should
-;;; include CHILD-DEPTH-INSIGNIFICANT-MIXIN in its superclasses. 
+;;; include CHILD-DEPTH-INSIGNIFICANT-MIXIN in its superclasses.
 ;;;
 ;;; This function is used mainly for painting zones.  For that reason,
 ;;; it maps over ALL children, i.e. including hidden children (also
-;;; called cuckoos).  
+;;; called cuckoos).
 
 (defgeneric clim3-ext:map-over-children-bottom-to-top (function zone))
 
@@ -90,7 +90,7 @@
 ;;;
 ;;; Whenever the depth of a zone Z is modified by client code, This
 ;;; function is called with Z and the parent of Z as arguments, even
-;;; when the parent of Z is NIL.  
+;;; when the parent of Z is NIL.
 
 (defgeneric clim3-ext:notify-child-depth-changed (child parent))
 
@@ -99,7 +99,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Class DEPTH-MIXIN. 
+;;; Class DEPTH-MIXIN.
 ;;;
 ;;; This class is mixed into the class STANDARD-ZONE.  It supplies a
 ;;; slot that holds the depth of the zone.  It also supplies an :AFTER
@@ -123,10 +123,10 @@
 ;;; This class should be mixed into any compound zone for which the
 ;;; order of the children is of no importance.  This is the case for
 ;;; layout zones whose children do not overlap, such as the HBOX and
-;;; VBOX zones, and layout zones with at most one child. 
+;;; VBOX zones, and layout zones with at most one child.
 ;;;
 ;;; When an instance of this zone receives a notification that the
-;;; depth of some child has changed, it ignores the notification. 
+;;; depth of some child has changed, it ignores the notification.
 ;;;
 ;;; Furthermore, when MAP-OVER-CHILDREN-BOTTOM-TO-TOP or
 ;;; MAP-OVER-CHILDREN-TOP-TO-BOTTOM is called with an instance of this
@@ -152,7 +152,7 @@
 ;;;
 ;;; This class should be mixed into any compound zone for which the
 ;;; order of the children is important.  This is the case for zones
-;;; such as the BBOARD zone and the PILE zone. 
+;;; such as the BBOARD zone and the PILE zone.
 ;;;
 ;;; It supplies a slot containing a vector of the children, ordered by
 ;;; depth.  Of the children with the same depth, the one that the client
@@ -168,7 +168,7 @@
 ;;; depth-ordered children whenever there is any change in the
 ;;; children of the zone.  Next time one of
 ;;; MAP-OVER-CHILDREN-BOTTOM-TO-TOP or MAP-OVER-CHILDREN-TOP-TO-BOTTOM
-;;; is called, the vector is recomputed. 
+;;; is called, the vector is recomputed.
 
 (defclass clim3-ext:child-depth-significant-mixin ()
   ((%depth-ordered-children :initform nil :accessor depth-ordered-children)))

@@ -17,6 +17,7 @@
   :title "Images"
   :group :graphics
   :page-width 860
+  :page-height 470
   :documentation "Generated images, some with transparent pixels, on two backgrounds."
   :commands (finer coarser)
   :keystrokes (((#\+) coarser)

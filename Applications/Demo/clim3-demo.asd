@@ -1,7 +1,7 @@
 (cl:in-package #:asdf-user)
 
-(defsystem :clim3-demo
-  :depends-on (:climatis :clim3-pdf :clim3-icons :bordeaux-threads)
+(defsystem "clim3-demo"
+  :depends-on ("climatis" "clim3-pdf" "clim3-icons" "bordeaux-threads")
   :serial t
   :components
   ((:file "packages")

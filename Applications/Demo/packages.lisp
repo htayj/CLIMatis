@@ -12,6 +12,7 @@
    #:keystrokes
    #:make-zone
    #:page-width
+   #:page-height
    #:keystroke-action
    #:action-useful-p
    #:start-activity

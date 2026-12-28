@@ -110,7 +110,7 @@
 ;;; Monochrome zone.
 ;;;
 ;;; A monochrome zone is one that uses only one ink, but different
-;;; parts of the zone may use different alpha values. 
+;;; parts of the zone may use different alpha values.
 
 (defclass clim3:monochrome (clim3:standard-zone
 			    clim3-ext:atomic-mixin)
@@ -166,7 +166,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Masked zone.
-;;; 
+;;;
 ;;; A masked zone is a monochrome zone where the alpha values are
 ;;; taken from a mask.  A mask is a 2-dimensional array of alpha
 ;;; values, represented as floating-point numbers between 0 and 1.
@@ -194,7 +194,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Translucent zone.
-;;; 
+;;;
 ;;; A translucent zone is a monochrome zone with an opacity value that
 ;;; is uniform across the zone.
 

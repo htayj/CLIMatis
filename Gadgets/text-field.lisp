@@ -203,8 +203,8 @@
 ;;; Return the offset closest to OFFSET with which the caret is visible, and
 ;;; with which there is no more space after the text than necessary.
 (defun revealing-offset (offset caret-hpos extent width)
-  (let* ((largest (max 0 (- caret-hpos *text-margin*)))
-	 (smallest (- (+ caret-hpos *caret-width* *text-margin*) width)))
+  (let ((largest (max 0 (- caret-hpos *text-margin*)))
+	(smallest (- (+ caret-hpos *caret-width* *text-margin*) width)))
     (max 0 (min largest
 		(max smallest (min offset (- extent width)))))))
 
