@@ -258,14 +258,19 @@ and in a part whose waits can be left."
   (let ((lock (bt:make-lock "Runtime"))
         (place (clim3-runtime:make-waiting-place "Runtime")))
     (dolist (delay delays)
-      (let ((thread (bt:make-thread
-                     (lambda ()
-                       (loop
-                         (clim3-runtime:without-leaving
-                           (bt:with-lock-held (lock)
-                             (clim3-runtime:with-leaving-as-outside
-                               (clim3-runtime:wait-with-lock place lock 1/1000))))))
-                     :name "Runtime victim")))
+      ;; The moments begin when the function of the thread has: see
+      ;; KILL-THREAD for Clozure CL.
+      (let* ((begun (bt:make-semaphore))
+             (thread (bt:make-thread
+                      (lambda ()
+                        (bt:signal-semaphore begun)
+                        (loop
+                          (clim3-runtime:without-leaving
+                            (bt:with-lock-held (lock)
+                              (clim3-runtime:with-leaving-as-outside
+                                (clim3-runtime:wait-with-lock place lock 1/1000))))))
+                      :name "Runtime victim")))
+        (holds (bt:wait-on-semaphore begun :timeout 20))
         (sleep (/ delay 10000))
         (kill-thread thread)
         (holds (runtime-ended-p thread 2))

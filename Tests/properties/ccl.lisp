@@ -53,6 +53,8 @@
   "End the current thread as another thread would: its cleanup forms run."
   (ccl:process-kill ccl:*current-process*))
 
+;;; This Lisp can lose the request if it arrives before the function of
+;;; THREAD has begun: the thread then runs on.
 (defun kill-thread (thread)
   (ccl:process-kill thread))
 
