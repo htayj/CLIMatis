@@ -50,8 +50,9 @@ as a modifier key).
 Return \emph{true} if the event is due to a key being held down.  It can
 be called with a \code{key-event} or a \code{text-input-event}; for a
 \code{text-input-event}, it returns \emph{true} if the text is from a
-key that is held down.  Text from an input method is never marked like
-that.
+key that is held down.  Text from an input method is not marked like
+that.  The text of a sequence of keys is, if the last key of the
+sequence is held down and gives the same character again.
 
 A keystroke says what a key means.  Some programs, such as a terminal,
 also have to know which key it was.  The following functions can be called
