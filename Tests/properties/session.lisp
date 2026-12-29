@@ -2393,7 +2393,8 @@ gets the original function and the arguments."
                                        (clim3-framebuffer::take-baton
                                         baton :timeout 1/2)
                                        (clim3-framebuffer::take-baton baton))
-                                 (error () :refused)))))))
+                                 (clim3-framebuffer::waits-already ()
+                                   :refused)))))))
                (clim3-framebuffer::take-baton baton)
                (clim3-framebuffer::give-baton baton)))
            :name "waiter"))
@@ -2411,6 +2412,69 @@ gets the original function and the arguments."
         (kill-thread waiter)
         (join-thread-quietly waiter 20)))
     (holds (session-baton-free-p baton))))
+
+;;; DESTROY-PORT in a thread that stands in the row of the port marks the
+;;; port and then meets that error, which says so.  The port is finished by
+;;; whoever is at it next.
+(defproperty session.destroy-port-from-the-row-says-that-the-port-is-marked
+    ((windows (gen-integer-in 0 2)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (baton (session-baton port))
+         (entered (bt:make-semaphore))
+         (release (bt:make-semaphore))
+         (result :none)
+         (stage nil)
+         (nested-p nil)
+         (holder nil)
+         (waiter nil))
+    (unwind-protect
+         (progn
+           (loop repeat windows
+                 do (clim3:connect (clim3:wrap) port))
+           (setf holder
+                 (bt:make-thread
+                  (lambda ()
+                    (clim3-framebuffer::call-with-baton
+                     baton
+                     (lambda ()
+                       (bt:signal-semaphore entered)
+                       (bt:wait-on-semaphore release :timeout 20))))
+                  :name "holder"))
+           (holds (bt:wait-on-semaphore entered :timeout 20))
+           (setf waiter
+                 (bt:make-thread
+                  (lambda ()
+                    (let ((clim3-framebuffer::*transition-hook*
+                            (lambda (name)
+                              (when (and (eq name :waiting) (not nested-p))
+                                (setf nested-p t)
+                                (let ((value (handler-case
+                                                 (clim3:destroy-port port)
+                                               (error (condition) condition))))
+                                  (setf stage (session-destroy-stage port))
+                                  (setf result value))))))
+                      (clim3-framebuffer::call-with-baton
+                       baton (constantly nil))))
+                  :name "waiter"))
+           (holds (session-wait-until (lambda () (not (eq result :none))) 5)
+                  "DESTROY-PORT in a thread that stands in the row does not ~
+                   come back.")
+           (holds (typep result 'clim3-framebuffer::waits-already)
+                  "It gave ~s." result)
+           (holds (search "is marked as destroyed" (princ-to-string result))
+                  "The error does not say what became of the port: ~a" result)
+           (holds (clim3-ext:destroyed-p port))
+           (holds (not (eq stage :done)))
+           (bt:signal-semaphore release)
+           (join-thread-quietly holder 20)
+           (join-thread-quietly waiter 20)
+           (holds (eq (clim3:destroy-port port) t))
+           (holds (eq (session-destroy-stage port) :done))
+           (holds-nothing-left port)
+           (holds (zerop (test-port-windows port))))
+      (bt:signal-semaphore release)
+      (clim3:destroy-port port))))
 
 ;;; The times after which a waiting thread looks again are long.  It is
 ;;; woken when it is its turn all the same.
@@ -4765,8 +4829,8 @@ handle went with it."
                         (handler-case (clim3:destroy-port port)
                           (error (condition)
                             (if (and standing-p
-                                     (search "waits for its turn already"
-                                             (princ-to-string condition)))
+                                     (typep condition
+                                            'clim3-framebuffer::waits-already))
                                 (setf excused-p t)
                                 (push condition errors))))))
                      ((:native :native-throw)
@@ -4801,7 +4865,7 @@ handle went with it."
                (let ((standing-p (stands-in-row-p))
                      (error-p
                        (handler-case (progn (clim3:process-events port) nil)
-                         (error () t))))
+                         (clim3-framebuffer::waits-already () t))))
                  (when (and standing-p (not error-p))
                    (push (make-condition
                           'simple-error

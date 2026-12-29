@@ -7019,3 +7019,9 @@
 
 (define-regression session.every-record-has-one-outcome.decoded-one-close-kill
   session.every-record-has-one-outcome :decoded :kill :one-close 1)
+
+(define-regression session.destroy-port-from-the-row-says-that-the-port-is-marked.empty
+  session.destroy-port-from-the-row-says-that-the-port-is-marked 0)
+
+(define-regression session.destroy-port-from-the-row-says-that-the-port-is-marked.two-windows
+  session.destroy-port-from-the-row-says-that-the-port-is-marked 2)

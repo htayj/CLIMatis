@@ -132,6 +132,21 @@
 	      (round (- (get-internal-real-time) (baton-since baton))
 		     internal-time-units-per-second)))))
 
+;;; Signaled in a thread that stands in the row of a baton and comes to
+;;; wait for that baton again.
+(define-condition waits-already (simple-error) ())
+
+;;; ADDITION is a format control for what follows the sentence, with
+;;; ARGUMENTS.
+(defun signal-waits-already (&optional (addition "") &rest arguments)
+  (error 'waits-already
+	 :format-control
+	 (concatenate 'string
+		      "The thread ~s waits for its turn already, and what ~
+                       runs there cannot wait for it too."
+		      addition)
+	 :format-arguments (cons (bt:current-thread) arguments)))
+
 ;;; With the lock.  Return true if the thread of TICKET stands in the row
 ;;; with another ticket.
 (defun stands-in-row-p (baton ticket)
@@ -194,9 +209,7 @@
 		 (setf result t)
 		 (return t))
 	       (when (eq look :standing)
-		 (error "The thread ~s waits for its turn already, and what ~
-                         runs there cannot wait for it too."
-			(bt:current-thread)))
+		 (signal-waits-already))
 	       (when (and (not (null timeout)) (>= waited timeout))
 		 (return nil))
 	       (when (and (not reported-p) (>= waited *baton-report-seconds*))

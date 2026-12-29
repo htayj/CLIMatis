@@ -1487,26 +1487,38 @@
 	   (clim3-runtime:with-leaving-allowed
 	     (let ((*draining-ports* (cons port *draining-ports*)))
 	       (transition :destroying)
-	       (call-with-baton
-		(baton port)
-		(lambda ()
-		  (when (destroyer-p port)
-		    (unwind-protect
-			 (progn
-			   (disconnect-every-zone port)
-			   (transition :drained))
-		      (clim3-port:mailbox-clear (clim3-ext:event-queue port))
-		      ;; The connection is closed and that is noted, or
-		      ;; neither.
-		      (clim3-runtime:without-leaving
-			(destroy-left-windows port)
-			(close-port port)
-			(end-destruction port)))))
-		;; If the thread leaves with the port not done, it is at it
-		;; no more before it gives the baton, so that whoever has the
-		;; baton next goes on instead of finding it busy.
-		(lambda ()
-		  (leave-destruction port)))))
+	       (handler-bind
+		   ((waits-already
+		      (lambda (condition)
+			(declare (ignore condition))
+			;; The thread stands in the row of this port.  The
+			;; port is marked by now.
+			(unless (holds-baton-p (baton port))
+			  (signal-waits-already
+			   "  The port ~s is marked as destroyed, and it is ~
+                            destroyed at the next turn of a thread that ~
+                            runs its event loop."
+			   port)))))
+		 (call-with-baton
+		  (baton port)
+		  (lambda ()
+		    (when (destroyer-p port)
+		      (unwind-protect
+			   (progn
+			     (disconnect-every-zone port)
+			     (transition :drained))
+			(clim3-port:mailbox-clear (clim3-ext:event-queue port))
+			;; The connection is closed and that is noted, or
+			;; neither.
+			(clim3-runtime:without-leaving
+			  (destroy-left-windows port)
+			  (close-port port)
+			  (end-destruction port)))))
+		  ;; If the thread leaves with the port not done, it is at it
+		  ;; no more before it gives the baton, so that whoever has
+		  ;; the baton next goes on instead of finding it busy.
+		  (lambda ()
+		    (leave-destruction port))))))
 	(leave-destruction port))))
   (eq (destroy-stage port) :done))
 
