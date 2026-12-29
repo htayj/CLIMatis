@@ -7169,3 +7169,11 @@
 
 (define-regression session.a-long-wait-for-the-baton-is-reported-once.ordinary
   session.a-long-wait-for-the-baton-is-reported-once nil)
+
+(define-regression mailbox.what-is-taken-out-refers-to-nothing.never-empty
+  mailbox.what-is-taken-out-refers-to-nothing
+  ((:push :call 0 0) (:push :call 0 1) (:pop) (:push :call 0 2) (:pop)))
+
+(define-regression mailbox.what-is-taken-out-refers-to-nothing.behind-a-dropped-event
+  mailbox.what-is-taken-out-refers-to-nothing
+  ((:push :motion 1 0) (:push :call 0 0) (:push :motion 1 1) (:pop) (:pop)))

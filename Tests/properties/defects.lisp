@@ -6810,3 +6810,10 @@
   (lambda (baton)
     (clim3-runtime:without-deadline
       (clim3-framebuffer::take-baton baton))))
+
+(define-planted-defect mailbox.what-is-taken-out-refers-to-the-rest
+    (:suite :clim3.properties.mailbox :function clim3-port::unlink-cell)
+  (lambda (mailbox previous cell)
+    (let ((next (cdr cell)))
+      (call-original mailbox previous cell)
+      (setf (cdr cell) next))))

@@ -154,12 +154,18 @@
   (wake-waiters mailbox))
 
 ;;; The caller holds the lock.
+;;;
+;;; A CONS that has been taken out does not refer to the ones behind it.
+;;; Otherwise one that the garbage collector has moved to an old generation
+;;; keeps every later event for as long as the mailbox is never empty.
 (defun unlink-cell (mailbox previous cell)
   (if (null previous)
       (setf (mailbox-events mailbox) (cdr cell))
       (setf (cdr previous) (cdr cell)))
   (when (eq cell (mailbox-last mailbox))
-    (setf (mailbox-last mailbox) previous)))
+    (setf (mailbox-last mailbox) previous))
+  (setf (car cell) nil
+	(cdr cell) nil))
 
 (defun remove-record (mailbox previous cell)
   (let ((event (car (car cell))))
