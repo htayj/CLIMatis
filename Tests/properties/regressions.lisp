@@ -5988,3 +5988,54 @@
 
 (define-regression scaled.a-part-of-a-tile-is-the-same-as-in-the-whole.a-single-row
   scaled.a-part-of-a-tile-is-the-same-as-in-the-whole 1 2 5/4 0 0 12 1)
+
+(define-regression focus.a-text-knows-its-press.held-key
+  focus.a-text-knows-its-press t
+  ((:press #\a t nil nil) (:text "a") (:press #\a t t nil) (:text "a") (:text "a")))
+
+(define-regression focus.a-text-knows-its-press.unwanted
+  focus.a-text-knows-its-press nil
+  ((:press #\a t nil nil) (:text "a") (:press #\b t nil nil) (:text "ab")))
+
+(define-regression focus.a-text-knows-its-press.caps-lock-and-shift
+  focus.a-text-knows-its-press t ((:press #\A t nil t) (:text "a")))
+
+(define-regression focus.a-text-knows-its-press.input-method
+  focus.a-text-knows-its-press t
+  ((:press #\a t nil nil) (:composition) (:text "a") (:press #\b t nil nil) (:release)
+   (:text "b") (:press #\a t t nil) (:text "x") (:press #\a t t nil) (:text "A")))
+
+(define-regression sdl.a-real-keymap-tells-everything.text
+  sdl.a-real-keymap-tells-everything t
+  ((0 t nil nil t t) (0 nil t nil nil nil) (0 nil nil :super nil nil)
+   (0 nil nil :hyper nil nil) (1 t nil nil nil nil)))
+
+(define-regression sdl.a-real-keymap-tells-everything.keys
+  sdl.a-real-keymap-tells-everything nil
+  ((0 nil t nil nil nil) (2 nil nil nil nil t) (3 t nil :control t nil)))
+
+(define-regression sdl.a-real-keymap-tells-everything.level-5
+  sdl.a-real-keymap-tells-everything t
+  ((0 nil nil :level-5-shift nil nil) (3 nil nil :level-5-shift nil nil)))
+
+(define-regression sdl.a-real-keymap-tells-everything.keypad-comma
+  sdl.a-real-keymap-tells-everything t ((4 nil nil nil nil t) (4 nil nil nil nil nil)))
+
+(define-regression focus.a-text-knows-its-press.held-end-of-a-sequence
+  focus.a-text-knows-its-press t
+  ((:press #\a t nil nil) (:text "x") (:press #\a t t nil) (:text "x")
+   (:press #\a t t nil) (:text "ab")))
+
+(define-regression sdl.a-real-keymap-tells-everything.caps-lock-alone
+  sdl.a-real-keymap-tells-everything t ((0 nil nil nil t nil)))
+
+(define-regression focus.a-text-knows-its-press.same-text-of-an-input-method
+  focus.a-text-knows-its-press t
+  ((:text "x") (:press #\a t nil nil) (:composition) (:press #\a t t nil) (:text "x")
+   (:press #\b t t nil) (:text "x") (:press #\b t t nil) (:text "ab")
+   (:press #\b t t nil) (:text "ab")))
+
+(define-regression focus.a-text-knows-its-press.another-text-came-between
+  focus.a-text-knows-its-press t
+  ((:press #\a t nil nil) (:text "x") (:press #\a t nil nil) (:text "ab")
+   (:press #\a t t nil) (:text "x")))

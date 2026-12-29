@@ -3970,14 +3970,12 @@
              (clim3-presentation::tag (clim3-application::request session))))))
 
 (define-planted-defect typein.the-text-of-a-held-key-hides-the-output
-    (:suite :clim3.properties.typein :function clim3-framebuffer::text-of-keystroke-p)
+    (:suite :clim3.properties.typein :function clim3-framebuffer::text-of-press-p)
   (constantly nil))
 
 (define-planted-defect typein.any-text-is-from-the-held-key
-    (:suite :clim3.properties.typein :function clim3-framebuffer::text-of-keystroke-p)
-  (lambda (text keystroke)
-    (declare (ignore text))
-    (not (null keystroke))))
+    (:suite :clim3.properties.typein :function clim3-framebuffer::text-of-press-p)
+  (constantly t))
 
 (define-planted-defect typein.the-focus-is-not-passed-on
     (:suite :clim3.properties.typein :function clim3-application::focus-field)
@@ -6042,3 +6040,42 @@
     (call-original pixels column-weights row-weights
                    (> (* (array-dimension pixels 0) (length column-weights))
                       (* (array-dimension pixels 1) (length row-weights))))))
+
+(define-planted-defect focus.a-text-forgets-its-press
+    (:suite :clim3.properties.focus :function clim3-framebuffer::take-press-of-text)
+  (constantly nil))
+
+(define-planted-defect focus.an-unwanted-text-forgets-its-key
+    (:suite :clim3.properties.focus :function clim3-framebuffer::key-data)
+  (constantly '()))
+
+(define-planted-defect focus.the-case-of-a-text-must-be-the-same
+    (:suite :clim3.properties.focus :function clim3-framebuffer::text-of-press-p)
+  (lambda (text press)
+    (string= text (string (first (clim3:event-keystroke press))))))
+
+(define-planted-defect focus.the-text-of-a-sequence-is-never-repeated
+    (:suite :clim3.properties.focus :function clim3-framebuffer::take-press-of-text)
+  (lambda (entry text)
+    (multiple-value-bind (press repeat-p) (call-original entry text)
+      (values press (and press repeat-p)))))
+
+(define-planted-defect focus.the-case-of-a-text-never-matters
+    (:suite :clim3.properties.focus :function clim3-framebuffer::text-of-press-p)
+  (lambda (text press)
+    (string-equal text (string (first (clim3:event-keystroke press))))))
+
+(define-planted-defect sdl.level-5-selects-no-character
+    (:suite :clim3.properties.sdl :function clim3-sdl::level-modifiers)
+  (lambda (modifiers)
+    (logandc2 (call-original modifiers) clim3-sdl::+mod-level-5+)))
+
+(define-planted-defect sdl.the-locks-are-not-told
+    (:suite :clim3.properties.sdl :function clim3-sdl::held-modifier-names)
+  #'clim3-sdl::modifier-names)
+
+(define-planted-defect sdl.altgr-is-taken-for-alt
+    (:suite :clim3.properties.sdl :function clim3-sdl::key-data)
+  (lambda (scancode plain shifted modifiers)
+    (call-original scancode (if (= plain #x40000101) #x400000e6 plain)
+                   shifted modifiers)))

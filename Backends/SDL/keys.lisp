@@ -13,6 +13,7 @@
 ;;; +MOD-HYPER+ while a key named Hyper is down.
 
 (defconstant +mod-shift+ #x0003)
+(defconstant +mod-level-5+ #x0004)
 (defconstant +mod-control+ #x00c0)
 (defconstant +mod-alt+ #x0300)
 (defconstant +mod-gui+ #x0c00)
@@ -35,6 +36,29 @@
 	    when (logtest mask modifiers)
 	      collect name)
       '()))
+
+;;; Return the names of all modifiers in MODIFIERS, also of the ones that are
+;;; not a part of any keystroke.
+(defun held-modifier-names (modifiers)
+  (append (modifier-names modifiers)
+	  (loop for (mask name) in '((#.+mod-mode+ :level-3-shift)
+				     (#.+mod-level-5+ :level-5-shift)
+				     (#.+mod-caps+ :caps-lock)
+				     (#.+mod-num+ :num-lock))
+		when (logtest mask modifiers)
+		  collect name)))
+
+;;; The names of the modifier keys by their key codes.  The key code depends
+;;; on the layout: the right Alt key is a different key if it is AltGr.
+(defparameter *modifier-keys*
+  '((#x400000e0 . :control) (#x400000e4 . :control)
+    (#x400000e1 . :shift) (#x400000e5 . :shift)
+    (#x400000e2 . :meta) (#x400000e6 . :meta)
+    (#x20000004 . :meta) (#x20000005 . :meta)
+    (#x400000e3 . :super) (#x400000e7 . :super)
+    (#x20000006 . :hyper) (#x20000007 . :hyper)
+    (#x40000101 . :level-3-shift) (#x20000002 . :level-5-shift)
+    (#x40000039 . :caps-lock) (#x40000053 . :num-lock)))
 
 ;;; The key codes of the keys whose state the driver keeps track of.
 (defparameter *held-key-names*
@@ -68,7 +92,7 @@
 ;;; a shortcut of the key.
 (defun level-modifiers (modifiers)
   (logand modifiers
-	  (logior +mod-shift+ +mod-mode+ +mod-num+
+	  (logior +mod-shift+ +mod-mode+ +mod-level-5+ +mod-num+
 		  (if (logtest modifiers (logior +mod-control+ +mod-alt+
 						 +mod-gui+ +mod-hyper+))
 		      0
@@ -121,6 +145,20 @@
     (if (null key)
 	nil
 	(cons key (modifier-names modifiers)))))
+
+;;; Return what the application can know about a key in addition to its
+;;; keystroke, as initialization arguments of a KEY-EVENT.  PLAIN and SHIFTED
+;;; are the key codes that the key gives without any modifier and with the
+;;; shift key.  The scancodes of SDL are the ones of USB for the keys that
+;;; are there.
+(defun key-data (scancode plain shifted modifiers)
+  (list :physical-key (if (<= 4 scancode 231) scancode nil)
+	:base-key (or (cdr (assoc plain *modifier-keys*))
+		      (first (decode-key plain 0)))
+	:shifted-key (if (logtest +scancode-mask+ shifted)
+			 nil
+			 (first (decode-key shifted 0)))
+	:held-modifiers (held-modifier-names modifiers)))
 
 ;;; The button codes of this backend are the ones that the X Window
 ;;; System uses.  Buttons 1, 2, and 3 are the left, the middle, and

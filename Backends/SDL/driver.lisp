@@ -225,7 +225,7 @@
   (complete-modifiers (sdl-get-mod-state) (driver-held-keys driver)))
 
 ;;; Return the key code and the modifier state to pass to the key
-;;; handler for a key event.
+;;; handler for a key event, and what KEY-DATA returns for it.
 (defun translate-key (driver event)
   (let* ((scancode (cffi:mem-ref event :int 24))
 	 (modifiers (complete-modifiers (cffi:mem-ref event :uint16 32)
@@ -236,7 +236,10 @@
     (values key
 	    (if (= key plain)
 		modifiers
-		(logandc2 modifiers +mod-shift+)))))
+		(logandc2 modifiers +mod-shift+))
+	    (key-data scancode plain
+		      (sdl-get-key-from-scancode scancode +mod-shift+ nil)
+		      modifiers))))
 
 ;;; Return the text of an event of either kind.
 (defun event-text (event)
@@ -294,12 +297,12 @@
 		    (destroy-native-window driver native)
 		    (deliver :closed))))
 	    ((= type +event-key-down+)
-	     (multiple-value-bind (key modifiers) (translate-key driver event)
+	     (multiple-value-bind (key modifiers data) (translate-key driver event)
 	       ;; SDL sends the text of the key right after it, and leaves it
 	       ;; out only if Control or Alt is down.
 	       (setf (driver-text-unwanted-p driver)
 		     (logtest (logior +mod-gui+ +mod-hyper+) modifiers))
-	       (apply #'deliver :key-press key modifiers
+	       (apply #'deliver :key-press key modifiers :key-data data
 		      (append (if (zerop (cffi:mem-ref event :uint8 37))
 				  '()
 				  '(:repeat-p t))
@@ -308,8 +311,8 @@
 				  '(:text-follows-p t)
 				  '())))))
 	    ((= type +event-key-up+)
-	     (multiple-value-bind (key modifiers) (translate-key driver event)
-	       (deliver :key-release key modifiers)))
+	     (multiple-value-bind (key modifiers data) (translate-key driver event)
+	       (deliver :key-release key modifiers :key-data data)))
 	    ((= type +event-text-input+)
 	     (unless text-unwanted-p
 	       (deliver :text (event-text event))))
