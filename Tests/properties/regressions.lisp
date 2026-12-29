@@ -5890,7 +5890,10 @@
   session.a-window-is-disconnected-by-its-owner nil t nil)
 
 (define-regression session.a-window-is-disconnected-by-its-owner.the-owner-is-done-first
-  session.a-window-is-disconnected-by-its-owner nil t t)
+  session.a-window-is-disconnected-by-its-owner nil t :after-the-return)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.the-recording-waits-for-the-note
+  session.a-window-is-disconnected-by-its-owner nil t :before-the-note)
 
 (define-regression session.a-window-is-disconnected-by-its-owner.runner-leaves-it
   session.a-window-is-disconnected-by-its-owner t t nil)
