@@ -5611,6 +5611,10 @@
   keyboard.hints-in-a-text-leave-the-other-words-alone
   ((4 nil) (4 t) (4 nil) (9 nil) (3 t) (2 nil)) :wrap 200)
 
+(define-regression keyboard.hints-in-a-text-leave-the-other-words-alone.broken
+  keyboard.hints-in-a-text-leave-the-other-words-alone
+  ((9 nil) (9 t)) :wrap 200)
+
 (define-regression keyboard.a-hint-is-in-the-row-of-its-zone.low-rows
   keyboard.a-hint-is-in-the-row-of-its-zone 10 22)
 

@@ -928,17 +928,20 @@ NIL. The value of an item is where it is."
 
 (defun words-with-objects (words kind)
   "A paragraph of WORDS, each one a list of a length and true if it is a presentation, and the
-index of the first character and the one after the last of each of the others."
+index of the first character and the one after the last of each of the others.  The third
+value is a list of where the presentations start.  One of them has two words itself."
   (let* ((paragraph (clim3:paragraph '()))
          (stream (clim3:make-text-output-stream paragraph))
          (index 0)
-         (others '()))
+         (others '())
+         (starts '()))
     (loop for (length object-p) in words
           for i from 0
           for size = (if object-p (+ 5 length) length)
           do (when (plusp i)
                (write-char #\Space stream)
                (incf index))
+             (when object-p (push index starts))
              (cond ((not object-p)
                     (write-string (make-string size :initial-element #\m) stream)
                     (push (list index (+ index size)) others)
@@ -950,10 +953,12 @@ index of the first character and the one after the last of each of the others."
                    (t
                     (clim3:with-output-as-presentation
                         (stream i :type 'integer :wrap (eq kind :wrap))
-                      (write-string (make-string size :initial-element #\o) stream))
+                      (let ((string (make-string size :initial-element #\o)))
+                        (setf (char string 4) #\Space)
+                        (write-string string stream)))
                     (incf index (if (eq kind :wrap) size 1)))))
     (finish-output stream)
-    (values paragraph others)))
+    (values paragraph others starts)))
 
 (defproperty keyboard.hints-in-a-text-leave-the-other-words-alone
     ((words (list (tuple (gen-integer-in 1 9) (gen-member t nil nil))
@@ -961,11 +966,11 @@ index of the first character and the one after the last of each of the others."
      (kind (gen-member :zone :line :wrap))
      (width (gen-integer-in 150 500)))
     (:suite :clim3.properties.keyboard)
-  "A label covers the beginning of its own word, if anything, and is in the same line."
+  "A label is where its presentation begins, and covers no other word."
   (let ((words (loop with left = 8
                      for (length object-p) in words
                      collect (list length (and object-p (not (minusp (decf left))))))))
-    (multiple-value-bind (paragraph others) (words-with-objects words kind)
+    (multiple-value-bind (paragraph others starts) (words-with-objects words kind)
       (let* ((clim3-ext:*command-table* (probe-table))
              (clim3-ext:*input-context* (nested-contexts 'integer))
              (window (clim3:window (clim3:brick width 400 paragraph))))
@@ -976,6 +981,13 @@ index of the first character and the one after the last of each of the others."
           (let ((signs (sign-areas (clim3-framebuffer:port entry))))
             (classify (list kind (min 2 (length signs))))
             (holds (= (count-if #'second words) (length signs)))
+            (dolist (start starts)
+              (multiple-value-bind (left top height)
+                  (clim3-ext:paragraph-index-position paragraph start)
+                (holds (loop for (hmin vmin hmax vmax) in signs
+                             thereis (and (<= hmin left hmax)
+                                          (< -1 (- (floor (+ vmin vmax) 2) top) height)))
+                       "No label is at character ~D." start)))
             (loop for (start end) in others
                   do (loop for i from start below end
                            do (multiple-value-bind (left top height)
