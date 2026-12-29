@@ -1007,40 +1007,92 @@ the thread is ended then."
 
 ;;; A thread always has an event of its own waiting.  The other thread gets
 ;;; its turn all the same.
+;;;
+;;; The other thread gets its work while the busy one has the baton, and is
+;;; held where it stands in the row until the busy one, which has given the
+;;; baton, either stands behind it or has taken the baton again.  So which
+;;; of the two is first is seen at a place, not found out by a race.
 (defproperty session.a-thread-with-endless-work-lets-the-others-run
     ((events (gen-integer-in 1 3)))
     (:suite :clim3.properties.session)
   (let* ((port (clim3:make-port :test))
-         (quick (make-session-runner port))
-         (busy (make-session-runner port))
+         (baton (session-baton port))
+         (quick-runner nil)
+         (busy-runner nil)
+         (quick nil)
+         (busy nil)
+         (go-on (bt:make-semaphore))
          (stop-p nil)
+         (state :before)
+         (overtaken 0)
          (rounds 0)
          (posted 0)
          (last 0)
          (handled 0))
-    (labels ((again ()
+    (labels ((standing-p ()
+               (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+                 (not (null (member quick
+                                    (clim3-framebuffer::baton-row baton)
+                                    :key #'car)))))
+             (release ()
+               (setf state :released)
+               (bt:signal-semaphore go-on))
+             (at (name)
+               (let ((thread (bt:current-thread)))
+                 (cond ((and (eq thread quick)
+                             (eq name :waiting)
+                             (eq state :posted))
+                        (setf state :held)
+                        (bt:wait-on-semaphore go-on :timeout 5))
+                       ((and (eq thread busy)
+                             (eq state :held))
+                        (case name
+                          (:waiting
+                           (release))
+                          (:taken
+                           (when (standing-p)
+                             (incf overtaken))
+                           (release)))))))
+             (again ()
                (unless stop-p
                  (incf rounds)
                  (sleep 1/1000)
-                 (post-to-runner port busy #'again))))
+                 (when (and (= rounds 20) (eq state :before))
+                   (setf posted rounds)
+                   (setf state :posted)
+                   (dotimes (i events)
+                     (post-to-runner port quick-runner
+                                     (lambda ()
+                                       (setf last rounds)
+                                       (incf handled))))
+                   (session-wait-until (lambda () (eq state :held)) 5))
+                 (post-to-runner port busy-runner #'again))))
       (unwind-protect
            (progn
-             (post-to-runner port busy #'again)
-             (sleep 1/20)
-             (setf posted rounds)
-             (dotimes (i events)
-               (post-to-runner port quick (lambda ()
-                                            (setf last rounds)
-                                            (incf handled))))
-             (holds (session-wait-until (lambda () (= handled events)) 3)
+             (setf quick-runner (make-session-runner port :hook #'at))
+             (setf busy-runner (make-session-runner port :hook #'at))
+             (setf quick (session-runner-thread quick-runner))
+             (setf busy (session-runner-thread busy-runner))
+             (post-to-runner port busy-runner #'again)
+             (holds (session-wait-until (lambda () (= handled events)) 10)
                     "A thread whose work never runs out keeps the baton.")
+             (holds (eq state :released)
+                    "The other thread did not come to stand in the row: ~s."
+                    state)
+             (holds (zerop overtaken)
+                    "A thread whose work never runs out took the baton again ~
+                     while the other one stood in the row.")
              (holds (<= (- last posted) 30)
                     "The other thread waited ~d turns of a thread whose work ~
                      never runs out."
                     (- last posted)))
         (setf stop-p t)
-        (end-session-runner port quick)
-        (end-session-runner port busy)
+        (setf state :over)
+        (bt:signal-semaphore go-on)
+        (unless (null quick-runner)
+          (end-session-runner port quick-runner))
+        (unless (null busy-runner)
+          (end-session-runner port busy-runner))
         (clim3:destroy-port port)))))
 
 ;;; A thread that runs the event loop of a port with a window and a handler
