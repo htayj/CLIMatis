@@ -137,6 +137,10 @@
        (let ((clim3-ext:*pointed-zone* zone))
 	 (clim3-ext:accepts-press-p zone event))))
 
+(defun areas-in (zone)
+  (clim3-ext:with-scale-of (zone)
+    (clim3-ext:areas-to-read zone)))
+
 ;;; Return the zones in the window of ENTRY that are to have a label, topmost
 ;;; one first, each one in a list with the zone that takes the press for it,
 ;;; or NIL.  The second value is a list of the texts in view.
@@ -167,7 +171,7 @@
 				  :test #'clim3-ext:same-effect-p))))
 	       ;; Return the effects of what has a label in ZONE.
 	       (traverse (zone)
-		 (when (typep zone '(or clim3-text:text clim3-text::row))
+		 (unless (null (areas-in zone))
 		   (push zone texts))
 		 (let ((effects (mapcan #'traverse
 					(children-in-view entry zone nil))))
@@ -258,30 +262,52 @@
     (list (floor hmin scale) (floor vmin scale)
 	  (ceiling hmax scale) (ceiling vmax scale))))
 
-;;; Return the part of ZONE that there is something to read in.  A text starts
-;;; at the left edge, and can be shorter than its zone.
-(defun readable-area (entry zone)
-  (let ((area (visible-area entry zone)))
-    (if (and (typep zone 'clim3-text:text) (not (empty-area-p area)))
-	(area-intersection
-	 area
-	 (let ((width (ceiling (* (clim3-sprawl:size (clim3:hsprawl zone))
-				  (window-scale entry)))))
-	   (destructuring-bind (hmin vmin hmax vmax) area
-	     (declare (ignore hmax))
-	     (list hmin vmin (+ hmin width) vmax))))
-	area)))
+;;; Return the areas in view that there is something to read in in ZONE itself.
+(defun readable-areas (entry zone)
+  (loop for (hpos vpos width height) in (areas-in zone)
+	for area = (visible-area entry zone
+				 (list hpos vpos (+ hpos width) (+ vpos height)))
+	unless (empty-area-p area)
+	  collect (unit-area area (window-scale entry))))
 
-;;; Return what a label should not cover: a list of pairs of a zone and its
-;;; area.
+;;; Return what a label should not cover: a list with an element for each area,
+;;; which is a list of the zone, the area, and true if the area is one that the
+;;; zone wants to be read rather than the whole zone.
 (defun things-to-read (layer)
-  (let ((entry (entry layer)))
-    (loop for zone in (things layer)
-	  for area = (if (attached-p entry zone)
-			 (readable-area entry zone)
-			 '(0 0 0 0))
-	  unless (empty-area-p area)
-	    collect (cons zone (unit-area area (window-scale entry))))))
+  (loop with entry = (entry layer)
+	for zone in (things layer)
+	when (attached-p entry zone)
+	  append (if (null (areas-in zone))
+		     (let ((area (visible-area entry zone)))
+		       (if (empty-area-p area)
+			   '()
+			   (list (list zone (unit-area area (window-scale entry))
+				       nil))))
+		     (loop for area in (readable-areas entry zone)
+			   collect (list zone area t)))))
+
+;;; Return the area that the sign for ZONE belongs to.  A zone that is broken
+;;; into several lines begins with the first one in view.
+(defun area-to-label (entry zone)
+  (or (if (null (clim3:children zone))
+	  (first (readable-areas entry zone))
+	  nil)
+      (unit-area (visible-area entry zone) (window-scale entry))))
+
+;;; Return the part of AREA, which belongs to THING, that a sign to the left of
+;;; ZONE has to keep off, or NIL.  ZONE-HMIN is the left edge of ZONE.  Of a
+;;; text that ZONE stands in, that is what is before ZONE.
+(defun area-to-spare (thing area text-p zone zone-hmin)
+  (cond ((inside-p zone thing)
+	 nil)
+	((not (inside-p thing zone))
+	 area)
+	((not text-p)
+	 nil)
+	(t
+	 (destructuring-bind (hmin vmin hmax vmax) area
+	   (let ((area (list hmin vmin (min hmax zone-hmin) vmax)))
+	     (if (empty-area-p area) nil area))))))
 
 ;;; Return the vertical position for a sign in the first line of a zone.
 (defun row-place (vmin vmax height)
@@ -290,27 +316,41 @@
 ;;; Return the area to the left of ZONE for a sign of the size WIDTH, HEIGHT, or
 ;;; NIL if there is no room.  AREA is the one of ZONE.  If something else is too
 ;;; close, the sign can cover the edge of ZONE with up to half of its width.
+;;;
+;;; If ZONE stands in a text, the sign would be over the word before ZONE
+;;; otherwise, so it can cover ZONE with all of its width.  Lines of text are
+;;; close to each other, so there only what is in the lines of ZONE counts.
 (defun area-beside (layer zone area width height taken things)
   (destructuring-bind (hmin vmin hmax vmax) area
     (declare (ignore hmax))
     (let* ((top (max 0 (row-place vmin vmax height)))
 	   (bottom (+ top height))
 	   (near (list (- hmin width) top (+ hmin width) bottom))
+	   (close-things (remove-if-not (lambda (thing)
+					  (areas-meet-p near (second thing)))
+					things))
+	   (in-text-p (loop for (thing nil text-p) in close-things
+			    thereis (and text-p
+					 (not (eq thing zone))
+					 (inside-p thing zone))))
 	   (others (append (loop for other in taken
 				 when (areas-meet-p near other)
 				   collect other)
-			   (loop for (thing . its-area) in things
-				 when (and (areas-meet-p near its-area)
-					   (not (inside-p zone thing))
-					   (not (inside-p thing zone)))
-				   collect its-area)))
+			   (loop for (thing its-area text-p) in close-things
+				 for spared = (area-to-spare thing its-area text-p
+							     zone hmin)
+				 when (and (not (null spared))
+					   (or (not in-text-p)
+					       (and (< (second spared) vmax)
+						    (< vmin (fourth spared)))))
+				   collect spared)))
 	   (gap (list (- hmin width) top hmin bottom))
 	   (left (loop for other in others
 		       when (areas-meet-p gap other)
 			 maximize (third other) into right
 		       finally (return (max 0 (- hmin width) (or right 0)))))
 	   (place (list left top (+ left width) bottom)))
-      (and (<= (- (+ left width) hmin) (floor width 2))
+      (and (<= (- (+ left width) hmin) (if in-text-p width (floor width 2)))
 	   (<= bottom (clim3:height layer))
 	   (notany (lambda (other) (areas-meet-p place other)) others)
 	   place))))
@@ -339,7 +379,7 @@
     (dolist (hint (hints layer))
       (let* ((zone (hint-zone hint))
 	     (area (if (hint-alive-p hint)
-		       (unit-area (visible-area entry zone) (window-scale entry))
+		       (area-to-label entry zone)
 		       '(0 0 0 0))))
 	(lay-out-sign
 	 layer (hint-sign hint)

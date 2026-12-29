@@ -194,6 +194,15 @@
     (declare (ignore zone))
     '()))
 
+;;; Return what there is to read in ZONE itself, not in its children: a list of
+;;; lists of the horizontal and the vertical position, the width and the height
+;;; of an area in ZONE, in reading order.  ZONE has been laid out.  Hints keep
+;;; off these areas.
+(defgeneric clim3-ext:areas-to-read (zone)
+  (:method (zone)
+    (declare (ignore zone))
+    '()))
+
 ;;; Return the part of ZONE that the press EVENT is for, or NIL.
 (defgeneric clim3-ext:pressed-part (zone event)
   (:method (zone event)

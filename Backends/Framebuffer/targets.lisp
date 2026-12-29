@@ -37,9 +37,12 @@
 			     (list hmin hole-vmax hmax vmax))))))))
 
 ;;; Return the area in pixels where ZONE would be seen if nothing covered it,
-;;; which can be empty.
-(defun visible-area (entry zone)
+;;; which can be empty.  If there is a PART, which is an area in units of ZONE,
+;;; it is only about that.
+(defun visible-area (entry zone &optional part)
   (let ((area (list 0 0 (clim3:width zone) (clim3:height zone))))
+    (unless (null part)
+      (setf area (area-intersection area part)))
     (loop for child = zone then parent
 	  for parent = (clim3-ext:parent child)
 	  while (clim3:zone-p parent)

@@ -5599,6 +5599,18 @@
 (define-regression keyboard.hints-leave-room-to-read.a-table
   keyboard.hints-leave-room-to-read 8 5 34)
 
+(define-regression keyboard.hints-in-a-text-leave-the-other-words-alone.zone
+  keyboard.hints-in-a-text-leave-the-other-words-alone
+  ((4 nil) (4 t) (4 nil) (9 nil) (3 t) (2 nil)) :zone 200)
+
+(define-regression keyboard.hints-in-a-text-leave-the-other-words-alone.line
+  keyboard.hints-in-a-text-leave-the-other-words-alone
+  ((4 nil) (4 t) (4 nil) (9 nil) (3 t) (2 nil)) :line 200)
+
+(define-regression keyboard.hints-in-a-text-leave-the-other-words-alone.wrap
+  keyboard.hints-in-a-text-leave-the-other-words-alone
+  ((4 nil) (4 t) (4 nil) (9 nil) (3 t) (2 nil)) :wrap 200)
+
 (define-regression keyboard.a-hint-is-in-the-row-of-its-zone.low-rows
   keyboard.a-hint-is-in-the-row-of-its-zone 10 22)
 

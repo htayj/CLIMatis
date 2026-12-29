@@ -919,6 +919,117 @@ NIL. The value of an item is where it is."
             (dolist (sign (sign-areas port))
               (holds (not (clim3-framebuffer::areas-meet-p sign text))))))))))
 
+;;; A zone that paints its words itself, and says where they are.
+(defclass painted-words (clim3:bboard)
+  ((%areas :initarg :areas :reader painted-areas)))
+
+(defmethod clim3-ext:areas-to-read ((zone painted-words))
+  (painted-areas zone))
+
+(defun words-with-objects (words kind)
+  "A paragraph of WORDS, each one a list of a length and true if it is a presentation, and the
+index of the first character and the one after the last of each of the others."
+  (let* ((paragraph (clim3:paragraph '()))
+         (stream (clim3:make-text-output-stream paragraph))
+         (index 0)
+         (others '()))
+    (loop for (length object-p) in words
+          for i from 0
+          for size = (if object-p (+ 5 length) length)
+          do (when (plusp i)
+               (write-char #\Space stream)
+               (incf index))
+             (cond ((not object-p)
+                    (write-string (make-string size :initial-element #\m) stream)
+                    (push (list index (+ index size)) others)
+                    (incf index size))
+                   ((eq kind :zone)
+                    (clim3:with-output-as-zone (stream (clim3:present (+ 100000 i)
+                                                                      :type 'integer)))
+                    (incf index))
+                   (t
+                    (clim3:with-output-as-presentation
+                        (stream i :type 'integer :wrap (eq kind :wrap))
+                      (write-string (make-string size :initial-element #\o) stream))
+                    (incf index (if (eq kind :wrap) size 1)))))
+    (finish-output stream)
+    (values paragraph others)))
+
+(defproperty keyboard.hints-in-a-text-leave-the-other-words-alone
+    ((words (list (tuple (gen-integer-in 1 9) (gen-member t nil nil))
+                  :min-length 1 :max-length 24))
+     (kind (gen-member :zone :line :wrap))
+     (width (gen-integer-in 150 500)))
+    (:suite :clim3.properties.keyboard)
+  "A label covers the beginning of its own word, if anything, and is in the same line."
+  (let ((words (loop with left = 8
+                     for (length object-p) in words
+                     collect (list length (and object-p (not (minusp (decf left))))))))
+    (multiple-value-bind (paragraph others) (words-with-objects words kind)
+      (let* ((clim3-ext:*command-table* (probe-table))
+             (clim3-ext:*input-context* (nested-contexts 'integer))
+             (window (clim3:window (clim3:brick width 400 paragraph))))
+        (with-window (entry window width 400)
+          (clim3-framebuffer:update-entry entry)
+          (show-hints entry)
+          (clim3-framebuffer:update-entry entry)
+          (let ((signs (sign-areas (clim3-framebuffer:port entry))))
+            (classify (list kind (min 2 (length signs))))
+            (holds (= (count-if #'second words) (length signs)))
+            (loop for (start end) in others
+                  do (loop for i from start below end
+                           do (multiple-value-bind (left top height)
+                                  (clim3-ext:paragraph-index-position paragraph i)
+                                (let ((right (clim3-ext:paragraph-index-position
+                                              paragraph (1+ i) :trailing-p t)))
+                                  (loop for (hmin vmin hmax vmax) in signs
+                                        for middle = (floor (+ vmin vmax) 2)
+                                        do (holds (not (and (< -1 (- middle top) height)
+                                                            (< hmin right)
+                                                            (< left hmax)))
+                                                  "The label ~S covers character ~D."
+                                                  (list hmin vmin hmax vmax) i))))))))))))
+
+(5am:test (keyboard.a-hint-beside-a-word-that-breaks :suite :clim3.properties.keyboard)
+  "The label is where the presentation begins, not at the corner of all of its lines."
+  (let* ((paragraph (clim3:paragraph '()))
+         (stream (clim3:make-text-output-stream paragraph)))
+    (write-string "mmmm mmmm " stream)
+    (clim3:with-output-as-presentation (stream 1 :type 'integer :wrap t)
+      (write-string "oooo oooo oooo oooo oooo oooo" stream))
+    (finish-output stream)
+    (let ((clim3-ext:*command-table* (probe-table))
+          (clim3-ext:*input-context* (nested-contexts 'integer))
+          (window (clim3:window (clim3:brick 180 200 paragraph))))
+      (with-window (entry window 180 200)
+        (clim3-framebuffer:update-entry entry)
+        (show-hints entry)
+        (clim3-framebuffer:update-entry entry)
+        (let ((end (clim3-ext:paragraph-index-position paragraph 9 :trailing-p t))
+              (start (clim3-ext:paragraph-index-position paragraph 10))
+              (sign (first (sign-areas (clim3-framebuffer:port entry)))))
+          (5am:is (< 1 (length (clim3-ext:paragraph-lines paragraph 180))))
+          (5am:is (= end (first sign)))
+          (5am:is (< start (third sign))))))))
+
+(5am:test (keyboard.a-zone-says-what-is-to-be-read :suite :clim3.properties.keyboard)
+  (flet ((sign (areas)
+           (let* ((clim3-ext:*command-table* (probe-table))
+                  (clim3-ext:*input-context* (nested-contexts 'integer))
+                  (object (clim3:present 100000 :type 'integer))
+                  (window (clim3:window (make-instance 'painted-words
+                                          :areas areas :children (list object)))))
+             (setf (clim3:hpos object) 100 (clim3:vpos object) 40)
+             (with-window (entry window 300 100)
+               (show-hints entry)
+               (clim3-framebuffer:update-entry entry)
+               (first (sign-areas (clim3-framebuffer:port entry)))))))
+    ;; Nothing in the way, a word that ends 4 units before the presentation, and
+    ;; a word on another line.
+    (5am:is (= 100 (third (sign '()))))
+    (5am:is (= 96 (first (sign '((50 40 46 16))))))
+    (5am:is (= 100 (third (sign '((50 10 200 16))))))))
+
 (defproperty keyboard.a-hint-is-in-the-row-of-its-zone
     ((rows (gen-integer-in 2 10)) (height (gen-integer-in 20 36)))
     (:suite :clim3.properties.keyboard)
