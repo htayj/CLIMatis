@@ -2,16 +2,27 @@
   (:use #:common-lisp)
   (:import-from #:clim3-zone #:unmark #:+layout-needed+)
   (:export
+   #:*several-runners-p* #:*call-thread*
+   #:*application-thread-function*
+   #:call-as-runner
+   #:call-holding-baton
+   #:call-releasing-baton
    #:make-mailbox
    #:event-loop-thread
    #:mailbox-push
    #:mailbox-pop
    #:mailbox-wait
+   #:mailbox-wake
+   #:with-mailbox-locked #:mailbox-mutex
+   #:timer-thread #:timer-cancelled-p
+   #:replaces-p
    #:mailbox-count
-   #:mailbox-clear
+   #:mailbox-clear #:delete-records-if #:record-present-p #:wake-waiters
    #:mailbox-timers
    #:mailbox-clock
-   #:map-over-due-timers
+   #:due-timers #:fire-timers #:cancel-timer #:cancel-timers-if #:close-mailbox #:mailbox-closed-p #:push-record
+   #:window-firings #:retarget-firing #:timer-mark #:cancel-timers-since
+   #:timer-listed-p #:timer-fired-at #:timer-reported-p
    #:client
    #:tag
    #:clipping-port

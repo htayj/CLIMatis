@@ -205,6 +205,21 @@
 	 (clim3:disconnect (pop (windows application)) (port application))
       (close-windows application))))
 
+;;; What a thread that starts an application in a new thread waits for.
+;;; STATE is :PENDING at first, :READY when the application has its thread
+;;; and its port, and :ENDED when its thread has ended before that.  FAILURE
+;;; is the error that ended it, or NIL.
+(defstruct (start (:copier nil) (:constructor make-start ()))
+  (semaphore (bordeaux-threads:make-semaphore) :read-only t)
+  (state :pending)
+  (failure nil))
+
+;;; START can be NIL.
+(defun finish-start (start state)
+  (when (and (not (null start)) (eq (start-state start) :pending))
+    (setf (start-state start) state)
+    (bordeaux-threads:signal-semaphore (start-semaphore start))))
+
 (defun run-on-port (application)
   (call-as-application
    application
@@ -218,35 +233,146 @@
 	 (unwind-protect (close-windows application)
 	   (clim3-presentation::forget-documentation (port application))))))))
 
+;;; Run the application of ENTRY, which is in the list, on PORT, or on a new
+;;; port if PORT is NIL, and return when the application exits.  A port
+;;; that is made here is destroyed here; PORT never is.
+(defun run-entry (entry port start)
+  (let ((application (entry-application entry))
+	(own-port nil))
+    (unwind-protect
+	 (progn
+	   (when (null port)
+	     (setf own-port (clim3:make-port :default))
+	     (setf (port application) own-port))
+	   (finish-start start :ready)
+	   (clim3-port:call-as-runner
+	    (port application)
+	    (lambda ()
+	      (run-on-port application))))
+      (unwind-protect
+	   (unless (null own-port)
+	     (clim3:destroy-port own-port))
+	(release-entry entry)
+	(finish-start start :ended)))))
+
+;;; Run the application of ENTRY in the current thread, which is a new one.
+;;; An error before the application has its port ends the thread, and is for
+;;; the thread that waits for START.  No zone is made before that thread
+;;; goes on, so that it never waits for something that needs the port.
+(defun run-reserved-entry (entry port start)
+  (let ((claimed-p nil))
+    (unwind-protect
+	 (when (setf claimed-p (claim-entry entry))
+	   (catch start
+	     (handler-bind
+		 ((error (lambda (condition)
+			   (when (eq (start-state start) :pending)
+			     (setf (start-failure start) condition)
+			     (throw start nil)))))
+	       (run-entry entry port start))))
+      (when claimed-p
+	(release-entry entry))
+      (finish-start start :ended))))
+
+;;; The variables of the reader, the printer and the streams that a new
+;;; thread of an application takes over from the thread that starts it.
+(defparameter *inherited-variables*
+  '(*package* *readtable* *read-base* *read-default-float-format* *read-eval*
+    *read-suppress* *print-array* *print-base* *print-case* *print-circle*
+    *print-escape* *print-gensym* *print-length* *print-level* *print-lines*
+    *print-miser-width* *print-pprint-dispatch* *print-pretty* *print-radix*
+    *print-readably* *print-right-margin* *default-pathname-defaults*
+    *standard-input* *standard-output* *error-output* *trace-output*
+    *query-io* *debug-io* *terminal-io* clim3-gadgets:*theme*))
+
+;;; Return a function that calls FUNCTION with the values that the
+;;; inherited variables have now.  One that is unbound is left alone.
+(defun with-inherited-variables (function)
+  (let* ((variables (remove-if-not #'boundp *inherited-variables*))
+	 (values (mapcar #'symbol-value variables)))
+    (lambda ()
+      (progv variables values
+	(funcall function)))))
+
+(defun start-thread (function name)
+  (bordeaux-threads:make-thread function :name name))
+
+;;; How long the thread that starts an application waits before it looks
+;;; whether the new thread is still there, in seconds.
+(defvar *start-check-interval* 1)
+
+;;; Wait until the application of START is ready or THREAD has ended, and
+;;; return the state of START.  A thread that is killed before it runs any
+;;; of its cleanup forms leaves the state :PENDING.
+(defun wait-for-start (start thread)
+  (loop until (or (bordeaux-threads:wait-on-semaphore
+		   (start-semaphore start) :timeout *start-check-interval*)
+		  (not (bordeaux-threads:thread-alive-p thread))))
+  (start-state start))
+
+;;; Reserve the place of APPLICATION on PORT, start a thread that runs it,
+;;; and return that thread when the application has its port.  Signal an
+;;; error if the thread ends before that, and give the place back.
+;;;
+;;; Reserving the place, starting the thread and noting it can not be
+;;; interrupted in between, and they happen inside of the form that gives
+;;; the place back.  If control leaves before the thread is noted, the
+;;; place is given back only if no thread has claimed it: a thread that
+;;; exists and has claimed it keeps it, and one that claims it later finds
+;;; it gone and ends.
+(defun run-in-new-thread (application port)
+  (let ((entry (make-entry application nil))
+	(start (make-start))
+	(thread nil)
+	(added-p nil))
+    (clim3-runtime:without-leaving
+      (unwind-protect
+	   (progn
+	     (add-entry entry port)
+	     (setf added-p t)
+	     (setf thread
+		   (start-thread
+		    (with-inherited-variables
+		     (lambda ()
+		       (run-reserved-entry entry port start)))
+		    (format nil "Application ~a" (type-of application)))))
+	(when (and added-p (null thread))
+	  (release-unclaimed-entry entry))))
+    (let ((state (wait-for-start start thread)))
+      (cond ((eq state :ready)
+	     thread)
+	    ((not (null (start-failure start)))
+	     (error (start-failure start)))
+	    (t
+	     (release-entry entry)
+	     (error "The thread of the application ~s has ended before the ~
+                     application had a port."
+		    application))))))
+
 ;;; Run APPLICATION in a window on PORT, or on a new port if PORT is
 ;;; NIL, and return when the application exits.  If NEW-PROCESS is
-;;; true, do this in a new thread, and return that thread right away.
-;;; Signal an error if the application is already running, or if some other
-;;; thread looks after PORT.
+;;; true, do this in a new thread, and return that thread as soon as
+;;; FIND-APPLICATION finds the application, before its window is made;
+;;; the thread has the reader, printer and stream variables of the caller;
+;;; an error that keeps the application from getting a port is
+;;; signaled here.  Signal an error if the application is already
+;;; running, or if some other thread looks after PORT.
 (defun clim3:run-application (application &key port new-process)
   (check-type application clim3:standard-application)
   (cond (new-process
-	 (let* ((specials (when (boundp 'clim3-gadgets:*theme*)
-			    '(clim3-gadgets:*theme*)))
-		(values (mapcar #'symbol-value specials)))
-	   (bordeaux-threads:make-thread
-	    (lambda ()
-	      (progv specials values
-		(clim3:run-application application :port port)))
-	    :name (format nil "Application ~a" (type-of application)))))
+	 (run-in-new-thread application port))
 	(t
 	 (let ((entry (make-entry application))
-	       (own-port nil))
-	   (add-entry entry port)
-	   (unwind-protect
-		(progn
-		  (when (null port)
-		    (setf own-port (clim3:make-port :default))
-		    (setf (port application) own-port))
-		  (run-on-port application))
+	       (added-p nil))
+	   ;; Taking the place and establishing that it is given back are
+	   ;; one step.
+	   (clim3-runtime:without-leaving
 	     (unwind-protect
-		  (unless (null own-port)
-		    (clim3:destroy-port own-port))
-	       (setf (port application) nil)
-	       (remove-entry entry))))
+		  (progn
+		    (add-entry entry port)
+		    (setf added-p t)
+		    (clim3-runtime:with-leaving-allowed
+		      (run-entry entry port nil)))
+	       (when added-p
+		 (release-entry entry)))))
 	 nil)))

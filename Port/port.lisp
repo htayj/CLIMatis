@@ -238,6 +238,56 @@
   (declare (ignore port))
   nil)
 
+;;; True if several threads can run the event loop of a port, or
+;;; applications on it, at the same time.  Only tests bind it for now.
+(defvar *several-runners-p* nil)
+
+;;; The thread that a function that is posted for no window is for, or
+;;; NIL.  See CALL-IN-APPLICATION.
+(defvar *call-thread* nil)
+
+;;; A function that returns the thread of the current application, or NIL.
+(defvar *application-thread-function* (constantly nil))
+
+;;; Call FUNCTION, without arguments, while the current thread counts as
+;;; one that runs the event loop of PORT, although it may be doing
+;;; something else for a while.
+(defgeneric call-as-runner (port function))
+
+(defmethod call-as-runner (port function)
+  (declare (ignore port))
+  (funcall function))
+
+;;; Call FUNCTION while the current thread is the one of the threads of
+;;; PORT that runs, and return its values.
+(defgeneric call-holding-baton (port function))
+
+(defmethod call-holding-baton (port function)
+  (declare (ignore port))
+  (funcall function))
+
+;;; Call FUNCTION, which takes long and touches nothing of PORT, while the
+;;; other threads of PORT can run, and return its values.
+(defgeneric call-releasing-baton (port function))
+
+(defmethod call-releasing-baton (port function)
+  (declare (ignore port))
+  (funcall function))
+
+;;; Evaluate BODY while the current thread is the one of the threads that
+;;; run the event loop of PORT that runs.  A thread that does not run the
+;;; event loop needs this around whatever it does with a window or a zone
+;;; of PORT.  Connecting and disconnecting do it themselves.
+(defmacro clim3:with-baton ((&optional (port 'clim3:*port*)) &body body)
+  `(call-holding-baton ,port (lambda () ,@body)))
+
+;;; Evaluate BODY, which takes long, while the other threads that run the
+;;; event loop of PORT can run.  BODY must not touch a window or a zone of
+;;; PORT and must not wait for an event.
+(defmacro clim3:with-baton-released ((&optional (port 'clim3:*port*))
+				     &body body)
+  `(call-releasing-baton ,port (lambda () ,@body)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function PROCESS-EVENTS.

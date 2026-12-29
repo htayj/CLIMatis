@@ -8,4 +8,14 @@
 	   #:on-restart
 	   #:install-page
 	   #:seed-random-state
-	   #:methods-using-classes))
+	   #:methods-using-classes
+	   #:without-leaving
+	   #:with-leaving-allowed
+	   #:with-leaving-as-outside
+	   #:leaving-allowed-p
+	   #:without-deadline
+	   #:make-waiting-place
+	   #:wait-with-lock
+	   #:wake-all
+	   #:debugger-entry-hook
+	   #:with-debugger-entry-hook))

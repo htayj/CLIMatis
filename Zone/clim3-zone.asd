@@ -7,6 +7,7 @@
   ((:file "zone-packages")
    (:file "counters" :if-feature :sbcl)
    (:file "counters-ccl" :if-feature :ccl)
+   (:file "critical")
    (:file "protocol-class")
    (:file "parent")
    (:file "children")

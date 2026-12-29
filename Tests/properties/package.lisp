@@ -25,6 +25,7 @@
                                    :in :clim3.properties)))))
   (define-module-suites
     self-test
+    runtime
     sprawl
     children
     mailbox
@@ -67,6 +68,7 @@
     cursors
     clipboard
     ports
+    session
     stateful
     follow
     command

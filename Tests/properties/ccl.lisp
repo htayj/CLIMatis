@@ -48,3 +48,75 @@
 
 (defun heap-usage ()
   (ccl::%usedbytes))
+
+(defun end-this-thread ()
+  "End the current thread as another thread would: its cleanup forms run."
+  (ccl:process-kill ccl:*current-process*))
+
+;;; This Lisp can lose the request if it arrives before the function of
+;;; THREAD has begun: the thread then runs on.
+(defun kill-thread (thread)
+  (ccl:process-kill thread))
+
+(defun join-thread-quietly (thread &optional timeout)
+  "Wait until THREAD has ended, for at most TIMEOUT seconds, and return its
+value, or NIL if it was ended or is still running."
+  (loop with end = (and timeout
+                        (+ (get-internal-real-time)
+                           (* timeout internal-time-units-per-second)))
+        until (ccl::process-exhausted-p thread)
+        do (when (and end (>= (get-internal-real-time) end))
+             (return-from join-thread-quietly nil))
+           (sleep 1/200))
+  (let ((result (ccl::process-result thread)))
+    (if (car result) (values-list (cdr result)) nil)))
+
+(defvar *wrapped-functions* '()
+  "Lists of a name, a tag and the function that the name had before.")
+
+(defun wrap-function (name tag function)
+  "From now on a call of the function NAME calls FUNCTION with the original
+function and the arguments."
+  (unwrap-function name tag)
+  (let ((original (fdefinition name))
+        (ccl:*warn-if-redefine-kernel* nil))
+    (push (list name tag original) *wrapped-functions*)
+    (setf (fdefinition name)
+          (lambda (&rest arguments)
+            (apply function original arguments)))))
+
+(defun unwrap-function (name tag)
+  (let ((entry (find-if (lambda (entry)
+                          (and (equal (first entry) name) (eq (second entry) tag)))
+                        *wrapped-functions*)))
+    (when entry
+      (setf *wrapped-functions* (remove entry *wrapped-functions*)
+            (fdefinition name) (third entry)))))
+
+(defun deadlines-p ()
+  nil)
+
+(defun call-with-deadline (seconds function)
+  (declare (ignore seconds))
+  (funcall function))
+
+(defun deadline-in-force-p ()
+  nil)
+
+(defun call-cancelling-deadline (function)
+  (funcall function))
+
+(defun holding-lock-p (lock)
+  (declare (ignore lock))
+  t)
+
+(defun expire-deadline-in (seconds)
+  (declare (ignore seconds))
+  nil)
+
+(defun thread-backtrace (thread)
+  (declare (ignore thread))
+  "")
+
+(defun end-threads-that-enter-the-debugger ()
+  nil)

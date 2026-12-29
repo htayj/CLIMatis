@@ -160,6 +160,33 @@
   ports.destroying-leaves-nothing
   ((:area 0 :all :all (:empty)) (:probe 1)) ((:move 5 5) (:press 1)) 0)
 
+(define-regression ports.a-window-is-not-missed-by-a-thread-that-enters.nobody-runs
+  ports.a-window-is-not-missed-by-a-thread-that-enters 0)
+
+(define-regression ports.a-window-is-not-missed-by-a-thread-that-enters.one-runs
+  ports.a-window-is-not-missed-by-a-thread-that-enters 1)
+
+(define-regression ports.a-window-belongs-to-a-runner.nobody-runs
+  ports.a-window-belongs-to-a-runner 0 nil :stranger nil)
+
+(define-regression ports.a-window-belongs-to-a-runner.adopted
+  ports.a-window-belongs-to-a-runner 1 t :stranger nil)
+
+(define-regression ports.a-window-belongs-to-a-runner.the-only-runner
+  ports.a-window-belongs-to-a-runner 1 nil :stranger nil)
+
+(define-regression ports.a-window-belongs-to-a-runner.a-guess-is-refused
+  ports.a-window-belongs-to-a-runner 2 nil :stranger nil)
+
+(define-regression ports.a-window-belongs-to-a-runner.the-runner-that-connects
+  ports.a-window-belongs-to-a-runner 2 nil :runner nil)
+
+(define-regression ports.a-window-belongs-to-a-runner.the-thread-of-the-application
+  ports.a-window-belongs-to-a-runner 2 nil :application nil)
+
+(define-regression ports.a-window-belongs-to-a-runner.adopted-by-the-first
+  ports.a-window-belongs-to-a-runner 2 t :stranger nil)
+
 (define-regression ports.another-thread-can-destroy.pin-1
   ports.another-thread-can-destroy 2 nil)
 
@@ -4751,6 +4778,30 @@
   application.running-applications-are-listed
   (((nil :exit) (t :error)) ((t :throw) (nil :exit) (t :exit))))
 
+(define-regression application.a-new-thread-has-its-place-first.own-port
+  application.a-new-thread-has-its-place-first :runs nil)
+
+(define-regression application.a-new-thread-has-its-place-first.given-port
+  application.a-new-thread-has-its-place-first :runs t)
+
+(define-regression application.a-new-thread-has-its-place-first.no-port
+  application.a-new-thread-has-its-place-first :no-port nil)
+
+(define-regression application.a-new-thread-has-its-place-first.no-thread
+  application.a-new-thread-has-its-place-first :no-thread t)
+
+(define-regression application.a-new-thread-has-the-variables-of-its-caller.base-16
+  application.a-new-thread-has-the-variables-of-its-caller 16 t)
+
+(define-regression application.a-new-thread-has-its-place-first.killed-at-once
+  application.a-new-thread-has-its-place-first :killed-at-once t)
+
+(define-regression application.a-new-thread-has-its-place-first.killed-claiming
+  application.a-new-thread-has-its-place-first :killed-claiming nil)
+
+(define-regression application.a-new-thread-has-its-place-first.killed-without-port
+  application.a-new-thread-has-its-place-first :killed-without-port nil)
+
 (define-regression application.a-port-belongs-to-one-thread.command
   application.a-port-belongs-to-one-thread nil)
 
@@ -5574,6 +5625,92 @@
 (define-regression reader.whoever-waits-comes-next.once
   reader.whoever-waits-comes-next 1)
 
+(define-regression session.one-thread-has-the-baton.four-threads
+  session.one-thread-has-the-baton 4 30)
+
+(define-regression session.cleanup-forms-run-with-the-baton.given
+  session.cleanup-forms-run-with-the-baton :given)
+
+(define-regression session.cleanup-forms-run-with-the-baton.waited
+  session.cleanup-forms-run-with-the-baton :waited)
+
+(define-regression session.cleanup-forms-run-with-the-baton.before-giving
+  session.cleanup-forms-run-with-the-baton :before-giving)
+
+(define-regression session.cleanup-forms-run-with-the-baton.taken
+  session.cleanup-forms-run-with-the-baton :taken)
+
+(define-regression session.a-thread-that-has-ended-does-not-keep-the-baton.killed
+  session.a-thread-that-has-ended-does-not-keep-the-baton t)
+
+(define-regression session.a-thread-that-has-ended-does-not-keep-the-baton.returned
+  session.a-thread-that-has-ended-does-not-keep-the-baton nil)
+
+(define-regression session.a-loop-gives-the-baton-while-it-waits.three-events
+  session.a-loop-gives-the-baton-while-it-waits 3)
+
+(define-regression session.giving-alone-leaves-nothing-behind.many
+  session.giving-alone-leaves-nothing-behind 2000)
+
+(define-regression session.a-thread-that-is-ended-while-it-enters-is-no-runner.entered
+  session.a-thread-that-is-ended-while-it-enters-is-no-runner :entered)
+
+(define-regression session.a-thread-that-is-ended-while-it-enters-is-no-runner.waiting
+  session.a-thread-that-is-ended-while-it-enters-is-no-runner :waiting)
+
+(define-regression session.giving-and-taking-costs-little.once
+  session.giving-and-taking-costs-little 200000)
+
+(define-regression session.an-event-is-handled-by-the-owner-of-its-window.thirty
+  session.an-event-is-handled-by-the-owner-of-its-window 7 30)
+
+(define-regression session.a-thread-that-does-not-come-holds-up-nobody.long
+  session.a-thread-that-does-not-come-holds-up-nobody 8 3)
+
+(define-regression session.a-thread-that-does-not-come-holds-up-nobody.short
+  session.a-thread-that-does-not-come-holds-up-nobody 2 3)
+
+(define-regression session.a-thread-that-does-not-come-holds-up-nobody.no-pause
+  session.a-thread-that-does-not-come-holds-up-nobody 0 6)
+
+(define-regression session.the-window-of-a-dead-thread-is-disconnected.no-event
+  session.the-window-of-a-dead-thread-is-disconnected 0 2)
+
+(define-regression session.the-window-of-a-dead-thread-is-disconnected.alone
+  session.the-window-of-a-dead-thread-is-disconnected 1 1)
+
+(define-regression session.the-window-of-a-dead-thread-is-disconnected.two-events
+  session.the-window-of-a-dead-thread-is-disconnected 2 2)
+
+(define-regression session.a-window-without-a-runner-can-be-closed.with-calls
+  session.a-window-without-a-runner-can-be-closed 3)
+
+(define-regression session.a-window-without-a-runner-can-be-closed.alone
+  session.a-window-without-a-runner-can-be-closed 0)
+
+(define-regression session.the-others-go-on-while-a-thread-is-in-the-debugger.command
+  session.the-others-go-on-while-a-thread-is-in-the-debugger nil nil)
+
+(define-regression session.the-others-go-on-while-a-thread-is-in-the-debugger.critical
+  session.the-others-go-on-while-a-thread-is-in-the-debugger t nil)
+
+(define-regression session.the-others-go-on-while-a-thread-is-in-the-debugger.critical-twice
+  session.the-others-go-on-while-a-thread-is-in-the-debugger t t)
+
+(define-regression session.the-others-go-on-while-a-thread-is-in-the-debugger.command-twice
+  session.the-others-go-on-while-a-thread-is-in-the-debugger nil t)
+
+(define-regression session.a-thread-that-does-not-run-the-loop-waits-for-its-turn.with-baton
+  session.a-thread-that-does-not-run-the-loop-waits-for-its-turn t)
+
+(define-regression session.a-thread-that-does-not-run-the-loop-waits-for-its-turn.connect
+  session.a-thread-that-does-not-run-the-loop-waits-for-its-turn nil)
+
+(define-regression session.the-others-run-while-the-baton-is-released.waits
+  session.the-others-run-while-the-baton-is-released t)
+
+(define-regression session.the-others-run-while-the-baton-is-released.computes
+  session.the-others-run-while-the-baton-is-released nil)
 (define-regression keyboard.each-usable-entry-of-a-menu-has-a-hint.part-of-a-submenu
   keyboard.each-usable-entry-of-a-menu-has-a-hint ((nil nil) (t nil) (t 3)) (1 2))
 
@@ -5677,6 +5814,123 @@
 
 (define-regression marks.the-check-finds-a-button-that-is-not-asked.asked
   marks.the-check-finds-a-button-that-is-not-asked nil nil 1)
+
+(define-regression session.a-thread-ended-at-a-step-leaves-the-session-working.before-giving
+  session.a-thread-ended-at-a-step-leaves-the-session-working :before-giving 1)
+
+(define-regression session.a-thread-ended-at-a-step-leaves-the-session-working.given
+  session.a-thread-ended-at-a-step-leaves-the-session-working :given 2)
+
+(define-regression session.a-thread-ended-at-a-step-leaves-the-session-working.waited
+  session.a-thread-ended-at-a-step-leaves-the-session-working :waited 3)
+
+(define-regression session.a-thread-ended-at-a-step-leaves-the-session-working.taken
+  session.a-thread-ended-at-a-step-leaves-the-session-working :taken 4)
+
+(define-regression session.a-thread-ended-at-any-time-leaves-the-session-working.seed-20261227
+  session.a-thread-ended-at-any-time-leaves-the-session-working 20261227)
+
+(define-regression session.a-thread-ended-at-any-time-leaves-the-session-working.seed-7
+  session.a-thread-ended-at-any-time-leaves-the-session-working 7)
+
+(define-regression session.taking-the-baton-back-can-not-be-left.killed
+  session.taking-the-baton-back-can-not-be-left t)
+
+(define-regression session.taking-the-baton-back-can-not-be-left.interrupted
+  session.taking-the-baton-back-can-not-be-left nil)
+
+(define-regression session.a-wrong-use-of-the-baton-is-an-error.loop-inside
+  session.a-wrong-use-of-the-baton-is-an-error :loop-inside)
+
+(define-regression session.a-wrong-use-of-the-baton-is-an-error.events-inside
+  session.a-wrong-use-of-the-baton-is-an-error :events-inside)
+
+(define-regression session.a-wrong-use-of-the-baton-is-an-error.released-outside
+  session.a-wrong-use-of-the-baton-is-an-error :released-outside)
+
+(define-regression session.a-wrong-use-of-the-baton-is-an-error.released-twice
+  session.a-wrong-use-of-the-baton-is-an-error :released-twice)
+
+(define-regression session.a-handler-can-run-the-loop.three
+  session.a-handler-can-run-the-loop 3)
+
+(define-regression session.the-debugger-gives-the-baton-without-a-loop.command
+  session.the-debugger-gives-the-baton-without-a-loop nil)
+
+(define-regression session.the-debugger-gives-the-baton-without-a-loop.critical
+  session.the-debugger-gives-the-baton-without-a-loop t)
+
+(define-regression session.the-first-event-of-a-window-is-not-lost.alone
+  session.the-first-event-of-a-window-is-not-lost nil)
+
+(define-regression session.the-first-event-of-a-window-is-not-lost.with-a-runner
+  session.the-first-event-of-a-window-is-not-lost t)
+
+(define-regression session.who-leaves-first-does-not-decide-about-a-dead-window.no-event
+  session.who-leaves-first-does-not-decide-about-a-dead-window 0)
+
+(define-regression session.who-leaves-first-does-not-decide-about-a-dead-window.two-events
+  session.who-leaves-first-does-not-decide-about-a-dead-window 2)
+
+(define-regression ports.an-adopted-window-can-be-closed.once
+  ports.an-adopted-window-can-be-closed 1)
+
+(define-regression application.a-killed-application-takes-its-windows-with-it.killed
+  application.a-killed-application-takes-its-windows-with-it t)
+
+(define-regression application.a-killed-application-takes-its-windows-with-it.exits
+  application.a-killed-application-takes-its-windows-with-it nil)
+
+(define-regression session.the-baton-goes-to-the-thread-that-waited-longest.three
+  session.the-baton-goes-to-the-thread-that-waited-longest 3)
+
+(define-regression session.a-baton-that-is-not-taken-goes-to-the-next.stopped
+  session.a-baton-that-is-not-taken-goes-to-the-next :stopped)
+
+(define-regression session.a-baton-that-is-not-taken-goes-to-the-next.ended
+  session.a-baton-that-is-not-taken-goes-to-the-next :ended)
+
+(define-regression session.a-thread-with-endless-work-lets-the-others-run.three
+  session.a-thread-with-endless-work-lets-the-others-run 3)
+
+(define-regression session.the-locks-of-the-library-are-leaves.five
+  session.the-locks-of-the-library-are-leaves 5)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.stranger
+  session.a-window-is-disconnected-by-its-owner nil nil nil)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.runner
+  session.a-window-is-disconnected-by-its-owner t nil nil)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.left-to-the-owner
+  session.a-window-is-disconnected-by-its-owner nil t nil)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.the-owner-is-done-first
+  session.a-window-is-disconnected-by-its-owner nil t t)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.runner-leaves-it
+  session.a-window-is-disconnected-by-its-owner t t nil)
+
+(define-regression session.a-window-is-updated-by-its-owner.six
+  session.a-window-is-updated-by-its-owner 6)
+
+(define-regression session.the-baton-is-kept-in-a-critical-section.inside
+  session.the-baton-is-kept-in-a-critical-section t)
+
+(define-regression session.the-baton-is-kept-in-a-critical-section.outside
+  session.the-baton-is-kept-in-a-critical-section nil)
+
+(define-regression session.matches-a-model.every-operation
+  session.matches-a-model
+  ((:enter 0) (:enter 0) (:enter 0) (:post 0) (:post 1) (:post 2) (:tell 1)
+   (:connect 2) (:post 3) (:post 0) (:kill 0) (:post 0) (:post 1) (:tell 0)
+   (:leave 0) (:post 0) (:post 1) (:tell 0) (:kill 0) (:post 0) (:post 1)
+   (:enter 0) (:post 0) (:post 1) (:enter 0) (:post 2) (:tell 1)))
+
+(define-regression session.matches-a-model.alone-again
+  session.matches-a-model
+  ((:enter 0) (:post 0) (:kill 0) (:post 0) (:post 0) (:enter 0) (:post 0)
+   (:post 1) (:leave 0) (:enter 0) (:post 0)))
 
 (define-regression layers.a-zone-stays-clear-of-its-anchor.above
   layers.a-zone-stays-clear-of-its-anchor 100 70 20 200)
@@ -5902,6 +6156,90 @@
 (define-regression typed-input.a-transcript-leaves-the-room-to-others.little-room
   typed-input.a-transcript-leaves-the-room-to-others 8 130)
 
+(define-regression session.every-transition-can-be-left.entered-kill
+  session.every-transition-can-be-left :entered :kill t 1 2)
+
+(define-regression session.every-transition-can-be-left.entered-throw
+  session.every-transition-can-be-left :entered :throw nil 1 2)
+
+(define-regression session.every-transition-can-be-left.entered-continue
+  session.every-transition-can-be-left :entered :continue t 1 2)
+
+(define-regression session.every-transition-can-be-left.registered-kill
+  session.every-transition-can-be-left :registered :kill nil 1 2)
+
+(define-regression session.every-transition-can-be-left.registered-throw
+  session.every-transition-can-be-left :registered :throw t 1 2)
+
+(define-regression session.every-transition-can-be-left.registered-continue
+  session.every-transition-can-be-left :registered :continue nil 1 2)
+
+(define-regression session.every-transition-can-be-left.before-giving-kill
+  session.every-transition-can-be-left :before-giving :kill t 1 2)
+
+(define-regression session.every-transition-can-be-left.before-giving-throw
+  session.every-transition-can-be-left :before-giving :throw nil 1 2)
+
+(define-regression session.every-transition-can-be-left.before-giving-continue
+  session.every-transition-can-be-left :before-giving :continue t 1 2)
+
+(define-regression session.every-transition-can-be-left.given-kill
+  session.every-transition-can-be-left :given :kill nil 1 2)
+
+(define-regression session.every-transition-can-be-left.given-throw
+  session.every-transition-can-be-left :given :throw t 1 2)
+
+(define-regression session.every-transition-can-be-left.given-continue
+  session.every-transition-can-be-left :given :continue nil 1 2)
+
+(define-regression session.every-transition-can-be-left.waited-kill
+  session.every-transition-can-be-left :waited :kill t 1 2)
+
+(define-regression session.every-transition-can-be-left.waited-throw
+  session.every-transition-can-be-left :waited :throw nil 1 2)
+
+(define-regression session.every-transition-can-be-left.waited-continue
+  session.every-transition-can-be-left :waited :continue t 1 2)
+
+(define-regression session.every-transition-can-be-left.taken-kill
+  session.every-transition-can-be-left :taken :kill nil 1 2)
+
+(define-regression session.every-transition-can-be-left.taken-throw
+  session.every-transition-can-be-left :taken :throw t 1 2)
+
+(define-regression session.every-transition-can-be-left.taken-continue
+  session.every-transition-can-be-left :taken :continue nil 1 2)
+
+(define-regression session.every-transition-can-be-left.leaving-kill
+  session.every-transition-can-be-left :leaving :kill t 1 2)
+
+(define-regression session.every-transition-can-be-left.leaving-throw
+  session.every-transition-can-be-left :leaving :throw nil 1 2)
+
+(define-regression session.every-transition-can-be-left.leaving-continue
+  session.every-transition-can-be-left :leaving :continue t 1 2)
+
+(define-regression session.every-transition-can-be-left.second-wait
+  session.every-transition-can-be-left :given :throw t 2 3)
+
+(define-regression session.every-transition-can-be-left.second-wait-alone
+  session.every-transition-can-be-left :waited :kill nil 3 1)
+
+(define-regression session.every-place-of-a-transition-is-listed.loop
+  session.every-place-of-a-transition-is-listed t)
+
+(define-regression session.every-place-of-a-transition-is-listed.alone
+  session.every-place-of-a-transition-is-listed nil)
+
+(define-regression session.a-short-offer-does-not-go-round-without-end.twenty
+  session.a-short-offer-does-not-go-round-without-end 20)
+
+(define-regression ports.a-window-belongs-to-a-runner.the-owner-ends-first
+  ports.a-window-belongs-to-a-runner 2 nil :runner t)
+
+(define-regression ports.a-window-belongs-to-a-runner.adopted-and-the-owner-ends-first
+  ports.a-window-belongs-to-a-runner 2 t :stranger t)
+
 (define-regression select-text.a-zone-is-copied-as-it-is-shown.lines
   select-text.a-zone-is-copied-as-it-is-shown (:vbox :hbox) ("red" nil "two words"))
 
@@ -5988,6 +6326,72 @@
 (define-regression command-dialogs.giving-up-leaves-the-line.wrong-name
   command-dialogs.giving-up-leaves-the-line 3)
 
+(define-regression application.a-start-that-is-left-leaves-one-owner.claimed
+  application.a-start-that-is-left-leaves-one-owner t)
+
+(define-regression application.a-start-that-is-left-leaves-one-owner.not-claimed
+  application.a-start-that-is-left-leaves-one-owner nil)
+
+(define-regression application.a-call-runs-in-the-thread-of-its-application.three
+  application.a-call-runs-in-the-thread-of-its-application 3)
+
+(define-regression session.a-thread-that-waits-is-woken-for-its-turn.three
+  session.a-thread-that-waits-is-woken-for-its-turn 3)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-kill-runner
+  session.a-connect-that-is-left-leaves-nothing :published :kill t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-kill-stranger
+  session.a-connect-that-is-left-leaves-nothing :published :kill nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-throw-runner
+  session.a-connect-that-is-left-leaves-nothing :published :throw t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-throw-stranger
+  session.a-connect-that-is-left-leaves-nothing :published :throw nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-throw-twice-runner
+  session.a-connect-that-is-left-leaves-nothing :published :throw-twice t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-throw-twice-stranger
+  session.a-connect-that-is-left-leaves-nothing :published :throw-twice nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-kill-runner
+  session.a-connect-that-is-left-leaves-nothing :realized :kill t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-kill-stranger
+  session.a-connect-that-is-left-leaves-nothing :realized :kill nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-throw-runner
+  session.a-connect-that-is-left-leaves-nothing :realized :throw t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-throw-stranger
+  session.a-connect-that-is-left-leaves-nothing :realized :throw nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-throw-twice-runner
+  session.a-connect-that-is-left-leaves-nothing :realized :throw-twice t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-throw-twice-stranger
+  session.a-connect-that-is-left-leaves-nothing :realized :throw-twice nil)
+
+(define-regression session.a-disconnect-that-is-left-leaves-nothing.kill
+  session.a-disconnect-that-is-left-leaves-nothing :kill)
+
+(define-regression session.a-disconnect-that-is-left-leaves-nothing.throw
+  session.a-disconnect-that-is-left-leaves-nothing :throw)
+
+(define-regression session.a-disconnect-that-is-left-leaves-nothing.continue
+  session.a-disconnect-that-is-left-leaves-nothing :continue)
+
+(define-regression session.a-window-of-a-thread-that-does-not-run-is-kept.somebody-runs
+  session.a-window-of-a-thread-that-does-not-run-is-kept t)
+
+(define-regression session.a-window-of-a-thread-that-does-not-run-is-kept.nobody-runs
+  session.a-window-of-a-thread-that-does-not-run-is-kept nil)
+
+(define-regression session.input-for-a-window-that-is-being-connected-waits.three
+  session.input-for-a-window-that-is-being-connected-waits 3)
+
 (define-regression damage.scrolled-contents.a-half-is-rounded-as-before
   damage.scrolled-contents
   (((:framed 5) (:figure 0) (:paragraph 4)) ((:text 0) (:text 0) (:text 0)))
@@ -6055,3 +6459,710 @@
   focus.a-text-knows-its-press t
   ((:press #\a t nil nil) (:text "x") (:press #\a t nil nil) (:text "ab")
    (:press #\a t t nil) (:text "x")))
+
+(define-regression mailbox.matches-model.motion-behind-a-key
+  mailbox.matches-model ((:push :motion 1 0) (:push :key-press 1 0) (:push :motion 1 1)))
+
+(define-regression session.a-close-refused-by-a-transfer-is-asked-once.again
+  session.a-close-refused-by-a-transfer-is-asked-once 2 t)
+
+(define-regression session.a-close-refused-by-a-transfer-is-asked-once.once
+  session.a-close-refused-by-a-transfer-is-asked-once 0 nil)
+
+(define-regression session.a-thread-that-ends-while-it-decides-leaves-nothing.end
+  session.a-thread-that-ends-while-it-decides-leaves-nothing :end)
+
+(define-regression session.a-thread-that-ends-while-it-decides-leaves-nothing.kill
+  session.a-thread-that-ends-while-it-decides-leaves-nothing :kill)
+
+(define-regression session.a-question-in-the-window-to-be-closed-gets-its-input.alone
+  session.a-question-in-the-window-to-be-closed-gets-its-input 0)
+
+(define-regression session.a-question-in-the-window-to-be-closed-gets-its-input.two
+  session.a-question-in-the-window-to-be-closed-gets-its-input 2)
+
+(define-regression session.a-window-closed-while-its-thread-decides-is-left-alone.gone
+  session.a-window-closed-while-its-thread-decides-is-left-alone nil)
+
+(define-regression session.a-window-closed-while-its-thread-decides-is-left-alone.again
+  session.a-window-closed-while-its-thread-decides-is-left-alone t)
+
+(define-regression session.a-timer-whose-window-is-closed-waits-no-longer.gone
+  session.a-timer-whose-window-is-closed-waits-no-longer nil)
+
+(define-regression session.a-timer-whose-window-is-closed-waits-no-longer.again
+  session.a-timer-whose-window-is-closed-waits-no-longer t)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.plain
+  runtime.a-stretch-is-left-only-where-it-allows :plain)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.nested
+  runtime.a-stretch-is-left-only-where-it-allows :nested)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.kept
+  runtime.a-stretch-is-left-only-where-it-allows :kept)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.allowed-in-nested
+  runtime.a-stretch-is-left-only-where-it-allows :allowed-in-nested)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.as-outside
+  runtime.a-stretch-is-left-only-where-it-allows :as-outside)
+
+(define-regression runtime.a-stretch-is-left-only-where-it-allows.cleanup
+  runtime.a-stretch-is-left-only-where-it-allows :cleanup)
+
+(define-regression runtime.only-the-outermost-stretch-allows-leaving.outside
+  runtime.only-the-outermost-stretch-allows-leaving t)
+
+(define-regression runtime.only-the-outermost-stretch-allows-leaving.inside
+  runtime.only-the-outermost-stretch-allows-leaving nil)
+
+(define-regression runtime.the-lock-is-held-after-a-wait.woken
+  runtime.the-lock-is-held-after-a-wait t)
+
+(define-regression runtime.the-lock-is-held-after-a-wait.timeout
+  runtime.the-lock-is-held-after-a-wait nil)
+
+(define-regression runtime.a-wait-is-left-only-where-it-may-be.left
+  runtime.a-wait-is-left-only-where-it-may-be t)
+
+(define-regression runtime.a-wait-is-left-only-where-it-may-be.kept
+  runtime.a-wait-is-left-only-where-it-may-be nil)
+
+(define-regression runtime.one-call-wakes-every-thread.eight
+  runtime.one-call-wakes-every-thread 8)
+
+(define-regression runtime.no-call-is-missed-between-the-release-and-the-wait.thousand
+  runtime.no-call-is-missed-between-the-release-and-the-wait 1000)
+
+(define-regression runtime.a-thread-ended-at-any-moment-leaves-the-lock-free.moments
+  runtime.a-thread-ended-at-any-moment-leaves-the-lock-free (0 1 2 3 5 8 10 13 17 20 25 30 40 0 4 9))
+
+(define-regression runtime.the-hook-is-called-before-the-debugger.error
+  runtime.the-hook-is-called-before-the-debugger :error)
+
+(define-regression runtime.the-hook-is-called-before-the-debugger.break
+  runtime.the-hook-is-called-before-the-debugger :break)
+
+(define-regression runtime.without-deadline-returns-the-values.two
+  runtime.without-deadline-returns-the-values (1 2))
+
+(define-regression runtime.without-deadline-returns-the-values.none
+  runtime.without-deadline-returns-the-values ())
+
+(define-regression session.a-timer-waits-its-turn-in-the-list.between
+  session.a-timer-waits-its-turn-in-the-list 2 2)
+
+(define-regression session.a-timer-waits-its-turn-in-the-list.first
+  session.a-timer-waits-its-turn-in-the-list 0 3)
+
+(define-regression session.a-timer-that-is-due-again-waits-once.returns
+  session.a-timer-that-is-due-again-waits-once nil)
+
+(define-regression session.a-timer-that-is-due-again-waits-once.leaves
+  session.a-timer-that-is-due-again-waits-once t)
+
+(define-regression session.a-timer-follows-its-zone.other
+  session.a-timer-follows-its-zone t)
+
+(define-regression session.a-timer-follows-its-zone.nowhere
+  session.a-timer-follows-its-zone nil)
+
+(define-regression session.a-cancelled-timer-leaves-no-event.once
+  session.a-cancelled-timer-leaves-no-event nil)
+
+(define-regression session.a-cancelled-timer-leaves-no-event.repeating
+  session.a-cancelled-timer-leaves-no-event t)
+
+(define-regression session.a-timer-without-a-window-waits-for-its-thread.handles
+  session.a-timer-without-a-window-waits-for-its-thread nil)
+
+(define-regression session.a-timer-without-a-window-waits-for-its-thread.ends
+  session.a-timer-without-a-window-waits-for-its-thread t)
+
+(define-regression session.a-timer-that-nobody-handles-is-reported.turns
+  session.a-timer-that-nobody-handles-is-reported 5)
+
+(define-regression session.the-timers-of-a-thread-that-ended-are-gone.hour
+  session.the-timers-of-a-thread-that-ended-are-gone 1)
+
+(define-regression session.a-thread-that-leaves-takes-the-timers-of-its-run-along.return
+  session.a-thread-that-leaves-takes-the-timers-of-its-run-along :return nil)
+
+(define-regression session.a-thread-that-leaves-takes-the-timers-of-its-run-along.throw
+  session.a-thread-that-leaves-takes-the-timers-of-its-run-along :throw nil)
+
+(define-regression session.a-thread-that-leaves-takes-the-timers-of-its-run-along.due
+  session.a-thread-that-leaves-takes-the-timers-of-its-run-along :return t)
+
+(define-regression session.a-port-is-destroyed-under-the-threads-that-use-it.both
+  session.a-port-is-destroyed-under-the-threads-that-use-it 1 1)
+
+(define-regression session.a-port-is-destroyed-under-the-threads-that-use-it.waiters
+  session.a-port-is-destroyed-under-the-threads-that-use-it 2 0)
+
+(define-regression session.a-port-is-destroyed-under-the-threads-that-use-it.runners
+  session.a-port-is-destroyed-under-the-threads-that-use-it 0 2)
+
+(define-regression session.a-window-is-refused-from-the-mark-on.after
+  session.a-window-is-refused-from-the-mark-on t)
+
+(define-regression session.a-window-is-refused-from-the-mark-on.before
+  session.a-window-is-refused-from-the-mark-on nil)
+
+(define-regression session.a-port-is-destroyed-with-a-window-half-connected.published
+  session.a-port-is-destroyed-with-a-window-half-connected :published)
+
+(define-regression session.a-port-is-destroyed-with-a-window-half-connected.realized
+  session.a-port-is-destroyed-with-a-window-half-connected :realized)
+
+(define-regression session.a-destruction-that-is-left-is-finished.ended-after-the-mark
+  session.a-destruction-that-is-left-is-finished :destroying :kill)
+
+(define-regression session.a-destruction-that-is-left-is-finished.left-after-the-mark
+  session.a-destruction-that-is-left-is-finished :destroying :throw)
+
+(define-regression session.a-destruction-that-is-left-is-finished.ended-after-the-windows
+  session.a-destruction-that-is-left-is-finished :drained :kill)
+
+(define-regression session.a-destruction-that-is-left-is-finished.left-after-the-windows
+  session.a-destruction-that-is-left-is-finished :drained :throw)
+
+(define-regression session.a-destruction-is-done-by-one-call.before-the-baton
+  session.a-destruction-is-done-by-one-call :destroying)
+
+(define-regression session.a-destruction-is-done-by-one-call.with-the-baton
+  session.a-destruction-is-done-by-one-call :drained)
+
+(define-regression session.a-loop-finishes-a-destruction-that-was-left.ended-one-loop
+  session.a-loop-finishes-a-destruction-that-was-left :kill 1)
+
+(define-regression session.a-loop-finishes-a-destruction-that-was-left.ended-two-loops
+  session.a-loop-finishes-a-destruction-that-was-left :kill 2)
+
+(define-regression session.a-loop-finishes-a-destruction-that-was-left.left-one-loop
+  session.a-loop-finishes-a-destruction-that-was-left :throw 1)
+
+(define-regression session.a-loop-finishes-a-destruction-that-was-left.left-two-loops
+  session.a-loop-finishes-a-destruction-that-was-left :throw 2)
+
+(define-regression session.a-loop-in-a-handler-of-another-port-finishes.ended
+  session.a-loop-in-a-handler-of-another-port-finishes :kill)
+
+(define-regression session.a-loop-in-a-handler-of-another-port-finishes.left
+  session.a-loop-in-a-handler-of-another-port-finishes :throw)
+
+(define-regression session.a-window-that-is-not-disconnected-goes-with-its-port.first
+  session.a-window-that-is-not-disconnected-goes-with-its-port t)
+
+(define-regression session.a-window-that-is-not-disconnected-goes-with-its-port.second
+  session.a-window-that-is-not-disconnected-goes-with-its-port nil)
+
+(define-regression session.every-record-has-one-outcome.entered-calls-kill
+  session.every-record-has-one-outcome :entered :kill :calls 1)
+
+(define-regression session.every-record-has-one-outcome.entered-calls-throw
+  session.every-record-has-one-outcome :entered :throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-kill
+  session.every-record-has-one-outcome :registered :kill :close 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-throw
+  session.every-record-has-one-outcome :registered :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.before-giving-timer-kill
+  session.every-record-has-one-outcome :before-giving :kill :timer 1)
+
+(define-regression session.every-record-has-one-outcome.before-giving-timer-throw
+  session.every-record-has-one-outcome :before-giving :throw :timer 1)
+
+(define-regression session.every-record-has-one-outcome.given-disconnect-kill
+  session.every-record-has-one-outcome :given :kill :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.given-disconnect-throw
+  session.every-record-has-one-outcome :given :throw :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.waited-calls-kill
+  session.every-record-has-one-outcome :waited :kill :calls 1)
+
+(define-regression session.every-record-has-one-outcome.waited-calls-throw
+  session.every-record-has-one-outcome :waited :throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.taken-close-kill
+  session.every-record-has-one-outcome :taken :kill :close 1)
+
+(define-regression session.every-record-has-one-outcome.taken-close-throw
+  session.every-record-has-one-outcome :taken :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.started-calls-kill
+  session.every-record-has-one-outcome :started :kill :calls 1)
+
+(define-regression session.every-record-has-one-outcome.started-calls-throw
+  session.every-record-has-one-outcome :started :throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.leaving-destroy-kill
+  session.every-record-has-one-outcome :leaving :kill :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.leaving-destroy-throw
+  session.every-record-has-one-outcome :leaving :throw :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.published-calls-kill
+  session.every-record-has-one-outcome :published :kill :calls 2)
+
+(define-regression session.every-record-has-one-outcome.published-calls-throw
+  session.every-record-has-one-outcome :published :throw :calls 2)
+
+(define-regression session.every-record-has-one-outcome.realized-close-kill
+  session.every-record-has-one-outcome :realized :kill :close 2)
+
+(define-regression session.every-record-has-one-outcome.realized-close-throw
+  session.every-record-has-one-outcome :realized :throw :close 2)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-kill
+  session.every-record-has-one-outcome :detached :kill :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-throw
+  session.every-record-has-one-outcome :detached :throw :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-kill
+  session.every-record-has-one-outcome :detached :kill :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-throw
+  session.every-record-has-one-outcome :detached :throw :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-kill-second
+  session.every-record-has-one-outcome :detached :kill :destroy 2)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-throw-second
+  session.every-record-has-one-outcome :detached :throw :destroy 2)
+
+(define-regression session.every-record-has-one-outcome.destroying-destroy-kill
+  session.every-record-has-one-outcome :destroying :kill :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.destroying-destroy-throw
+  session.every-record-has-one-outcome :destroying :throw :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.drained-destroy-kill
+  session.every-record-has-one-outcome :drained :kill :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.drained-destroy-throw
+  session.every-record-has-one-outcome :drained :throw :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-timer-kill
+  session.every-record-has-one-outcome :waiting :kill :timer 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-timer-throw
+  session.every-record-has-one-outcome :waiting :throw :timer 1)
+
+(define-regression session.every-record-has-one-outcome.taken-timer-continue
+  session.every-record-has-one-outcome :taken :continue :timer 1)
+
+(define-regression session.every-record-has-one-outcome.given-close-continue
+  session.every-record-has-one-outcome :given :continue :close 1)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-continue
+  session.every-record-has-one-outcome :detached :continue :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.waited-disconnect-continue
+  session.every-record-has-one-outcome :waited :continue :disconnect 1)
+
+(define-regression session.a-deadline-leaves-nothing-behind.leaving
+  session.a-deadline-leaves-nothing-behind :leaving)
+
+(define-regression session.a-deadline-leaves-nothing-behind.entered
+  session.a-deadline-leaves-nothing-behind :entered)
+
+(define-regression session.a-deadline-leaves-nothing-behind.registered
+  session.a-deadline-leaves-nothing-behind :registered)
+
+(define-regression session.a-critical-section-does-not-give-the-baton.release
+  session.a-critical-section-does-not-give-the-baton :release)
+
+(define-regression session.a-critical-section-does-not-give-the-baton.wait
+  session.a-critical-section-does-not-give-the-baton :wait)
+
+(define-regression session.a-handler-in-the-debugger-has-the-baton.long
+  session.a-handler-in-the-debugger-has-the-baton 3/10)
+
+(define-regression session.a-handler-in-the-debugger-has-the-baton.short
+  session.a-handler-in-the-debugger-has-the-baton 1/10)
+
+(define-regression session.a-timer-goes-to-the-thread-of-its-zone.alone
+  session.a-timer-goes-to-the-thread-of-its-zone 0)
+
+(define-regression session.a-timer-goes-to-the-thread-of-its-zone.before-a-call
+  session.a-timer-goes-to-the-thread-of-its-zone 1)
+
+(define-regression session.who-has-the-baton-destroys.runner
+  session.who-has-the-baton-destroys t)
+
+(define-regression session.who-has-the-baton-destroys.borrower
+  session.who-has-the-baton-destroys nil)
+
+(define-regression session.a-close-refused-by-leaving-is-settled.thrown
+  session.a-close-refused-by-leaving-is-settled :throw)
+
+(define-regression session.a-close-refused-by-leaving-is-settled.ended
+  session.a-close-refused-by-leaving-is-settled :kill)
+
+(define-regression session.a-record-of-the-window-ends-the-merging-of-moves.call
+  session.a-record-of-the-window-ends-the-merging-of-moves :call)
+
+(define-regression session.a-record-of-the-window-ends-the-merging-of-moves.close
+  session.a-record-of-the-window-ends-the-merging-of-moves :close)
+
+(define-regression session.a-record-of-the-window-ends-the-merging-of-moves.timer
+  session.a-record-of-the-window-ends-the-merging-of-moves :timer)
+
+(define-regression session.a-connect-finds-the-port-gone.published
+  session.a-connect-finds-the-port-gone :published)
+
+(define-regression session.a-connect-finds-the-port-gone.realized
+  session.a-connect-finds-the-port-gone :realized)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.plain
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :plain)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.allowed
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :allowed)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.allowed-in-nested
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :allowed-in-nested)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.as-outside
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :as-outside)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.nested-in-allowed
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :nested-in-allowed)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.cancelled
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :cancelled)
+
+(define-regression runtime.the-lock-is-held-when-a-deadline-ends-a-wait.woken
+  runtime.the-lock-is-held-when-a-deadline-ends-a-wait t)
+
+(define-regression runtime.the-lock-is-held-when-a-deadline-ends-a-wait.timed-out
+  runtime.the-lock-is-held-when-a-deadline-ends-a-wait nil)
+
+(define-regression session.a-runner-without-the-baton-destroys-itself.debugger
+  session.a-runner-without-the-baton-destroys-itself :debugger)
+
+(define-regression session.a-runner-without-the-baton-destroys-itself.released
+  session.a-runner-without-the-baton-destroys-itself :released)
+
+(define-regression session.a-zone-connected-again-meanwhile-keeps-its-window.published
+  session.a-zone-connected-again-meanwhile-keeps-its-window :published)
+
+(define-regression session.a-zone-connected-again-meanwhile-keeps-its-window.realized
+  session.a-zone-connected-again-meanwhile-keeps-its-window :realized)
+
+(define-regression session.who-leaves-a-destruction-is-not-at-it-when-the-baton-goes.thrown
+  session.who-leaves-a-destruction-is-not-at-it-when-the-baton-goes :throw)
+
+(define-regression session.who-leaves-a-destruction-is-not-at-it-when-the-baton-goes.ended
+  session.who-leaves-a-destruction-is-not-at-it-when-the-baton-goes :kill)
+
+(define-regression session.a-run-inside-of-one-call-takes-its-timers-along.returned
+  session.a-run-inside-of-one-call-takes-its-timers-along :return)
+
+(define-regression session.a-run-inside-of-one-call-takes-its-timers-along.thrown
+  session.a-run-inside-of-one-call-takes-its-timers-along :throw)
+
+(define-regression session.a-wait-in-a-critical-section-is-refused-before-anything-happens.short
+  session.a-wait-in-a-critical-section-is-refused-before-anything-happens 1/50)
+
+(define-regression session.a-wait-in-a-critical-section-is-refused-before-anything-happens.long
+  session.a-wait-in-a-critical-section-is-refused-before-anything-happens 1/2)
+
+(define-regression mailbox.matches-model.a-call-for-the-window-between-two-moves
+  mailbox.matches-model ((:push :motion 2 0) (:push :call 2 0) (:push :motion 2 0)))
+
+(define-regression mailbox.matches-model.a-call-for-no-window-between-two-moves
+  mailbox.matches-model ((:push :motion 2 0) (:push :call 0 0) (:push :motion 2 0)))
+
+(define-regression runtime.a-stretch-knows-the-deadline-of-the-lisp.fifteen
+  runtime.a-stretch-knows-the-deadline-of-the-lisp 15)
+
+(define-regression session.a-close-that-was-taken-is-settled-wherever-control-leaves.claimed
+  session.a-close-that-was-taken-is-settled-wherever-control-leaves :claimed)
+
+(define-regression session.a-close-that-was-taken-is-settled-wherever-control-leaves.decoded
+  session.a-close-that-was-taken-is-settled-wherever-control-leaves :decoded)
+
+(define-regression session.a-close-that-was-taken-is-settled-wherever-control-leaves.decided
+  session.a-close-that-was-taken-is-settled-wherever-control-leaves :decided)
+
+(define-regression session.a-window-that-could-not-be-destroyed-goes-with-the-port.disconnect
+  session.a-window-that-could-not-be-destroyed-goes-with-the-port :disconnect 1)
+
+(define-regression session.a-window-that-could-not-be-destroyed-goes-with-the-port.roll-back
+  session.a-window-that-could-not-be-destroyed-goes-with-the-port :roll-back 1)
+
+(define-regression session.a-window-that-could-not-be-destroyed-goes-with-the-port.disconnect-twice
+  session.a-window-that-could-not-be-destroyed-goes-with-the-port :disconnect 2)
+
+(define-regression session.a-window-that-could-not-be-destroyed-goes-with-the-port.roll-back-twice
+  session.a-window-that-could-not-be-destroyed-goes-with-the-port :roll-back 2)
+
+(define-regression session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed.one-call
+  session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed 0)
+
+(define-regression session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed.two-calls
+  session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-calls-deadline
+  session.every-record-has-one-outcome :waiting :deadline :calls 1)
+
+(define-regression session.every-record-has-one-outcome.entered-timer-deadline
+  session.every-record-has-one-outcome :entered :deadline :timer 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-deadline
+  session.every-record-has-one-outcome :registered :deadline :close 1)
+
+(define-regression session.every-record-has-one-outcome.given-calls-deadline
+  session.every-record-has-one-outcome :given :deadline :calls 1)
+
+(define-regression session.every-record-has-one-outcome.taken-disconnect-deadline
+  session.every-record-has-one-outcome :taken :deadline :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.leaving-destroy-deadline
+  session.every-record-has-one-outcome :leaving :deadline :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-calls-destroy
+  session.every-record-has-one-outcome :waiting :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-again-calls-destroy
+  session.every-record-has-one-outcome :waiting :destroy :calls 3)
+
+(define-regression session.every-record-has-one-outcome.entered-calls-destroy
+  session.every-record-has-one-outcome :entered :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-destroy
+  session.every-record-has-one-outcome :registered :destroy :close 1)
+
+(define-regression session.every-record-has-one-outcome.published-calls-destroy
+  session.every-record-has-one-outcome :published :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.realized-timer-destroy-2
+  session.every-record-has-one-outcome :realized :destroy :timer 2)
+
+(define-regression session.every-record-has-one-outcome.given-calls-destroy
+  session.every-record-has-one-outcome :given :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.waited-disconnect-destroy
+  session.every-record-has-one-outcome :waited :destroy :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.started-calls-destroy
+  session.every-record-has-one-outcome :started :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-destroy
+  session.every-record-has-one-outcome :detached :destroy :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.destroying-destroy-destroy
+  session.every-record-has-one-outcome :destroying :destroy :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.drained-destroy-destroy
+  session.every-record-has-one-outcome :drained :destroy :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.leaving-destroy-destroy
+  session.every-record-has-one-outcome :leaving :destroy :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-calls-debugger
+  session.every-record-has-one-outcome :waiting :debugger :calls 1)
+
+(define-regression session.every-record-has-one-outcome.registered-timer-debugger
+  session.every-record-has-one-outcome :registered :debugger :timer 1)
+
+(define-regression session.every-record-has-one-outcome.before-giving-close-debugger
+  session.every-record-has-one-outcome :before-giving :debugger :close 1)
+
+(define-regression session.every-record-has-one-outcome.given-calls-debugger
+  session.every-record-has-one-outcome :given :debugger :calls 1)
+
+(define-regression session.every-record-has-one-outcome.taken-timer-debugger
+  session.every-record-has-one-outcome :taken :debugger :timer 1)
+
+(define-regression session.every-record-has-one-outcome.started-calls-debugger
+  session.every-record-has-one-outcome :started :debugger :calls 1)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-debugger
+  session.every-record-has-one-outcome :detached :debugger :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.published-calls-debugger-2
+  session.every-record-has-one-outcome :published :debugger :calls 2)
+
+(define-regression session.every-record-has-one-outcome.waiting-calls-kill
+  session.every-record-has-one-outcome :waiting :kill :calls 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-close-throw
+  session.every-record-has-one-outcome :waiting :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-calls-continue
+  session.every-record-has-one-outcome :waiting :continue :calls 1)
+
+(define-regression session.every-record-has-one-outcome.decided-close-throw
+  session.every-record-has-one-outcome :decided :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.decided-close-kill
+  session.every-record-has-one-outcome :decided :kill :close 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-close-throw
+  session.every-record-has-one-outcome :claimed :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-close-throw
+  session.every-record-has-one-outcome :decoded :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-calls-throw
+  session.every-record-has-one-outcome :claimed :throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-timer-kill-2
+  session.every-record-has-one-outcome :decoded :kill :timer 2)
+
+(define-regression session.every-record-has-one-outcome.claimed-calls-deadline-2
+  session.every-record-has-one-outcome :claimed :deadline :calls 2)
+
+(define-regression session.every-record-has-one-outcome.decided-close-debugger
+  session.every-record-has-one-outcome :decided :debugger :close 1)
+
+(define-regression session.every-record-has-one-outcome.registered-disconnect-native
+  session.every-record-has-one-outcome :registered :native :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-native
+  session.every-record-has-one-outcome :registered :native :close 1)
+
+(define-regression session.every-record-has-one-outcome.registered-destroy-native
+  session.every-record-has-one-outcome :registered :native :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.published-disconnect-native
+  session.every-record-has-one-outcome :published :native :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.realized-calls-native-throw
+  session.every-record-has-one-outcome :realized :native-throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.realized-close-native-throw-2
+  session.every-record-has-one-outcome :realized :native-throw :close 2)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-native-throw
+  session.every-record-has-one-outcome :detached :native-throw :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-calls-destroy
+  session.every-record-has-one-outcome :claimed :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-close-destroy
+  session.every-record-has-one-outcome :decoded :destroy :close 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-one-close-throw
+  session.every-record-has-one-outcome :claimed :throw :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-one-close-throw
+  session.every-record-has-one-outcome :decoded :throw :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.decided-one-close-throw
+  session.every-record-has-one-outcome :decided :throw :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.decided-one-close-kill
+  session.every-record-has-one-outcome :decided :kill :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-calls-debugger
+  session.every-record-has-one-outcome :claimed :debugger :calls 1)
+
+(define-regression session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved.same-port
+  session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved nil)
+
+(define-regression session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved.another-port
+  session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved t)
+
+(define-regression session.a-close-that-is-dropped-where-it-is-decoded-is-settled.refused
+  session.a-close-that-is-dropped-where-it-is-decoded-is-settled :return)
+
+(define-regression session.a-close-that-is-dropped-where-it-is-decoded-is-settled.thrown
+  session.a-close-that-is-dropped-where-it-is-decoded-is-settled :throw)
+
+(define-regression session.a-thread-does-not-wait-behind-itself.without-end
+  session.a-thread-does-not-wait-behind-itself nil)
+
+(define-regression session.a-thread-does-not-wait-behind-itself.for-a-time
+  session.a-thread-does-not-wait-behind-itself t)
+
+(define-regression session.every-record-has-one-outcome.claimed-one-close-kill
+  session.every-record-has-one-outcome :claimed :kill :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-one-close-kill
+  session.every-record-has-one-outcome :decoded :kill :one-close 1)
+
+(define-regression session.destroy-port-from-the-row-says-that-the-port-is-marked.empty
+  session.destroy-port-from-the-row-says-that-the-port-is-marked 0)
+
+(define-regression session.destroy-port-from-the-row-says-that-the-port-is-marked.two-windows
+  session.destroy-port-from-the-row-says-that-the-port-is-marked 2)
+
+;;; What the fifth review found.
+
+(define-regression session.a-frame-is-settled-when-its-thread-is-left-at-the-end.kill
+  session.a-frame-is-settled-when-its-thread-is-left-at-the-end :kill)
+
+(define-regression session.a-frame-is-settled-when-its-thread-is-left-at-the-end.throw
+  session.a-frame-is-settled-when-its-thread-is-left-at-the-end :throw)
+
+(define-regression session.a-frame-is-settled-when-its-thread-is-left-at-the-end.both
+  session.a-frame-is-settled-when-its-thread-is-left-at-the-end :both)
+
+(define-regression session.a-request-that-came-meanwhile-is-merged-when-the-thread-is-left.kill
+  session.a-request-that-came-meanwhile-is-merged-when-the-thread-is-left :kill)
+
+(define-regression session.a-request-that-came-meanwhile-is-merged-when-the-thread-is-left.throw
+  session.a-request-that-came-meanwhile-is-merged-when-the-thread-is-left :throw)
+
+(define-regression session.a-deadline-that-a-handler-cancels-stays-cancelled.one
+  session.a-deadline-that-a-handler-cancels-stays-cancelled 1)
+
+(define-regression session.a-deadline-that-a-handler-cancels-stays-cancelled.two
+  session.a-deadline-that-a-handler-cancels-stays-cancelled 2)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.two-first-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 2 0 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.two-second-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 2 1 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.two-first-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 2 0 :report)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.two-second-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 2 1 :report)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-first-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 0 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-second-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 1 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-third-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 2 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-first-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 0 :report)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-second-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 1 :report)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-third-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 2 :report)
+
+(define-regression session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left.without-end
+  session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left nil)
+
+(define-regression session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left.for-a-time
+  session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left t)
+
+(define-regression session.no-code-of-a-stream-runs-while-the-baton-is-taken-back.throw
+  session.no-code-of-a-stream-runs-while-the-baton-is-taken-back :throw)
+
+(define-regression session.no-code-of-a-stream-runs-while-the-baton-is-taken-back.nested
+  session.no-code-of-a-stream-runs-while-the-baton-is-taken-back :nested)
+
+(define-regression session.a-long-wait-for-the-baton-is-reported-once.taken-back
+  session.a-long-wait-for-the-baton-is-reported-once t)
+
+(define-regression session.a-long-wait-for-the-baton-is-reported-once.ordinary
+  session.a-long-wait-for-the-baton-is-reported-once nil)

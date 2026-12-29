@@ -113,6 +113,17 @@
     ((port clx-framebuffer-port) (entry clx-zone-entry) width height)
   (check-type width (unsigned-byte 16))
   (check-type height (unsigned-byte 16))
+  (let ((done-p nil))
+    (unwind-protect
+	 (progn
+	   (make-window port entry width height)
+	   (setf done-p t))
+      ;; What was made of a window that could not be made goes.
+      (unless done-p
+	(handler-case (discard-window port entry)
+	  (error () nil))))))
+
+(defun make-window (port entry width height)
   (unless (with-connection (port)
 	    (setf (window entry)
 		  (xlib:create-window :parent (root port)
@@ -141,12 +152,23 @@
   (setf (clim3-framebuffer:width entry) width
 	(clim3-framebuffer:height entry) height))
 
+;;; Destroy what ENTRY has with the X server.  Each part is forgotten when
+;;; it is destroyed, so this can be called again after it was left.
+(defun discard-window (port entry)
+  (with-connection (port)
+    (when (slot-boundp entry '%gcontext)
+      (xlib:free-gcontext (gcontext entry))
+      (slot-makunbound entry '%gcontext))
+    (when (slot-boundp entry '%window)
+      (xlib:destroy-window (window entry))
+      (slot-makunbound entry '%window))
+    (unless (null (generation entry))
+      (remove-window port (generation entry))
+      (setf (generation entry) nil))))
+
 (defmethod clim3-framebuffer:destroy-zone-entry
     ((port clx-framebuffer-port) (entry clx-zone-entry))
-  (with-connection (port)
-    (xlib:free-gcontext (gcontext entry))
-    (xlib:destroy-window (window entry))
-    (remove-window port (generation entry))))
+  (discard-window port entry))
 
 (defmethod clim3-framebuffer:lost-p ((entry clx-zone-entry))
   (connection-lost-p (clim3-framebuffer:port entry)))

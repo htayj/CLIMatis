@@ -13,6 +13,8 @@
    (:file "harness")
    (:file "generators")
    (:file "test-port")
+   (:file "test-port-headless")
+   (:file "runtime")
    (:file "zones")
    (:file "sprawl")
    (:file "children")
@@ -30,7 +32,9 @@
    (:file "bidi")
    (:file "bidi-conformance")
    (:file "bidi-show")
-   (:file "edit")))
+   (:file "edit")
+   (:file "ports")
+   (:file "session")))
 
 (defsystem "clim3-properties"
   :depends-on ("clim3-framebuffer" "clim3-sdl" "clim3-clx-framebuffer"
@@ -49,6 +53,7 @@
    (:file "generators")
    (:file "test-port")
    (:file "test-port-sdl")
+   (:file "runtime")
    (:file "zones")
    (:file "sprawl")
    (:file "children")
@@ -85,6 +90,7 @@
    (:file "cursors")
    (:file "clipboard")
    (:file "ports")
+   (:file "session")
    (:file "stateful")
    (:file "follow")
    (:file "command")

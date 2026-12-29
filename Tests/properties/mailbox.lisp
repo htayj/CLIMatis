@@ -2,7 +2,8 @@
 
 ;;; Mailbox operations are (:push kind entry payload) and (:pop). The entries
 ;;; are small integers that stand for windows. The kind :CALL stands for a
-;;; posted function; everything else is input.
+;;; posted function, which is for no window if its entry is 0; everything
+;;; else is input.
 
 (defun mailbox-operation-p (operation)
   (and (consp operation)
@@ -25,7 +26,13 @@
   (member (first event) '(:motion :resize)))
 
 (defun mailbox-input-p (event)
-  (not (eq (first event) :call)))
+  (not (null (second event))))
+
+(defun mailbox-operation-event (operation)
+  (destructuring-bind (kind entry payload) (rest operation)
+    (list kind
+          (if (and (eq kind :call) (zerop entry)) nil entry)
+          payload)))
 
 (defun mailbox-supersedes-p (new old)
   (and (mailbox-replaceable-p new)
@@ -39,7 +46,7 @@
         (popped '()))
     (dolist (operation operations)
       (if (eq (first operation) :push)
-          (let ((event (copy-list (rest operation))))
+          (let ((event (mailbox-operation-event operation)))
             (push event pushed)
             (clim3-port:mailbox-push mailbox event))
           (let ((event (clim3-port:mailbox-pop mailbox)))
@@ -55,8 +62,11 @@
         (model '()))
     (dolist (operation operations)
       (cond ((eq (first operation) :push)
-             (let ((event (copy-list (rest operation)))
-                   (newest (find-if #'mailbox-input-p model :from-end t)))
+             (let* ((event (mailbox-operation-event operation))
+                    (newest (find-if (lambda (other)
+                                       (and (mailbox-input-p other)
+                                            (eql (second other) (second event))))
+                                     model :from-end t)))
                (clim3-port:mailbox-push mailbox event)
                (when (and newest (mailbox-supersedes-p event newest))
                  (classify (if (eq newest (first (last model)))
@@ -78,7 +88,10 @@
     (:suite :clim3.properties.mailbox)
   (multiple-value-bind (pushed popped) (run-mailbox-operations operations)
     (loop for (event . later) on pushed
-          for next = (find-if #'mailbox-input-p later)
+          for next = (find-if (lambda (other)
+                                (and (mailbox-input-p other)
+                                     (eql (second other) (second event))))
+                              later)
           do (cond ((eq event (first popped))
                     (pop popped))
                    (t

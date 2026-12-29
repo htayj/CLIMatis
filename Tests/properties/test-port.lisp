@@ -13,7 +13,32 @@
    ;; The size in units that a window was asked to have, or NIL.
    (requested-size :initform nil :accessor test-port-requested-size)
    ;; The scale of new windows.
-   (scale :initform 1 :initarg :scale :reader test-port-scale)))
+   (scale :initform 1 :initarg :scale :reader test-port-scale)
+   ;; Every entry that was made for the port.
+   (entries :initform '() :accessor test-port-entries)
+   ;; The number of calls of DESTROY-ZONE-ENTRY that are still to signal
+   ;; an error and destroy nothing.
+   (destroy-failures :initform 0 :accessor test-port-destroy-failures)
+   ;; The thread for which they signal, or NIL for every thread.
+   (failing-thread :initform nil :accessor test-port-failing-thread)
+   ;; A function that is called with the entry before anything else of
+   ;; DESTROY-ZONE-ENTRY, or NIL.
+   (destroy-hook :initform nil :accessor test-port-destroy-hook)
+   ;; A function that is called with each event before it is decoded, or
+   ;; NIL.  If it returns :DROP, the event is dropped.
+   (decode-hook :initform nil :accessor test-port-decode-hook)))
+
+(define-condition native-failure (error) ())
+
+(defun test-port-windows (port)
+  "The number of windows of PORT that exist."
+  (count-if #'test-entry-alive (test-port-entries port)))
+
+(defmethod clim3-framebuffer:decode-event :around ((port test-port) event)
+  (if (and (not (null (test-port-decode-hook port)))
+           (eq (funcall (test-port-decode-hook port) event) :drop))
+      nil
+      (call-next-method)))
 
 (defmethod clim3-ext:set-text-input ((port test-port) window kind area)
   (declare (ignore window))
@@ -38,7 +63,19 @@
         (test-entry-icon entry) icon))
 
 (defmethod clim3-framebuffer:make-zone-entry ((port test-port) zone)
-  (make-instance 'test-entry :port port :zone zone))
+  (let ((entry (make-instance 'test-entry :port port :zone zone)))
+    (push entry (test-port-entries port))
+    entry))
+
+(defmethod clim3-framebuffer:destroy-zone-entry :before
+    ((port test-port) (entry test-entry))
+  (unless (null (test-port-destroy-hook port))
+    (funcall (test-port-destroy-hook port) entry))
+  (when (and (plusp (test-port-destroy-failures port))
+             (member (test-port-failing-thread port)
+                     (list nil (bt:current-thread))))
+    (decf (test-port-destroy-failures port))
+    (error 'native-failure)))
 
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port test-port) (entry test-entry) width height)
@@ -68,6 +105,14 @@
                  (= height (clim3-framebuffer:height entry)))
       (push :presented-wrong-size (test-port-problems port)))
     (push (list entry width height) (test-port-presents port))))
+
+(defun handle-due-timers (port)
+  "Handle the timers of PORT that are due, and whatever else is in its mailbox
+for the current thread."
+  (clim3-framebuffer::fire-due-timers port)
+  (loop for event = (clim3-ext:next-event port)
+        until (null event)
+        do (clim3-framebuffer::dispatch-event port event)))
 
 (defun test-port-present-count (port)
   (length (test-port-presents port)))

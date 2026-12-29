@@ -30,11 +30,18 @@
    (%hint-set :initform nil :accessor hint-set)
    ;; The last arguments of SET-CURSOR, a root zone and a shape.
    (%shown-cursor :initform '(nil . nil) :accessor shown-cursor)
-   ;; The number of invocations of the event loop that are active.
-   (%loop-depth :initform 0 :accessor loop-depth)
-   ;; The thread that runs the event loop, or NIL.
-   (%loop-thread :initform nil :accessor loop-thread)
-   (%loop-lock :initform (bt:make-lock "CLIM3 event loop") :reader loop-lock)
+   ;; The threads that run the event loop, the one that has done so for
+   ;; the longest time first.  See ENTER-EVENT-LOOP.
+   (%runners :initform '() :accessor runners)
+   ;; NIL, :DRAINING while the port is being destroyed, then :DONE; and
+   ;; the thread that does it.  They change with the lock of the mailbox.
+   (%destroy-stage :initform nil :accessor destroy-stage)
+   ;; The entries whose window the window system could not destroy, in the
+   ;; list of the port or not.  It changes with the lock of the mailbox.
+   (%undestroyed :initform '() :accessor undestroyed)
+   (%destroyer :initform nil :accessor destroyer)
+   ;; See baton.lisp.  It shares the lock of the mailbox of the port.
+   (%baton :reader baton)
    ;; The time at which the event loop last asked for an event.
    (%last-poll :initform 0 :accessor last-poll)))
 
@@ -42,4 +49,5 @@
 (defvar *ports* (clim3-runtime:make-shared-table #'eq :weakness :key))
 
 (defmethod initialize-instance :after ((port framebuffer-port) &key)
+  (setf (slot-value port '%baton) (make-baton (clim3-ext:event-queue port)))
   (setf (gethash port *ports*) t))
