@@ -466,14 +466,17 @@ Offer a \code{scroll-event}; if unhandled, translate integer steps
 \code{*button-handler*}.
 
 \Defun {clim3-framebuffer:handle-key-press} {entry key-code modifiers \newline
-  \key repeat-p text-follows-p}
+  \key repeat-p text-follows-p key-data}
 
 \Defun {clim3-framebuffer:handle-key-release} {entry key-code \newline
-  modifiers}
+  modifiers \key key-data}
 
 Consume a press that aborts capture and its repeats.  Otherwise try
 the focus path, \code{Tab}/\code{Shift+Tab} traversal,
-\code{*application*}, then \code{*key-handler*}.
+\code{*application*}, then \code{*key-handler*}.  If \code{key-data} is
+given, it is a property list of additional initialization arguments for
+the key event (\code{:physical-key}, \code{:base-key},
+\code{:shifted-key}, and \code{:held-modifiers}).
 
 If \code{text-follows-p} is true, suppress a press for a graphic
 character with no modifiers other than Shift or Lock.  The backend
@@ -704,7 +707,7 @@ number of units below the baseline of any of the characters in the
 text style.
 
 The baseline is itself a row one unit high, which belongs neither to the
-ascent nor to the descent.\mfigDemoText[-6.0cm]{}  The height of a line of text is therefore
+ascent nor to the descent.\mfigDemoText{}  The height of a line of text is therefore
 one more than the sum of the ascent and the descent of the text style.
 
 A string is painted from left to right.  The \emph{pen position}

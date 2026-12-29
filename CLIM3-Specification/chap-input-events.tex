@@ -53,6 +53,43 @@ be called with a \code{key-event} or a \code{text-input-event}; for a
 key that is held down.  Text from an input method is never marked like
 that.
 
+A keystroke says what a key means.  Some programs, such as a terminal,
+also have to know which key it was.  The following functions can be called
+with any \code{key-event}.  Each returns \code{nil} if the port does not know
+the answer.  The SDL port does, and the CLX port does not.
+
+\Defgeneric {clim3-ext:event-physical-key} {key-event}
+
+Return the number of the key on the page for keyboards of the USB HID usage
+tables, which depends on the place of the key and not on the layout.  The
+return key is $40$ and the enter key of the keypad is $88$, while both give the
+keystroke \code{(\#\textbackslash Return)}.
+
+\Defgeneric {clim3-ext:event-base-key} {key-event}
+
+Return what the key gives without any modifier and
+without any lock: a character, a keyword as in a keystroke, or, for a modifier
+key, one of \code{:shift}, \code{:control}, \code{:meta}, \code{:super},
+\code{:hyper}, \code{:level-3-shift}, \code{:level-5-shift},
+\code{:caps-lock} and \code{:num-lock}.  In a layout where the right Alt key is
+AltGr, it is \code{:level-3-shift} and not \code{:meta}.  The layout is the
+one that is in effect when the port takes the event from the window system.
+
+\Defgeneric {clim3-ext:event-shifted-key} {key-event}
+
+Return the character that the key gives with the shift key alone, or
+\code{nil} if that is not a character key.
+
+\Defgeneric {clim3-ext:event-held-modifiers} {key-event}
+
+Return a list of the names of all modifiers and locks that are in effect, in
+no particular order.  The names are the ones above.  Unlike the modifiers of a
+keystroke, they include a shift key that has been used up to select the
+character.  The press of a modifier key includes the modifier, and its
+release does not, unless another key holds it.  This is not so for the keys
+of locks: a lock is in the list while it is in effect, and the press of its
+key can still have the state from before.
+
 \Defclass {pointer-event}
 
 The superclass of all pointer events.
@@ -567,6 +604,24 @@ for the zone that has the focus each time the display is updated.
 \Defclass {text-input-event}
 
 The user has typed a text.
+
+\Definitarg {:key-press}
+
+\Defgeneric {clim3-ext:event-key-press} {text-input-event}
+
+Return the \code{key-press-event} of the key that gave the text, or
+\code{nil} if the text is not from one key, but from an input method or from
+a sequence of keys.  That event is not offered to any zone itself.  The press
+of a character key that gives no text, because an input method has taken it
+or because it begins a sequence, is not reported at all.  If an input method
+gives exactly the character of the key that was pressed right before, then the
+text counts as the text of that key.
+
+Other keys that an input method uses, such as the return key and the arrow
+keys, are not for the application.  With the protocol \code{text-input-v3},
+the compositor is responsible for keeping them back.  With other compositors,
+the SDL port can not tell that an input method has used such a key, and
+reports it.
 
 \Defclass {composition-event}
 
