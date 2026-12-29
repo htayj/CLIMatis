@@ -268,7 +268,7 @@
       (setf *zone-log* '())
       (loop for (kind argument follows-p repeat-p inverted-p) in operations
             for number from 4
-            for held = (if inverted-p '(:shift :caps-lock) '(:num-lock))
+            for held = (if inverted-p '(:caps-lock) '(:num-lock))
             for data = (list :physical-key number :base-key #\b :shifted-key #\B
                              :held-modifiers held)
             do (flet ((facts (char repeat-p number held)

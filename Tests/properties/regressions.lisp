@@ -6025,3 +6025,6 @@
   focus.a-text-knows-its-press t
   ((:press #\a t nil nil) (:text "x") (:press #\a t t nil) (:text "x")
    (:press #\a t t nil) (:text "ab")))
+
+(define-regression sdl.a-real-keymap-tells-everything.caps-lock-alone
+  sdl.a-real-keymap-tells-everything t ((0 nil nil nil t nil)))

@@ -844,17 +844,16 @@
 (defconstant +keypad-decimal-key+ 99)
 
 ;;; Return true if TEXT is what the key press PRESS gives, and not something
-;;; from an input method or from a sequence of keys.  SDL does not know that the
-;;; shift key turns Caps Lock around, and not which character the layout has
-;;; for the decimal key.
+;;; from an input method or from a sequence of keys.  For SDL, the key and its
+;;; text can differ in case while Caps Lock is on, and it does not know which
+;;; character the layout has for the decimal key.
 (defun text-of-press-p (text press)
   (and (= (length text) 1)
        (let ((typed (char text 0))
 	     (named (first (clim3:event-keystroke press))))
 	 (or (char= typed named)
 	     (and (char-equal typed named)
-		  (subsetp '(:shift :caps-lock)
-			   (clim3-ext:event-held-modifiers press)))
+		  (member :caps-lock (clim3-ext:event-held-modifiers press)))
 	     (and (eql +keypad-decimal-key+ (clim3-ext:event-physical-key press))
 		  (find typed ".,")
 		  t)))))
