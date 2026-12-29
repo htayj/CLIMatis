@@ -247,7 +247,8 @@
        t))
 
 (define-generator gen-writing-operation () #'writing-operation-p
-  (frequency (5 (tuple :press (gen-member #\a #\b #\A) (gen-boolean) (gen-boolean)))
+  (frequency (5 (tuple :press (gen-member #\a #\b #\A) (gen-boolean) (gen-boolean)
+                       (gen-boolean)))
              (5 (tuple :text (gen-member "a" "b" "A" "ab" "x")))
              (1 (tuple :release))
              (1 (tuple :composition))
@@ -264,44 +265,47 @@
     (with-window (entry zone 60 60)
       (clim3:focus zone)
       (setf *zone-log* '())
-      (loop for (kind argument follows-p repeat-p) in operations
+      (loop for (kind argument follows-p repeat-p inverted-p) in operations
             for number from 4
+            for held = (if inverted-p '(:shift :caps-lock) '(:num-lock))
             for data = (list :physical-key number :base-key #\b :shifted-key #\B
-                             :held-modifiers '(:num-lock))
-            do (flet ((facts (char repeat-p number)
+                             :held-modifiers held)
+            do (flet ((facts (char repeat-p number held)
                         (list* (list char) repeat-p
                                (if number
-                                   (list number #\b #\B '(:num-lock))
+                                   (list number #\b #\B held)
                                    '(nil nil nil nil)))))
                  (ecase kind
                    (:press
                     (clim3-framebuffer:handle-key-press
                      entry (char-code argument) 0
                      :repeat-p repeat-p :text-follows-p follows-p :key-data data)
-                    (let ((facts (facts argument repeat-p number)))
+                    (let ((facts (facts argument repeat-p number held)))
                       (setf pending (if follows-p facts nil))
                       (unless follows-p
                         (push (cons :press facts) expected))))
                    (:text
                     (clim3-framebuffer:handle-text-input entry argument)
-                    (destructuring-bind (&optional keystroke repeat-p number &rest rest)
+                    (destructuring-bind (&optional keystroke repeat-p number base shifted held)
                         (if (and pending
-                                 (string-equal argument (string (caar pending))))
+                                 (if (member :caps-lock (sixth pending))
+                                     (string-equal argument (string (caar pending)))
+                                     (string= argument (string (caar pending)))))
                             pending
                             '())
-                      (declare (ignore rest))
+                      (declare (ignore base shifted))
                       (if accepts-p
                           (push (list :text argument repeat-p
                                       (and keystroke pending))
                                 expected)
                           (loop for char across argument
-                                do (push (cons :press (facts char repeat-p number))
+                                do (push (cons :press (facts char repeat-p number held))
                                          expected))))
                     (setf pending nil))
                    (:release
                     (clim3-framebuffer:handle-key-release
                      entry (char-code #\a) 0 :key-data data)
-                    (push (cons :release (facts #\a nil number)) expected)
+                    (push (cons :release (facts #\a nil number held)) expected)
                     (setf pending nil))
                    (:composition
                     (clim3-framebuffer:handle-composition entry "" nil)

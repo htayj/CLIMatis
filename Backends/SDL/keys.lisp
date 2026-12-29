@@ -54,6 +54,7 @@
   '((#x400000e0 . :control) (#x400000e4 . :control)
     (#x400000e1 . :shift) (#x400000e5 . :shift)
     (#x400000e2 . :meta) (#x400000e6 . :meta)
+    (#x20000004 . :meta) (#x20000005 . :meta)
     (#x400000e3 . :super) (#x400000e7 . :super)
     (#x20000006 . :hyper) (#x20000007 . :hyper)
     (#x40000101 . :level-3-shift) (#x20000002 . :level-5-shift)
@@ -91,7 +92,7 @@
 ;;; a shortcut of the key.
 (defun level-modifiers (modifiers)
   (logand modifiers
-	  (logior +mod-shift+ +mod-mode+ +mod-num+
+	  (logior +mod-shift+ +mod-mode+ +mod-level-5+ +mod-num+
 		  (if (logtest modifiers (logior +mod-control+ +mod-alt+
 						 +mod-gui+ +mod-hyper+))
 		      0

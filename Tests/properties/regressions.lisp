@@ -5991,19 +5991,19 @@
 
 (define-regression focus.a-text-knows-its-press.held-key
   focus.a-text-knows-its-press t
-  ((:press #\a t nil) (:text "a") (:press #\a t t) (:text "a") (:text "a")))
+  ((:press #\a t nil nil) (:text "a") (:press #\a t t nil) (:text "a") (:text "a")))
 
 (define-regression focus.a-text-knows-its-press.unwanted
   focus.a-text-knows-its-press nil
-  ((:press #\a t nil) (:text "a") (:press #\b t nil) (:text "ab")))
+  ((:press #\a t nil nil) (:text "a") (:press #\b t nil nil) (:text "ab")))
 
 (define-regression focus.a-text-knows-its-press.caps-lock-and-shift
-  focus.a-text-knows-its-press t ((:press #\A t nil) (:text "a")))
+  focus.a-text-knows-its-press t ((:press #\A t nil t) (:text "a")))
 
 (define-regression focus.a-text-knows-its-press.input-method
   focus.a-text-knows-its-press t
-  ((:press #\a t nil) (:composition) (:text "a") (:press #\b t nil) (:release)
-   (:text "b") (:press #\a t nil) (:text "x")))
+  ((:press #\a t nil nil) (:composition) (:text "a") (:press #\b t nil nil) (:release)
+   (:text "b") (:press #\a t t nil) (:text "x") (:press #\a t t nil) (:text "A")))
 
 (define-regression sdl.a-real-keymap-tells-everything.text
   sdl.a-real-keymap-tells-everything t
@@ -6013,3 +6013,10 @@
 (define-regression sdl.a-real-keymap-tells-everything.keys
   sdl.a-real-keymap-tells-everything nil
   ((0 nil t nil nil nil) (2 nil nil nil nil t) (3 t nil :control t nil)))
+
+(define-regression sdl.a-real-keymap-tells-everything.level-5
+  sdl.a-real-keymap-tells-everything t
+  ((0 nil nil :level-5-shift nil nil) (3 nil nil :level-5-shift nil nil)))
+
+(define-regression sdl.a-real-keymap-tells-everything.keypad-comma
+  sdl.a-real-keymap-tells-everything t ((4 nil nil nil nil t) (4 nil nil nil nil nil)))

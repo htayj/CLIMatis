@@ -839,21 +839,32 @@
 	   (port entry)
 	   (lambda () (offer-typed-event entry event))))))
 
-;;; Return true if TEXT can be what a key press with KEYSTROKE gives, and not
-;;; something from an input method.  Together with the shift key, a key can
-;;; give any character.  The case can be different, because not every backend
-;;; knows that the shift key turns Caps Lock around.
-(defun text-of-keystroke-p (text keystroke)
+;;; The physical key of the keypad that gives a period or a comma, depending on
+;;; the layout.
+(defconstant +keypad-decimal-key+ 99)
+
+;;; Return true if TEXT is what the key press PRESS gives, and not something
+;;; from an input method or from a sequence of keys.  SDL does not know that the
+;;; shift key turns Caps Lock around, and not which character the layout has
+;;; for the decimal key.
+(defun text-of-press-p (text press)
   (and (= (length text) 1)
-       (or (not (null (rest keystroke)))
-	   (char-equal (char text 0) (first keystroke)))))
+       (let ((typed (char text 0))
+	     (named (first (clim3:event-keystroke press))))
+	 (or (char= typed named)
+	     (and (char-equal typed named)
+		  (subsetp '(:shift :caps-lock)
+			   (clim3-ext:event-held-modifiers press)))
+	     (and (eql +keypad-decimal-key+ (clim3-ext:event-physical-key press))
+		  (find typed ".,")
+		  t)))))
 
 ;;; Return the event for the key press that gave TEXT, or NIL.  A press gives
 ;;; its text only once.
 (defun take-press-of-text (entry text)
   (let ((press (shiftf (press-for-text entry) nil)))
     (if (and (not (null press))
-	     (text-of-keystroke-p text (clim3:event-keystroke press)))
+	     (text-of-press-p text press))
 	press
 	nil)))
 

@@ -1292,6 +1292,7 @@ READY, and return true if it then ends within SECONDS, and what it printed."
                ((225 #x400000e1 #x400000e1 1) 225 :shift nil (:shift))
                ((229 #x400000e5 #x400000e5 2) 229 :shift nil (:shift))
                ((230 #x400000e6 #x400000e6 #x200) 230 :meta nil (:meta))
+               ((226 #x20000004 #x20000004 #x100) 226 :meta nil (:meta))
                ((230 #x40000101 #x40000101 #x4000) 230 :level-3-shift nil
                 (:level-3-shift))
                ((57 #x20000006 #x20000006 #x12004) 57 :hyper nil
@@ -1304,23 +1305,29 @@ READY, and return true if it then ends within SECONDS, and what it printed."
                           (apply #'clim3-sdl::key-data arguments)))))
 
 (defparameter *told-keys*
-  '((30 4 #\a #\A) (3 31 #\2 #\@) (79 89 :end nil) (105 80 :left nil))
+  '((30 4 #\a #\A) (3 31 #\2 #\@) (79 89 :end nil) (105 80 :left nil)
+    (83 99 #\Rubout nil))
   "The code of evdev, the number of USB, the base key, and the shifted key.")
 
 (defparameter *told-modifiers*
   '((:shift 42 1 225) (:level-3-shift 100 128 230) (:control 29 4 224)
-    (:meta 56 8 226) (:super 125 64 227) (:hyper 127 0 101))
+    (:meta 56 8 226) (:super 125 64 227) (:hyper 127 0 101)
+    (:level-5-shift 126 32 231))
   "The name, the code of evdev, the bit, and the number of USB.")
 
 (defparameter *european-keys*
   "replace key <RALT> { [ ISO_Level3_Shift ] }; modifier_map Mod5 { <RALT> };
    replace key <COMP> { [ Hyper_L ] };
-   replace key <AC01> { type = \"FOUR_LEVEL\", [ a, A, ae, AE ] };")
+   replace key <RWIN> { [ ISO_Level5_Shift ] }; modifier_map Mod3 { <RWIN> };
+   replace key <AC01> { type = \"EIGHT_LEVEL\",
+     [ a, A, ae, AE, questiondown, questiondown, questiondown, questiondown ] };
+   replace key <KPDL> { [ KP_Delete, KP_Separator ] };")
 
 (defproperty sdl.a-real-keymap-tells-everything
     ((text-p (gen-boolean))
-     (keys (list (tuple (gen-integer-in 0 3) (gen-boolean) (gen-boolean)
-                        (gen-member nil nil :control :meta :super :hyper)
+     (keys (list (tuple (gen-integer-in 0 4) (gen-boolean) (gen-boolean)
+                        (gen-member nil nil :control :meta :super :hyper
+                                    :level-5-shift)
                         (gen-boolean) (gen-boolean))
                  :max-length 6)))
     (:suite :clim3.properties.sdl :cost :window :skip-when (screen-skip-reason))
