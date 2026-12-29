@@ -1773,13 +1773,20 @@ of the library taken while another is held."
 ;;; The error has a restart that leaves it to the owner.
 (defproperty session.a-window-is-disconnected-by-its-owner
     ((runner-p (gen-boolean))
-     (continue-p (gen-boolean)))
+     (continue-p (gen-boolean))
+     (held-p (gen-boolean)))
     (:suite :clim3.properties.session)
+  ;; Only a thread that leaves it to the owner and does not run the loop
+  ;; can be held until the owner is done.
+  (when (and held-p (or runner-p (not continue-p)))
+    (discard))
   (let* ((port (clim3:make-port :test))
          (owner (make-session-runner port))
          (other (if runner-p (make-session-runner port) nil))
          (zone (session-runner-zone owner))
          (disconnector nil)
+         (left-p nil)
+         (done-p t)
          (result :not-run))
     (flet ((note (original disconnected from)
              (when (eq disconnected zone)
@@ -1791,11 +1798,16 @@ of the library taken while another is held."
                        (handler-bind
                            ((error (lambda (condition)
                                      (when continue-p
+                                       (setf left-p t)
                                        (continue condition)))))
                          (clim3:disconnect zone port)
-                         (if (null (session-entry port owner))
-                             :disconnected
-                             :left-to-the-owner))
+                         (when held-p
+                           (setf done-p
+                                 (session-wait-until
+                                  (lambda ()
+                                    (null (session-entry port owner)))
+                                  5)))
+                         (if left-p :left-to-the-owner :disconnected))
                      (error () :refused)))))
       (unwind-protect
            (progn
@@ -1813,8 +1825,12 @@ of the library taken while another is held."
                           5)
                          "The owner did not disconnect its window."))))
              (cond (continue-p
+                    (holds done-p
+                           "The owner did not disconnect its window in time.")
                     (holds (eq result :left-to-the-owner)
-                           "A thread disconnected a window of another.")
+                           "A thread disconnected a window of another: ~s ~
+                            did it."
+                           disconnector)
                     (holds (eq disconnector (session-runner-thread owner))))
                    (t
                     (holds (eq result :refused)

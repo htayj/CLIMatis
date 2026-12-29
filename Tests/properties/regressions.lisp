@@ -5881,16 +5881,19 @@
   session.the-locks-of-the-library-are-leaves 5)
 
 (define-regression session.a-window-is-disconnected-by-its-owner.stranger
-  session.a-window-is-disconnected-by-its-owner nil nil)
+  session.a-window-is-disconnected-by-its-owner nil nil nil)
 
 (define-regression session.a-window-is-disconnected-by-its-owner.runner
-  session.a-window-is-disconnected-by-its-owner t nil)
+  session.a-window-is-disconnected-by-its-owner t nil nil)
 
 (define-regression session.a-window-is-disconnected-by-its-owner.left-to-the-owner
-  session.a-window-is-disconnected-by-its-owner nil t)
+  session.a-window-is-disconnected-by-its-owner nil t nil)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.the-owner-is-done-first
+  session.a-window-is-disconnected-by-its-owner nil t t)
 
 (define-regression session.a-window-is-disconnected-by-its-owner.runner-leaves-it
-  session.a-window-is-disconnected-by-its-owner t t)
+  session.a-window-is-disconnected-by-its-owner t t nil)
 
 (define-regression session.a-window-is-updated-by-its-owner.six
   session.a-window-is-updated-by-its-owner 6)
