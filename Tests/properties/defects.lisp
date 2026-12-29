@@ -6054,6 +6054,12 @@
   (lambda (text press)
     (string= text (string (first (clim3:event-keystroke press))))))
 
+(define-planted-defect focus.the-text-of-a-sequence-is-never-repeated
+    (:suite :clim3.properties.focus :function clim3-framebuffer::take-press-of-text)
+  (lambda (entry text)
+    (multiple-value-bind (press repeat-p) (call-original entry text)
+      (values press (and press repeat-p)))))
+
 (define-planted-defect focus.the-case-of-a-text-never-matters
     (:suite :clim3.properties.focus :function clim3-framebuffer::text-of-press-p)
   (lambda (text press)

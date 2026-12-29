@@ -261,6 +261,7 @@
   (let ((zone (make-instance 'writing-zone :accepts-p accepts-p
                                            :children (clim3:sponge)))
         (pending nil)
+        (latest nil)
         (expected '()))
     (with-window (entry zone 60 60)
       (clim3:focus zone)
@@ -286,7 +287,12 @@
                         (push (cons :press facts) expected))))
                    (:text
                     (clim3-framebuffer:handle-text-input entry argument)
-                    (destructuring-bind (&optional keystroke repeat-p number base shifted held)
+                    (destructuring-bind (&optional keystroke pressed-again-p number base
+                                           shifted held
+                                         &aux (repeat-p
+                                               (or pressed-again-p
+                                                   (and (second pending)
+                                                        (equal argument latest)))))
                         (if (and pending
                                  (if (member :caps-lock (sixth pending))
                                      (string-equal argument (string (caar pending)))
@@ -301,7 +307,8 @@
                           (loop for char across argument
                                 do (push (cons :press (facts char repeat-p number held))
                                          expected))))
-                    (setf pending nil))
+                    (setf pending nil
+                          latest argument))
                    (:release
                     (clim3-framebuffer:handle-key-release
                      entry (char-code #\a) 0 :key-data data)
@@ -312,6 +319,7 @@
                     (setf pending nil))
                    (:focus-out
                     (clim3-framebuffer:handle-focus-out entry)
-                    (setf pending nil)))))
+                    (setf pending nil
+                          latest nil)))))
       (holds (equal (reverse *zone-log*) (reverse expected))
              "~S instead of ~S." (reverse *zone-log*) (reverse expected)))))

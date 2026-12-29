@@ -105,7 +105,9 @@
    (%aborting-p :initform nil :accessor aborting-p)
    ;; The event for the most recent key press if its text can still come.
    ;; Otherwise NIL.
-   (%press-for-text :initform nil :accessor press-for-text)))
+   (%press-for-text :initform nil :accessor press-for-text)
+   ;; The most recent text, or NIL.
+   (%latest-text :initform nil :accessor latest-text)))
 
 ;;; Return a new zone entry for PORT and ZONE, without creating any
 ;;; window.

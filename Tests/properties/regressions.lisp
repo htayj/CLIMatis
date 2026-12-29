@@ -6020,3 +6020,8 @@
 
 (define-regression sdl.a-real-keymap-tells-everything.keypad-comma
   sdl.a-real-keymap-tells-everything t ((4 nil nil nil nil t) (4 nil nil nil nil nil)))
+
+(define-regression focus.a-text-knows-its-press.held-end-of-a-sequence
+  focus.a-text-knows-its-press t
+  ((:press #\a t nil nil) (:text "x") (:press #\a t t nil) (:text "x")
+   (:press #\a t t nil) (:text "ab")))

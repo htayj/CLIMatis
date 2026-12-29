@@ -859,14 +859,20 @@
 		  (find typed ".,")
 		  t)))))
 
-;;; Return the event for the key press that gave TEXT, or NIL.  A press gives
-;;; its text only once.
+;;; Return the event for the key press that gave TEXT, or NIL, and as a second
+;;; value true if TEXT is from a key that is held down.  A key that ended a
+;;; sequence of keys gives the text of the sequence again while it is held
+;;; down.  A press gives its text only once.
 (defun take-press-of-text (entry text)
-  (let ((press (shiftf (press-for-text entry) nil)))
-    (if (and (not (null press))
-	     (text-of-press-p text press))
-	press
-	nil)))
+  (let* ((latest (shiftf (press-for-text entry) nil))
+	 (press (if (and (not (null latest)) (text-of-press-p text latest))
+		    latest
+		    nil))
+	 (same-text-p (equal text (shiftf (latest-text entry) text))))
+    (values press
+	    (and (not (null latest))
+		 (clim3:event-repeat-p latest)
+		 (or same-text-p (not (null press)))))))
 
 ;;; Return the argument KEY-DATA of HANDLE-KEY-PRESS that gave EVENT.
 (defun key-data (event)
@@ -880,8 +886,7 @@
 ;;; would have been.  A backend that calls this function uses the code of a
 ;;; character as its key code.
 (defun handle-text-input (entry text)
-  (let* ((press (take-press-of-text entry text))
-	 (repeat-p (and (not (null press)) (clim3:event-repeat-p press))))
+  (multiple-value-bind (press repeat-p) (take-press-of-text entry text)
     (unless (or (offer-text-to-hints (port entry) text)
 		(offer-text-event entry
 				  (make-instance 'clim3:text-input-event
@@ -910,6 +915,7 @@
 (defun handle-focus-out (entry)
   (setf (keyboard-p entry) nil)
   (setf (press-for-text entry) nil)
+  (setf (latest-text entry) nil)
   (setf (buttons entry) '())
   (end-hints (port entry))
   (end-capture entry)
@@ -924,6 +930,7 @@
 	(buttons entry) '()
 	(aborting-p entry) nil
 	(press-for-text entry) nil
+	(latest-text entry) nil
 	(text-input entry) '(nil nil)
 	(shown-cursor (port entry)) '(nil . nil))
   (if (keyboard-p entry)
