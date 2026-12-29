@@ -317,18 +317,25 @@
 ;;; is a refusal if the window is still there.  It is not put to the thread
 ;;; again: what has thrown once would throw in every turn and hold up
 ;;; everything else.
+;;;
+;;; The thread can be left only while the event is taken and handled.  A
+;;; request to end it or to leave that arrives later, also at the moment
+;;; at which the handling is over, takes effect when every entry of the
+;;; frame is settled.
 (defun handle-next-event (port)
   (let ((frame (list port)))
-    (unwind-protect
-	 (let ((event (let ((*close-frame* frame))
-			(clim3-ext:next-event port))))
-	   (cond ((null event)
-		  nil)
-		 (t
-		  (dispatch-event port event)
-		  t)))
-      (dolist (entry (rest frame))
-	(settle-close port entry)))))
+    (clim3-runtime:without-leaving
+      (unwind-protect
+	   (clim3-runtime:with-leaving-allowed
+	     (let ((event (let ((*close-frame* frame))
+			    (clim3-ext:next-event port))))
+	       (cond ((null event)
+		      nil)
+		     (t
+		      (dispatch-event port event)
+		      t))))
+	(dolist (entry (rest frame))
+	  (settle-close port entry))))))
 
 (defun call-posted-function (port)
   (handle-next-event port))

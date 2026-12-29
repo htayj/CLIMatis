@@ -21,6 +21,9 @@
    (destroy-failures :initform 0 :accessor test-port-destroy-failures)
    ;; The thread for which they signal, or NIL for every thread.
    (failing-thread :initform nil :accessor test-port-failing-thread)
+   ;; A function that is called with the entry before anything else of
+   ;; DESTROY-ZONE-ENTRY, or NIL.
+   (destroy-hook :initform nil :accessor test-port-destroy-hook)
    ;; A function that is called with each event before it is decoded, or
    ;; NIL.  If it returns :DROP, the event is dropped.
    (decode-hook :initform nil :accessor test-port-decode-hook)))
@@ -66,6 +69,8 @@
 
 (defmethod clim3-framebuffer:destroy-zone-entry :before
     ((port test-port) (entry test-entry))
+  (unless (null (test-port-destroy-hook port))
+    (funcall (test-port-destroy-hook port) entry))
   (when (and (plusp (test-port-destroy-failures port))
              (member (test-port-failing-thread port)
                      (list nil (bt:current-thread))))

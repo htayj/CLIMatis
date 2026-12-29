@@ -7025,3 +7025,62 @@
 
 (define-regression session.destroy-port-from-the-row-says-that-the-port-is-marked.two-windows
   session.destroy-port-from-the-row-says-that-the-port-is-marked 2)
+
+;;; What the fifth review found.
+
+(define-regression session.a-frame-is-settled-when-its-thread-is-left-at-the-end.kill
+  session.a-frame-is-settled-when-its-thread-is-left-at-the-end :kill)
+
+(define-regression session.a-frame-is-settled-when-its-thread-is-left-at-the-end.throw
+  session.a-frame-is-settled-when-its-thread-is-left-at-the-end :throw)
+
+(define-regression session.a-frame-is-settled-when-its-thread-is-left-at-the-end.both
+  session.a-frame-is-settled-when-its-thread-is-left-at-the-end :both)
+
+(define-regression session.a-request-that-came-meanwhile-is-merged-when-the-thread-is-left.kill
+  session.a-request-that-came-meanwhile-is-merged-when-the-thread-is-left :kill)
+
+(define-regression session.a-request-that-came-meanwhile-is-merged-when-the-thread-is-left.throw
+  session.a-request-that-came-meanwhile-is-merged-when-the-thread-is-left :throw)
+
+(define-regression session.a-deadline-that-a-handler-cancels-stays-cancelled.one
+  session.a-deadline-that-a-handler-cancels-stays-cancelled 1)
+
+(define-regression session.a-deadline-that-a-handler-cancels-stays-cancelled.two
+  session.a-deadline-that-a-handler-cancels-stays-cancelled 2)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.two-first-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 2 0 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.two-second-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 2 1 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.two-first-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 2 0 :report)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.two-second-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 2 1 :report)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-first-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 0 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-second-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 1 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-third-retry
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 2 :retry)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-first-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 0 :report)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-second-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 1 :report)
+
+(define-regression session.windows-that-could-not-be-destroyed-stay-until-they-are.three-third-report
+  session.windows-that-could-not-be-destroyed-stay-until-they-are 3 2 :report)
+
+(define-regression session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left.without-end
+  session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left nil)
+
+(define-regression session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left.for-a-time
+  session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left t)

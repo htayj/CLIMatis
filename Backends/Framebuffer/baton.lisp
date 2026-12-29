@@ -209,7 +209,10 @@
 		 (setf result t)
 		 (return t))
 	       (when (eq look :standing)
-		 (signal-waits-already))
+		 ;; Where the wait could be left, the handlers of the error
+		 ;; can be too.
+		 (clim3-runtime:with-leaving-allowed
+		   (signal-waits-already)))
 	       (when (and (not (null timeout)) (>= waited timeout))
 		 (return nil))
 	       (when (and (not reported-p) (>= waited *baton-report-seconds*))
@@ -276,9 +279,13 @@
 ;;; given.
 (defun call-with-baton (baton function &optional finally)
   (cond ((holds-baton-p baton)
-	 (unwind-protect (funcall function)
-	   (unless (null finally)
-	     (funcall finally))))
+	 (if (null finally)
+	     (funcall function)
+	     (clim3-runtime:without-leaving
+	       (unwind-protect
+		    (clim3-runtime:with-leaving-allowed
+		      (funcall function))
+		 (funcall finally)))))
 	(t
 	 (clim3-runtime:without-leaving
 	   (unwind-protect

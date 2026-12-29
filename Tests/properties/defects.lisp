@@ -6693,3 +6693,49 @@
     (:suite :clim3.properties.session
      :function clim3-framebuffer::stands-in-row-p)
   (constantly nil))
+
+(define-planted-defect session.a-frame-can-be-left-before-it-is-settled
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::handle-next-event)
+  (lambda (port)
+    (let ((frame (list port)))
+      (unwind-protect
+           (let ((event (let ((clim3-framebuffer::*close-frame* frame))
+                          (clim3-ext:next-event port))))
+             (cond ((null event)
+                    nil)
+                   (t
+                    (clim3-framebuffer::dispatch-event port event)
+                    t)))
+        (dolist (entry (rest frame))
+          (clim3-framebuffer::settle-close port entry))))))
+
+(define-planted-defect session.deciding-can-be-left-before-the-requests-are-merged
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::call-deciding)
+  (lambda (port entry function)
+    (unwind-protect
+         (let ((clim3-framebuffer::*deciding*
+                 (cons entry clim3-framebuffer::*deciding*)))
+           (funcall function))
+      (clim3-framebuffer::end-deciding port entry))))
+
+(define-planted-defect session.the-windows-that-could-not-be-destroyed-leave-the-port-first
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::destroy-left-windows)
+  (lambda (port)
+    (let ((entries (clim3-port:with-mailbox-locked
+                       ((clim3-ext:event-queue port))
+                     (shiftf (clim3-framebuffer::undestroyed port) '()))))
+      (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+        (setf (clim3-framebuffer::undestroyed port) entries))
+      (unwind-protect (call-original port)
+        (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+          (setf (clim3-framebuffer::undestroyed port) '()))))))
+
+(define-planted-defect session.the-error-of-the-row-is-signaled-in-the-look
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::signal-waits-already)
+  (lambda (&rest arguments)
+    (clim3-runtime:without-leaving
+      (apply #'call-original arguments))))

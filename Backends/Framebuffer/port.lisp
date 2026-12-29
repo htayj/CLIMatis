@@ -1143,19 +1143,27 @@
 
 ;;; Try once more to destroy each window that the window system could not
 ;;; destroy.  If it signals again, say so and go on: the port is going.
+;;; An entry stays a debt of the port until its window is destroyed or
+;;; that has been said, so if this is left, the next call goes on with
+;;; what is not finished.
 (defun destroy-left-windows (port)
-  (dolist (entry (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
-		   (shiftf (undestroyed port) '())))
-    (handler-case
-	(progn
-	  (destroy-zone-entry port entry)
-	  (setf (realized-p entry) nil))
-      (error (condition)
-	(handler-case
-	    (format *error-output*
-		    "~&The window of ~s could not be destroyed: ~a~%"
-		    (zone entry) condition)
-	  (error () nil))))))
+  (let ((mailbox (clim3-ext:event-queue port)))
+    (loop for entry = (clim3-port:with-mailbox-locked (mailbox)
+			(first (undestroyed port)))
+	  until (null entry)
+	  do (handler-case
+		 (progn
+		   (destroy-zone-entry port entry)
+		   (setf (realized-p entry) nil))
+	       (error (condition)
+		 (handler-case
+		     (format *error-output*
+			     "~&The window of ~s could not be destroyed: ~a~%"
+			     (zone entry) condition)
+		   (error () nil))))
+	     (clim3-port:with-mailbox-locked (mailbox)
+	       (setf (undestroyed port)
+		     (remove entry (undestroyed port) :test #'eq))))))
 
 ;;; Return true if no other entry of PORT has the zone of ENTRY.  Code that
 ;;; ran while the zone was being connected can have disconnected it and
@@ -1251,10 +1259,12 @@
 ;;; Call FUNCTION, which asks the handlers of the current thread whether
 ;;; the window of ENTRY is to be closed.
 (defun call-deciding (port entry function)
-  (unwind-protect
-       (let ((*deciding* (cons entry *deciding*)))
-	 (funcall function))
-    (end-deciding port entry)))
+  (clim3-runtime:without-leaving
+    (unwind-protect
+	 (clim3-runtime:with-leaving-allowed
+	   (let ((*deciding* (cons entry *deciding*)))
+	     (funcall function)))
+      (end-deciding port entry))))
 
 ;;; In one step: ENTRY is being disconnected by the current thread, and is
 ;;; out of the list of PORT, so no event is dispatched to it any more.
@@ -1495,22 +1505,23 @@
 			;; port is marked by now.
 			(unless (holds-baton-p (baton port))
 			  (signal-waits-already
-			   "  The port ~s is marked as destroyed, and it is ~
-                            destroyed at the next turn of a thread that ~
-                            runs its event loop."
+			   "  The port ~s is marked as destroyed.  It is ~
+                            destroyed when a thread runs its event loop ~
+                            again or DESTROY-PORT is called again."
 			   port)))))
 		 (call-with-baton
 		  (baton port)
 		  (lambda ()
 		    (when (destroyer-p port)
-		      (unwind-protect
-			   (progn
-			     (disconnect-every-zone port)
-			     (transition :drained))
-			(clim3-port:mailbox-clear (clim3-ext:event-queue port))
-			;; The connection is closed and that is noted, or
-			;; neither.
-			(clim3-runtime:without-leaving
+		      (clim3-runtime:without-leaving
+			(unwind-protect
+			     (clim3-runtime:with-leaving-allowed
+			       (disconnect-every-zone port)
+			       (transition :drained))
+			  (clim3-port:mailbox-clear (clim3-ext:event-queue port))
+			  ;; The port is done when no window is left that the
+			  ;; window system could not destroy.  The connection
+			  ;; is closed and that is noted, or neither.
 			  (destroy-left-windows port)
 			  (close-port port)
 			  (end-destruction port)))))
