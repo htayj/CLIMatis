@@ -326,6 +326,7 @@
    #:find-sensitive-zone
    #:note-sensitive-zone
    #:accepts-press-p #:press-parts #:pressed-part #:press-effect #:same-effect-p
+   #:areas-to-read #:*rows-in-view*
    #:preview-event #:offer-unclaimed-key
    #:*pointed-zone*
    #:request-rank

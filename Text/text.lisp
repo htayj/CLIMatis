@@ -112,3 +112,7 @@
     (clim3:with-position ((- left) 0)
       (clim3:paint-text string (style zone) (clim3:ink zone)))))
 
+;;; The text starts at the left edge, and can be shorter than the zone.
+(defmethod clim3-ext:areas-to-read ((zone text))
+  (clim3-ext:ensure-hsprawl-valid zone)
+  (list (list 0 0 (clim3-sprawl:size (clim3:hsprawl zone)) (clim3:height zone))))

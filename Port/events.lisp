@@ -194,6 +194,21 @@
     (declare (ignore zone))
     '()))
 
+;;; What is in view of the zone that AREAS-TO-READ is called with: a list of the
+;;; first row, in units of the zone, and the one after the last, or NIL if that
+;;; is not known.
+(defvar clim3-ext:*rows-in-view* nil)
+
+;;; Return what there is to read in ZONE itself, not in its children: a list of
+;;; lists of the horizontal and the vertical position, the width and the height
+;;; of an area in ZONE, in reading order.  Hints keep off these areas.  A method
+;;; can leave out what is not in *ROWS-IN-VIEW*.  ZONE has a size, but it can
+;;; have changed since then.
+(defgeneric clim3-ext:areas-to-read (zone)
+  (:method (zone)
+    (declare (ignore zone))
+    '()))
+
 ;;; Return the part of ZONE that the press EVENT is for, or NIL.
 (defgeneric clim3-ext:pressed-part (zone event)
   (:method (zone event)

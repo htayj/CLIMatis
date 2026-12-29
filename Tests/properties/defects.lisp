@@ -5633,6 +5633,18 @@
     (:suite :clim3.properties.keyboard :function clim3-framebuffer::area-beside)
   (constantly nil))
 
+(define-planted-defect keyboard.the-text-around-a-hint-does-not-count
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::area-to-spare)
+  (lambda (thing area text-p zone zone-hmin)
+    (declare (ignore text-p))
+    (call-original thing area nil zone zone-hmin)))
+
+(define-planted-defect keyboard.a-hint-is-at-the-corner-of-all-lines
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::area-to-label)
+  (lambda (entry zone)
+    (clim3-framebuffer::unit-area (clim3-framebuffer::visible-area entry zone)
+                                  (clim3-framebuffer::window-scale entry))))
+
 (define-planted-defect keyboard.hints-are-between-two-rows
     (:suite :clim3.properties.keyboard :function clim3-framebuffer::row-place)
   (lambda (vmin vmax height)

@@ -1134,6 +1134,39 @@
 				 (length lines))))))
       (values 0 (length lines))))
 
+;;; Return the index of the first one of LINES that is in *ROWS-IN-VIEW*, and of
+;;; the one after the last.
+(defun lines-in-view (lines)
+  (if (null clim3-ext:*rows-in-view*)
+      (values 0 (length lines))
+      (destructuring-bind (first-row end-row) clim3-ext:*rows-in-view*
+	(flet ((bottom (line)
+		 (+ (line-vpos line) (line-ascent line) (line-depth line))))
+	  (values (first-index (lambda (i) (> (bottom (aref lines i)) first-row))
+			       (length lines))
+		  (first-index (lambda (i) (>= (line-vpos (aref lines i)) end-row))
+			       (length lines)))))))
+
+;;; The text of an inline line is in here as well.
+(defmethod clim3-ext:areas-to-read ((zone clim3:paragraph))
+  (let ((lines (current-lines zone)))
+    (multiple-value-bind (first end) (lines-in-view lines)
+      (loop for i from first below end
+	    for line = (aref lines i)
+	    append (loop for (string run hpos) in (painted-parts zone line)
+			 append (word-areas (clim3-ext:client zone) (style run) string
+					    (/ hpos clim3-ext:*scale*)
+					    (line-vpos line)
+					    (+ (line-ascent line)
+					       (line-depth line))))))))
+
+(defmethod clim3-ext:areas-to-read ((zone inline-line))
+  (if (inline-p zone)
+      (loop with hpos = (clim3:hpos zone) and vpos = (clim3:vpos zone)
+	    for (x y width height) in (sort (copy-list (bands zone)) #'< :key #'second)
+	    collect (list (- x hpos) (- y vpos) width height))
+      (call-next-method)))
+
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3:paragraph))
   :clipped)
 

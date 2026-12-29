@@ -329,6 +329,26 @@
 (defmethod clim3-ext:appearance ((zone line))
   (call-next-method))
 
+;;; Return an area for each word of STRING, which starts at HPOS.
+(defun word-areas (port style string hpos vpos height)
+  (let ((positions (clim3-fonts:text-positions
+		    (clim3-ext:text-style-font port style) string)))
+    (flet ((blank-p (char) (member char '(#\Space #\Newline #\Tab)))
+	   (place (i) (+ hpos (/ (aref positions i) clim3-ext:*scale*))))
+      (loop with count = (length string)
+	    for start = (position-if-not #'blank-p string)
+	      then (position-if-not #'blank-p string :start end)
+	    until (null start)
+	    for end = (or (position-if #'blank-p string :start start) count)
+	    collect (list (place start) vpos (- (place end) (place start)) height)))))
+
+(defmethod clim3-ext:areas-to-read ((zone line))
+  (loop for item across (items zone)
+	for position in (positions (arrangement zone))
+	when (typep item 'run)
+	  append (word-areas (clim3-ext:client zone) (style item) (chars item)
+			     position 0 (clim3:height zone))))
+
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone line))
   :clipped)
 
