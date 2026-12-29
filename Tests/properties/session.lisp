@@ -1774,11 +1774,12 @@ of the library taken while another is held."
 (defproperty session.a-window-is-disconnected-by-its-owner
     ((runner-p (gen-boolean))
      (continue-p (gen-boolean))
-     (held-p (gen-boolean)))
+     (held (gen-member nil :after-the-return :before-the-note)))
     (:suite :clim3.properties.session)
   ;; Only a thread that leaves it to the owner and does not run the loop
-  ;; can be held until the owner is done.
-  (when (and held-p (or runner-p (not continue-p)))
+  ;; can be held until the owner is done, and the owner where its window
+  ;; is out of the list and the disconnection is not noted yet.
+  (when (and held (or runner-p (not continue-p)))
     (discard))
   (let* ((port (clim3:make-port :test))
          (owner (make-session-runner port))
@@ -1787,11 +1788,22 @@ of the library taken while another is held."
          (disconnector nil)
          (left-p nil)
          (done-p t)
+         (reached (bt:make-semaphore))
+         (go-on (bt:make-semaphore))
          (result :not-run))
     (flet ((note (original disconnected from)
              (when (eq disconnected zone)
                (setf disconnector (bt:current-thread)))
              (funcall original disconnected from))
+           (hold (original entry)
+             (when (and (eq held :before-the-note)
+                        (eq (clim3-framebuffer:zone entry) zone)
+                        (eq (bt:current-thread) (session-runner-thread owner)))
+               (bt:signal-semaphore reached)
+               (bt:wait-on-semaphore go-on :timeout 10))
+             (funcall original entry))
+           (noted-p ()
+             (not (null disconnector)))
            (try ()
              (setf result
                    (handler-case
@@ -1801,29 +1813,38 @@ of the library taken while another is held."
                                        (setf left-p t)
                                        (continue condition)))))
                          (clim3:disconnect zone port)
-                         (when held-p
+                         (when (eq held :after-the-return)
                            (setf done-p
                                  (session-wait-until
-                                  (lambda ()
-                                    (null (session-entry port owner)))
+                                  (lambda () (not (null disconnector)))
                                   5)))
                          (if left-p :left-to-the-owner :disconnected))
                      (error () :refused)))))
       (unwind-protect
            (progn
              (call-recording
-              'clim3-ext:note-disconnected #'note
+              'clim3-framebuffer::leave-every-zone #'hold
               (lambda ()
-                (if runner-p
-                    (post-to-runner port other #'try)
-                    (try))
-                (holds (session-wait-until
-                        (lambda () (not (eq result :not-run))) 5))
-                (when continue-p
-                  (holds (session-wait-until
-                          (lambda () (null (session-entry port owner)))
-                          5)
-                         "The owner did not disconnect its window."))))
+                (call-recording
+                 'clim3-ext:note-disconnected #'note
+                 (lambda ()
+                   (if runner-p
+                       (post-to-runner port other #'try)
+                       (try))
+                   (holds (session-wait-until
+                           (lambda () (not (eq result :not-run))) 5))
+                   (when (eq held :before-the-note)
+                     (holds (bt:wait-on-semaphore reached :timeout 5)
+                            "The owner did not begin to disconnect its ~
+                             window.")
+                     (holds (null (session-entry port owner)))
+                     (holds (not (noted-p)))
+                     (bt:signal-semaphore go-on))
+                   (when continue-p
+                     (holds (session-wait-until
+                             #'noted-p
+                             5)
+                            "The owner did not disconnect its window."))))))
              (cond (continue-p
                     (holds done-p
                            "The owner did not disconnect its window in time.")
