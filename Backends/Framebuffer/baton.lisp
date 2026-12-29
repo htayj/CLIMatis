@@ -58,7 +58,8 @@
 ;;; or be interrupted there and nowhere inside of a transition.
 (defparameter *transition-places*
   '(:entered :waiting :started :registered :before-giving :given :waited
-    :taken :leaving :published :realized :detached :destroying :drained))
+    :taken :leaving :published :realized :detached :destroying :drained
+    :claimed :decoded :decided))
 
 (declaim (inline transition))
 (defun transition (name)
@@ -131,9 +132,17 @@
 	      (round (- (get-internal-real-time) (baton-since baton))
 		     internal-time-units-per-second)))))
 
+;;; With the lock.  Return true if the thread of TICKET stands in the row
+;;; with another ticket.
+(defun stands-in-row-p (baton ticket)
+  (loop for other in (baton-row baton)
+	  thereis (and (not (eq other ticket))
+		       (eq (car other) (car ticket)))))
+
 ;;; With the lock.  One look of a thread that wants the baton: it takes it
 ;;; and returns :TAKEN, or it stands in the row and returns the number of
-;;; seconds after which it looks again.
+;;; seconds after which it looks again.  A thread that stands there already
+;;; would wait behind itself: it is not put in, and :STANDING is returned.
 (defun try-baton (baton ticket now)
   (when (settle-row baton now)
     (wake-row baton))
@@ -144,6 +153,8 @@
 	 (setf (baton-owner baton) (car ticket))
 	 (setf (baton-since baton) now)
 	 :taken)
+	((stands-in-row-p baton ticket)
+	 :standing)
 	(t
 	 (unless (member ticket (baton-row baton) :test #'eq)
 	   (when (null (baton-row baton))
@@ -182,6 +193,10 @@
 	       (when (eq look :taken)
 		 (setf result t)
 		 (return t))
+	       (when (eq look :standing)
+		 (error "The thread ~s waits for its turn already, and what ~
+                         runs there cannot wait for it too."
+			(bt:current-thread)))
 	       (when (and (not (null timeout)) (>= waited timeout))
 		 (return nil))
 	       (when (and (not reported-p) (>= waited *baton-report-seconds*))

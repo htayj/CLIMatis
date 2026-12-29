@@ -35,8 +35,10 @@
 ;;; WITH-LEAVING-ALLOWED says so; none is lost and none acts in between.  A
 ;;; deadline does not expire in it, however long it waits, for a lock too;
 ;;; the deadline is in force again where the thread can be left, inside and
-;;; afterwards.  Code in BODY can still leave by itself, with THROW or an
-;;; error, and a cleanup form established in BODY then runs inside the
+;;; afterwards.  The code of an interruption that was kept and acts when
+;;; the stretch ends is not promised the deadline; what the thread does
+;;; after it has it.  Code in BODY can still leave by itself, with THROW or
+;;; an error, and a cleanup form established in BODY then runs inside the
 ;;; stretch.
 ;;;
 ;;; Interrupts that are off do not keep a deadline from expiring in a wait,

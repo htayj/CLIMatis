@@ -4732,7 +4732,6 @@
   moves.cut-units-keep-their-pixels
   (:button 2) nil 1 (2 0) (0 13) (4 -4 6 312) (6 232 2 170))
 
-
 (define-regression modal.frames-can-be-noted.once
   modal.frames-can-be-noted
   0 1)
@@ -6812,3 +6811,48 @@
 
 (define-regression runtime.a-stretch-knows-the-deadline-of-the-lisp.fifteen
   runtime.a-stretch-knows-the-deadline-of-the-lisp 15)
+
+(define-regression session.a-close-that-was-taken-is-settled-wherever-control-leaves.claimed
+  session.a-close-that-was-taken-is-settled-wherever-control-leaves :claimed)
+
+(define-regression session.a-close-that-was-taken-is-settled-wherever-control-leaves.decoded
+  session.a-close-that-was-taken-is-settled-wherever-control-leaves :decoded)
+
+(define-regression session.a-close-that-was-taken-is-settled-wherever-control-leaves.decided
+  session.a-close-that-was-taken-is-settled-wherever-control-leaves :decided)
+
+(define-regression session.a-window-that-could-not-be-destroyed-goes-with-the-port.disconnect
+  session.a-window-that-could-not-be-destroyed-goes-with-the-port :disconnect 1)
+
+(define-regression session.a-window-that-could-not-be-destroyed-goes-with-the-port.roll-back
+  session.a-window-that-could-not-be-destroyed-goes-with-the-port :roll-back 1)
+
+(define-regression session.a-window-that-could-not-be-destroyed-goes-with-the-port.disconnect-twice
+  session.a-window-that-could-not-be-destroyed-goes-with-the-port :disconnect 2)
+
+(define-regression session.a-window-that-could-not-be-destroyed-goes-with-the-port.roll-back-twice
+  session.a-window-that-could-not-be-destroyed-goes-with-the-port :roll-back 2)
+
+(define-regression session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed.one-call
+  session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed 0)
+
+(define-regression session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed.two-calls
+  session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed 1)
+
+(define-regression session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved.same-port
+  session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved nil)
+
+(define-regression session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved.another-port
+  session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved t)
+
+(define-regression session.a-close-that-is-dropped-where-it-is-decoded-is-settled.refused
+  session.a-close-that-is-dropped-where-it-is-decoded-is-settled :return)
+
+(define-regression session.a-close-that-is-dropped-where-it-is-decoded-is-settled.thrown
+  session.a-close-that-is-dropped-where-it-is-decoded-is-settled :throw)
+
+(define-regression session.a-thread-does-not-wait-behind-itself.without-end
+  session.a-thread-does-not-wait-behind-itself nil)
+
+(define-regression session.a-thread-does-not-wait-behind-itself.for-a-time
+  session.a-thread-does-not-wait-behind-itself t)

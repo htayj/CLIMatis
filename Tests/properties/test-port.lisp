@@ -13,7 +13,29 @@
    ;; The size in units that a window was asked to have, or NIL.
    (requested-size :initform nil :accessor test-port-requested-size)
    ;; The scale of new windows.
-   (scale :initform 1 :initarg :scale :reader test-port-scale)))
+   (scale :initform 1 :initarg :scale :reader test-port-scale)
+   ;; Every entry that was made for the port.
+   (entries :initform '() :accessor test-port-entries)
+   ;; The number of calls of DESTROY-ZONE-ENTRY that are still to signal
+   ;; an error and destroy nothing.
+   (destroy-failures :initform 0 :accessor test-port-destroy-failures)
+   ;; The thread for which they signal, or NIL for every thread.
+   (failing-thread :initform nil :accessor test-port-failing-thread)
+   ;; A function that is called with each event before it is decoded, or
+   ;; NIL.  If it returns :DROP, the event is dropped.
+   (decode-hook :initform nil :accessor test-port-decode-hook)))
+
+(define-condition native-failure (error) ())
+
+(defun test-port-windows (port)
+  "The number of windows of PORT that exist."
+  (count-if #'test-entry-alive (test-port-entries port)))
+
+(defmethod clim3-framebuffer:decode-event :around ((port test-port) event)
+  (if (and (not (null (test-port-decode-hook port)))
+           (eq (funcall (test-port-decode-hook port) event) :drop))
+      nil
+      (call-next-method)))
 
 (defmethod clim3-ext:set-text-input ((port test-port) window kind area)
   (declare (ignore window))
@@ -38,7 +60,17 @@
         (test-entry-icon entry) icon))
 
 (defmethod clim3-framebuffer:make-zone-entry ((port test-port) zone)
-  (make-instance 'test-entry :port port :zone zone))
+  (let ((entry (make-instance 'test-entry :port port :zone zone)))
+    (push entry (test-port-entries port))
+    entry))
+
+(defmethod clim3-framebuffer:destroy-zone-entry :before
+    ((port test-port) (entry test-entry))
+  (when (and (plusp (test-port-destroy-failures port))
+             (member (test-port-failing-thread port)
+                     (list nil (bt:current-thread))))
+    (decf (test-port-destroy-failures port))
+    (error 'native-failure)))
 
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port test-port) (entry test-entry) width height)

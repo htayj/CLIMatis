@@ -280,6 +280,7 @@ without a normal run."
   (unless (equal (environment-value "CLIM3_PROPERTY_PLANTED") "1")
     (error "CHECK-PLANTED-DEFECTS runs only with CLIM3_PROPERTY_PLANTED=1."))
   (claim-image :planted)
+  (end-threads-that-enter-the-debugger)
   (print-run-line seed (find-budget :quick))
   (let* ((start (get-internal-real-time))
          (suite (find-suite suite))

@@ -76,3 +76,18 @@ function and the arguments."
 (defun holding-lock-p (lock)
   "True if the current thread holds LOCK."
   (sb-thread:holding-mutex-p lock))
+
+(defun end-threads-that-enter-the-debugger ()
+  "From now on a thread other than the current one that enters the debugger says
+so on a line and ends, instead of waiting for a terminal that it never gets."
+  (let ((main (bt:current-thread))
+        (outer (sb-ext:symbol-global-value 'sb-ext:*invoke-debugger-hook*)))
+    (setf (sb-ext:symbol-global-value 'sb-ext:*invoke-debugger-hook*)
+          (lambda (condition hook)
+            (cond ((not (eq (bt:current-thread) main))
+                   (format t "~&THREAD-ENDED-IN-THE-DEBUGGER ~A: ~A~%"
+                           (bt:thread-name (bt:current-thread)) condition)
+                   (finish-output)
+                   (sb-thread:abort-thread))
+                  ((not (null outer))
+                   (funcall outer condition hook)))))))

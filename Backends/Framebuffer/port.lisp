@@ -1123,14 +1123,39 @@
     (setf (realized-p entry) t)))
 
 ;;; If the window system signals an error instead of destroying the
-;;; window, the note stays, and whoever finishes with the entry tries
-;;; again; a backend destroys what is left of a window that was destroyed
-;;; in part.
+;;; window, the entry is a debt of the port, whether it stays in the list
+;;; of the port or not.  Nothing tries again before the port is destroyed:
+;;; see DESTROY-LEFT-WINDOWS.  A backend destroys what is left of a window
+;;; that was destroyed in part.
 (defun destroy-noted (port entry)
   (clim3-runtime:without-leaving
-    (when (realized-p entry)
-      (destroy-zone-entry port entry)
-      (setf (realized-p entry) nil))))
+    (when (and (realized-p entry)
+	       (not (member entry (undestroyed port) :test #'eq)))
+      (let ((done-p nil))
+	(unwind-protect
+	     (progn
+	       (destroy-zone-entry port entry)
+	       (setf (realized-p entry) nil)
+	       (setf done-p t))
+	  (unless done-p
+	    (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+	      (push entry (undestroyed port)))))))))
+
+;;; Try once more to destroy each window that the window system could not
+;;; destroy.  If it signals again, say so and go on: the port is going.
+(defun destroy-left-windows (port)
+  (dolist (entry (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+		   (shiftf (undestroyed port) '())))
+    (handler-case
+	(progn
+	  (destroy-zone-entry port entry)
+	  (setf (realized-p entry) nil))
+      (error (condition)
+	(handler-case
+	    (format *error-output*
+		    "~&The window of ~s could not be destroyed: ~a~%"
+		    (zone entry) condition)
+	  (error () nil))))))
 
 ;;; Return true if no other entry of PORT has the zone of ENTRY.  Code that
 ;;; ran while the zone was being connected can have disconnected it and
@@ -1165,15 +1190,23 @@
 ;;; runs, no thread takes a request to close that window, also not the
 ;;; thread itself in an event loop that the handler runs; its other events
 ;;; are handled as always.  The request is settled, and is out of the
-;;; mailbox, when the thread disconnects the window, when a handler
-;;; refuses with CONTINUE, or where the handlers are left in any other
-;;; way, which counts as a refusal: a transfer of control, or the end of
-;;; the thread, whose window then goes for that reason.  The requests to
-;;; close the window that arrive while a handler runs are part of the one
-;;; that is being decided; one that arrives later is a new request.
+;;; mailbox, when the thread disconnects the window, or else when the
+;;; thread is done with the event, in HANDLE-NEXT-EVENT: a handler has
+;;; refused with CONTINUE, or control has left anywhere between the taking
+;;; of the request and the disconnecting of the window, by a transfer of
+;;; control or because the thread is being ended, which all count as a
+;;; refusal.  The requests to close the window that arrive while a handler
+;;; runs are part of the one that is being decided; one that arrives later
+;;; is a new request.
 
 ;;; The entries whose request to close the current thread is deciding.
 (defvar *deciding* '())
+
+;;; While the current thread takes an event in HANDLE-NEXT-EVENT, a list
+;;; of the port and the entries whose request to close the thread has
+;;; reserved there; else NIL, so also for whatever code runs between the
+;;; taking and the end of the handler, on this port or another.
+(defvar *close-frame* nil)
 
 ;;; The caller holds the lock.
 (defun close-of-entry-p (port entry event)
@@ -1189,10 +1222,12 @@
       (setf (reserved-close entry) nil)
       (setf (decider entry) nil))))
 
-;;; With the lock: EVENT is put to the current thread.
+;;; With the lock: EVENT is put to the current thread, which is in
+;;; HANDLE-NEXT-EVENT.
 (defun reserve-close (entry event)
   (setf (reserved-close entry) event)
-  (setf (decider entry) (bt:current-thread)))
+  (setf (decider entry) (bt:current-thread))
+  (push entry (rest *close-frame*)))
 
 ;;; In one step: the request that was put to the current thread for ENTRY
 ;;; is settled.
@@ -1203,32 +1238,23 @@
 
 ;;; In one step: the handlers of the current thread have been asked about
 ;;; ENTRY.  The requests to close it that have arrived meanwhile are part
-;;; of the one that was decided.  If LEFT-P is true, the handlers were left
-;;; by a transfer of control, or because the thread is being ended, which
-;;; is a refusal: the request is settled.
-(defun end-deciding (port entry left-p)
+;;; of the one that was decided.
+(defun end-deciding (port entry)
   (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
     (let ((reserved (reserved-close entry)))
       (clim3-port:delete-records-if
        (clim3-ext:event-queue port)
        (lambda (event)
 	 (and (not (eq event reserved))
-	      (close-of-entry-p port entry event)))))
-    (when (and left-p
-	       (eq (decider entry) (bt:current-thread))
-	       (not (member entry *deciding* :test #'eq)))
-      (forget-reservation port entry))))
+	      (close-of-entry-p port entry event)))))))
 
 ;;; Call FUNCTION, which asks the handlers of the current thread whether
 ;;; the window of ENTRY is to be closed.
 (defun call-deciding (port entry function)
-  (let ((left-p t))
-    (unwind-protect
-	 (multiple-value-prog1
-	     (let ((*deciding* (cons entry *deciding*)))
-	       (funcall function))
-	   (setf left-p nil))
-      (end-deciding port entry left-p))))
+  (unwind-protect
+       (let ((*deciding* (cons entry *deciding*)))
+	 (funcall function))
+    (end-deciding port entry)))
 
 ;;; In one step: ENTRY is being disconnected by the current thread, and is
 ;;; out of the list of PORT, so no event is dispatched to it any more.
@@ -1369,11 +1395,10 @@
       (call-deciding port entry
 		     (lambda ()
 		       (signal condition :zone zone :port port)))
-      (if (still-to-close-p port entry)
-	  (clim3:disconnect zone port)
-	  (settle-close port entry))
-      (abort))
-    (settle-close port entry)))
+      (transition :decided)
+      (when (still-to-close-p port entry)
+	(clim3:disconnect zone port))
+      (abort))))
 
 ;;; Close the connection to the display server, if there is one.  No zone
 ;;; is connected to PORT any more.
@@ -1474,6 +1499,7 @@
 		      ;; The connection is closed and that is noted, or
 		      ;; neither.
 		      (clim3-runtime:without-leaving
+			(destroy-left-windows port)
 			(close-port port)
 			(end-destruction port)))))
 		;; If the thread leaves with the port not done, it is at it

@@ -2360,6 +2360,58 @@ gets the original function and the arguments."
       (setf clim3-framebuffer::*baton-look-seconds* look))
     (holds (session-baton-free-p baton))))
 
+;;; A thread that stands in the row and comes to wait for the baton a
+;;; second time, as code that runs where it waits can make it, would wait
+;;; behind itself.  It is told so with an error.
+(defproperty session.a-thread-does-not-wait-behind-itself
+    ((timeout-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((baton (clim3-framebuffer::make-baton))
+         (entered (bt:make-semaphore))
+         (release (bt:make-semaphore))
+         (result :none)
+         (nested-p nil)
+         (holder (bt:make-thread
+                  (lambda ()
+                    (clim3-framebuffer::take-baton baton)
+                    (bt:signal-semaphore entered)
+                    (bt:wait-on-semaphore release :timeout 20)
+                    (clim3-framebuffer::give-baton baton))
+                  :name "holder"))
+         (waiter nil))
+    (holds (bt:wait-on-semaphore entered :timeout 20))
+    (setf waiter
+          (bt:make-thread
+           (lambda ()
+             (let ((clim3-framebuffer::*transition-hook*
+                     (lambda (name)
+                       (when (and (eq name :waiting) (not nested-p))
+                         (setf nested-p t)
+                         (setf result
+                               (handler-case
+                                   (if timeout-p
+                                       (clim3-framebuffer::take-baton
+                                        baton :timeout 1/2)
+                                       (clim3-framebuffer::take-baton baton))
+                                 (error () :refused)))))))
+               (clim3-framebuffer::take-baton baton)
+               (clim3-framebuffer::give-baton baton)))
+           :name "waiter"))
+    (unwind-protect
+         (progn
+           (holds (session-wait-until (lambda () (not (eq result :none))) 3)
+                  "A thread that waits for the baton a second time does not ~
+                   come back.")
+           (holds (eq result :refused)
+                  "It was not refused: ~s" result))
+      (bt:signal-semaphore release)
+      (join-thread-quietly holder 20)
+      (unless (session-wait-until
+               (lambda () (not (bt:thread-alive-p waiter))) 5)
+        (kill-thread waiter)
+        (join-thread-quietly waiter 20)))
+    (holds (session-baton-free-p baton))))
+
 ;;; The times after which a waiting thread looks again are long.  It is
 ;;; woken when it is its turn all the same.
 (defproperty session.a-thread-that-waits-is-woken-for-its-turn
@@ -3215,7 +3267,8 @@ gets the original function and the arguments."
         (timer nil)
         (client (make-instance 'session-timer-client :function #'identity))
         (connecter nil)
-        (destroyer nil))
+        (destroyer nil)
+        (listed-p nil))
     (flet ((send ()
              (clim3-ext:post-event port (list :call nil #'identity))
              (setf timer (clim3:schedule client 3600 :port port))))
@@ -3227,7 +3280,9 @@ gets the original function and the arguments."
             (when (equal (bt:thread-name (bt:current-thread)) "connecter")
               (bt:signal-semaphore at-entry)
               (bt:wait-on-semaphore go-on :timeout 20))
-            (funcall original port entry))
+            (funcall original port entry)
+            (when (clim3-ext:destroyed-p port)
+              (setf listed-p t)))
           (lambda ()
             (setf connecter
                   (bt:make-thread
@@ -3256,6 +3311,8 @@ gets the original function and the arguments."
             (join-thread-quietly destroyer 20)
             (holds (eq result :refused)
                    "A window that was begun before the mark: ~s." result)
+            (holds (not listed-p)
+                   "The window was in the list of a port that is marked.")
             (holds (null (clim3-ext:parent zone)))
             (holds (eq (clim3-port:timer-cancelled-p timer) late-p)
                    "A timer is canceled only if it comes after the mark.")
@@ -3831,6 +3888,327 @@ gets the original function and the arguments."
                   updates))
       (clim3:destroy-port port))))
 
+;;; What the second reading of the repairs found.
+
+;;; A thread takes a request to close one of its windows, and control
+;;; leaves before the window is disconnected: when the event has been
+;;; taken, when it has been decoded, or when the handlers have returned.
+;;; The thread lives on and stops running the loop.  The request is settled
+;;; then, as a refusal: the thread that runs the loop next finds nothing
+;;; reserved and nothing waiting, and the window is still there.
+(defproperty session.a-close-that-was-taken-is-settled-wherever-control-leaves
+    ((place (gen-member :claimed :decoded :decided)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (gate (bt:make-semaphore))
+        (out (bt:make-semaphore))
+        (asked 0)
+        (entry nil)
+        (thread nil))
+    (unwind-protect
+         (progn
+           (setf thread
+                 (bt:make-thread
+                  (lambda ()
+                    (let ((clim3-port:*several-runners-p* t))
+                      (clim3-port:call-as-runner
+                       port
+                       (lambda ()
+                         (clim3:connect zone port)
+                         (setf entry (clim3-framebuffer::find-zone-entry
+                                      port zone))
+                         (clim3-ext:post-event port (list :close entry))
+                         (catch 'quit
+                           (let ((clim3-framebuffer::*transition-hook*
+                                   (lambda (name)
+                                     (when (eq name place)
+                                       (throw 'quit t)))))
+                             (handler-bind
+                                 ((clim3:close-requested
+                                    (lambda (condition)
+                                      (declare (ignore condition))
+                                      (incf asked))))
+                               (clim3:process-events port))))))
+                      (bt:signal-semaphore out)
+                      (bt:wait-on-semaphore gate :timeout 20)))
+                  :name "first"))
+           (holds (bt:wait-on-semaphore out :timeout 20))
+           (holds (= asked (if (eq place :decided) 1 0))
+                  "The handler was called ~d times." asked)
+           (let ((seen :none))
+             (clim3-port:call-as-runner
+              port
+              (lambda ()
+                (clim3:process-events port)
+                (setf seen
+                      (list (not (null (clim3-framebuffer::reserved-close entry)))
+                            (clim3-port::mailbox-count
+                             (clim3-ext:event-queue port))
+                            (not (null (clim3-framebuffer::find-zone-entry
+                                        port zone)))))))
+             (holds (equal seen '(nil 0 t))
+                    "After control left at ~s, of: a request is reserved, how ~
+                     many records wait, the window is there: ~s"
+                    place seen)))
+      (bt:signal-semaphore gate)
+      (unless (null thread)
+        (join-thread-quietly thread 20))
+      (clim3:destroy-port port))))
+
+;;; The window system signals an error instead of destroying a window, when
+;;; its zone is disconnected or when a connect that was left is undone.
+;;; The window is not forgotten: when the port is destroyed, it is tried
+;;; once more, and if the window system signals again, that is said and the
+;;; port is destroyed all the same.
+(defproperty session.a-window-that-could-not-be-destroyed-goes-with-the-port
+    ((way (gen-member :disconnect :roll-back))
+     (failures (gen-integer-in 1 2)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (result nil)
+        (said ""))
+    (unwind-protect
+         (progn
+           (ecase way
+             (:disconnect
+              (clim3:connect zone port)
+              (setf (test-port-destroy-failures port) failures)
+              (setf result (handler-case (progn (clim3:disconnect zone port)
+                                                :returned)
+                             (native-failure () :failed))))
+             (:roll-back
+              (let ((clim3-framebuffer::*transition-hook*
+                      (lambda (name)
+                        (when (eq name :realized)
+                          (setf (test-port-destroy-failures port) failures)
+                          (throw 'left nil)))))
+                (setf result (handler-case (catch 'left
+                                             (clim3:connect zone port)
+                                             :returned)
+                               (native-failure () :failed))))))
+           (holds (eq result :failed)
+                  "The error of the window system was not signalled: ~s." result)
+           (holds (null (clim3-framebuffer:zone-entries port)))
+           (holds (= (test-port-windows port) 1))
+           (holds (= (test-port-destroy-failures port) (1- failures))
+                  "The window system was asked again before the port was ~
+                   destroyed.")
+           (setf said (with-output-to-string (*error-output*)
+                        (holds (eq (clim3:destroy-port port) t))))
+           (holds (= (test-port-windows port) (1- failures))
+                  "After the port was destroyed, ~d windows exist."
+                  (test-port-windows port))
+           (holds (eq (not (null (search "could not be destroyed" said)))
+                      (= failures 2))
+                  "What was said: ~s" said)
+           (holds (zerop (test-port-destroy-failures port)))
+           (holds (null (test-port-problems port)))
+           (holds-nothing-left port))
+      (setf (test-port-destroy-failures port) 0)
+      (clim3:destroy-port port))))
+
+(defclass session-leaving-zone (clim3:opaque)
+  ((%function :initarg :function :reader leaving-function)))
+
+(defmethod clim3-ext:note-disconnected :after
+    ((zone session-leaving-zone) port)
+  (declare (ignore port))
+  (funcall (leaving-function zone)))
+
+;;; A thread takes an event for the window of a thread that has ended, and
+;;; so disconnects that window, which runs code of the client.  That code
+;;; moves the zone of a timer that is due into a window of the thread.  The
+;;; event of the timer is the next that the thread takes, in the same look.
+(defproperty session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed
+    ((calls (gen-integer-in 0 1)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (mover (make-session-runner port))
+         (other (make-session-runner port))
+         (noted '())
+         (taken :none)
+         (timer nil)
+         (parked (bt:make-semaphore))
+         (hold (bt:make-semaphore))
+         (zone (make-session-timer-zone
+                (lambda (tag)
+                  (push (list tag (bt:current-thread)) noted))))
+         (leaving (make-instance 'session-leaving-zone
+                    :color (aref *zone-colors* 0)
+                    :function
+                    (lambda ()
+                      (setf (clim3:children (session-runner-zone other)) nil)
+                      (setf (clim3:children (session-runner-zone mover))
+                            zone)))))
+    (unwind-protect
+         (progn
+           ;; The other thread is in a handler too, so that it is not the
+           ;; one that disconnects the window.
+           (post-to-runner
+            port other
+            (lambda ()
+              (bt:signal-semaphore parked)
+              (clim3:with-baton-released (port)
+                (bt:wait-on-semaphore hold :timeout 20))))
+           (holds (bt:wait-on-semaphore parked :timeout 20))
+           (post-to-runner
+            port mover
+            (lambda ()
+              ;; A thread connects a window and ends while this one is in
+              ;; a handler, so nobody has disconnected the window yet.
+              (clim3:with-baton-released (port)
+                (join-thread-quietly
+                 (bt:make-thread
+                  (lambda ()
+                    (let ((clim3-port:*several-runners-p* t))
+                      (clim3-port:call-as-runner
+                       port (lambda () (clim3:connect leaving port)))))
+                  :name "gone")
+                 20))
+              (setf (clim3:children (session-runner-zone other)) zone)
+              (dotimes (i (1+ calls))
+                (clim3-ext:post-event
+                 port (list :call
+                            (clim3-framebuffer::find-zone-entry port leaving)
+                            (constantly nil))))
+              (setf timer (clim3:schedule zone 0 :tag :timer :port port))
+              (clim3-framebuffer::fire-due-timers port)
+              ;; Something else can be there for the thread, such as the
+              ;; answer of a font that was asked for.
+              (loop for event = (clim3-ext:next-event port)
+                    until (null event)
+                    do (clim3-framebuffer::dispatch-event port event)
+                    until (not (null noted))
+                    finally (setf taken (not (null event))))))
+           (holds (session-wait-until (lambda () (not (eq taken :none))) 20))
+           (holds (eq taken t)
+                  "The look that closed the window found nothing more.")
+           (holds (equal noted
+                         (list (list :timer (session-runner-thread mover))))
+                  "Who handled the event of the timer: ~s" noted))
+      (bt:signal-semaphore hold)
+      (unless (null timer)
+        (clim3:cancel timer))
+      (end-session-runner port mover)
+      (end-session-runner port other)
+      (clim3:destroy-port port))))
+
+;;; The frame that owns a reserved request to close is in force only while
+;;; an event is taken, and it settles every request that it has reserved.
+
+;;; A handler of a request to close takes the next event by itself, which
+;;; is a request to close another window of the thread, on the same port or
+;;; on another one, and then leaves.  The request that the handler took is
+;;; an event like any other for it, and the one that was being decided is
+;;; settled.
+(defproperty session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved
+    ((other-port-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (second-port (if other-port-p (clim3:make-port :test) port))
+         (first (clim3:wrap))
+         (second (clim3:wrap))
+         (taken :none)
+         (seen nil))
+    (unwind-protect
+         (let ((clim3-port:*several-runners-p* t))
+           (clim3-port:call-as-runner
+            port
+            (lambda ()
+              (clim3-port:call-as-runner
+               second-port
+               (lambda ()
+                 (clim3:connect first port)
+                 (clim3:connect second second-port)
+                 (let ((first-entry
+                         (clim3-framebuffer::find-zone-entry port first))
+                       (second-entry
+                         (clim3-framebuffer::find-zone-entry second-port
+                                                             second)))
+                   (clim3-ext:post-event port (list :close first-entry))
+                   (clim3-ext:post-event second-port
+                                         (list :close second-entry))
+                   (catch 'quit
+                     (handler-bind
+                         ((clim3:close-requested
+                            (lambda (condition)
+                              (declare (ignore condition))
+                              (setf taken
+                                    (first (clim3-ext:next-event second-port)))
+                              (throw 'quit t))))
+                       (clim3:process-events port)))
+                   (setf seen
+                         (list (not (null (clim3-framebuffer::reserved-close
+                                           first-entry)))
+                               (not (null (clim3-framebuffer::reserved-close
+                                           second-entry)))
+                               (clim3-port::mailbox-count
+                                (clim3-ext:event-queue port))
+                               (clim3-port::mailbox-count
+                                (clim3-ext:event-queue second-port)))))))))
+           (holds (eq taken :close)
+                  "The handler took ~s." taken)
+           (holds (equal seen '(nil nil 0 0))
+                  "Of: the first window has a reserved request, the second ~
+                   has one, how many records wait in the first mailbox, in ~
+                   the second: ~s"
+                  seen))
+      (clim3:destroy-port port)
+      (clim3:destroy-port second-port))))
+
+;;; A request to close is taken and then dropped where it is decoded.  It
+;;; is settled there, and the request for another window that the thread
+;;; takes next is put to it as always.
+(defproperty session.a-close-that-is-dropped-where-it-is-decoded-is-settled
+    ((way (gen-member :return :throw)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (first (clim3:wrap))
+        (second (clim3:wrap))
+        (asked '())
+        (seen nil))
+    (unwind-protect
+         (let ((clim3-port:*several-runners-p* t))
+           (clim3-port:call-as-runner
+            port
+            (lambda ()
+              (clim3:connect first port)
+              (clim3:connect second port)
+              (let ((first-entry (clim3-framebuffer::find-zone-entry port first))
+                    (second-entry
+                      (clim3-framebuffer::find-zone-entry port second)))
+                (setf (test-port-decode-hook port)
+                      (lambda (event)
+                        (if (eq (second event) first-entry) :drop nil)))
+                (clim3-ext:post-event port (list :close first-entry))
+                (clim3-ext:post-event port (list :close second-entry))
+                (catch 'quit
+                  (handler-bind
+                      ((clim3:close-requested
+                         (lambda (condition)
+                           (push (clim3:zone condition) asked)
+                           (if (eq way :throw)
+                               (throw 'quit t)
+                               (continue condition)))))
+                    (clim3:process-events port)))
+                (setf (test-port-decode-hook port) nil)
+                (setf seen
+                      (list (not (null (clim3-framebuffer::reserved-close
+                                        first-entry)))
+                            (not (null (clim3-framebuffer::reserved-close
+                                        second-entry)))
+                            (clim3-port::mailbox-count
+                             (clim3-ext:event-queue port)))))))
+           (holds (equal asked (list second))
+                  "The handlers were asked about ~d windows." (length asked))
+           (holds (equal seen '(nil nil 0))
+                  "Of: the first window has a reserved request, the second ~
+                   has one, how many records wait: ~s"
+                  seen))
+      (clim3:destroy-port port))))
+
 ;;; What becomes of each record.
 ;;;
 ;;; Every record that is put into the mailbox of a port gets exactly one
@@ -4062,6 +4440,7 @@ were doing."
     (:started (eq scene :calls))
     ((:destroying :drained :leaving) (eq scene :destroy))
     (:detached (member scene '(:disconnect :destroy)))
+    (:decided nil)
     (:waiting nil)
     (t t)))
 

@@ -36,6 +36,9 @@
    ;; NIL, :DRAINING while the port is being destroyed, then :DONE; and
    ;; the thread that does it.  They change with the lock of the mailbox.
    (%destroy-stage :initform nil :accessor destroy-stage)
+   ;; The entries whose window the window system could not destroy, in the
+   ;; list of the port or not.  It changes with the lock of the mailbox.
+   (%undestroyed :initform '() :accessor undestroyed)
    (%destroyer :initform nil :accessor destroyer)
    ;; See baton.lisp.  It shares the lock of the mailbox of the port.
    (%baton :reader baton)

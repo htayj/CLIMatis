@@ -229,9 +229,12 @@ or the error that it signals."
     (bt:wait-on-semaphore (loop-runner-done runner))
     result))
 
+;;; On Clozure CL, BT:JOIN-THREAD can return a moment before the thread
+;;; counts as ended, and what the library does for a thread that has ended
+;;; goes by the latter.
 (defun end-loop-runner (runner)
   (bt:signal-semaphore (loop-runner-wake runner))
-  (bt:join-thread (loop-runner-thread runner)))
+  (join-thread-quietly (loop-runner-thread runner)))
 
 (defun window-owner (port zone)
   (let ((entry (find zone (clim3-framebuffer:zone-entries port)

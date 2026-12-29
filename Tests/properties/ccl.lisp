@@ -107,3 +107,6 @@ function and the arguments."
 (defun holding-lock-p (lock)
   (declare (ignore lock))
   t)
+
+(defun end-threads-that-enter-the-debugger ()
+  nil)

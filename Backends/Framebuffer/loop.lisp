@@ -73,8 +73,9 @@
 ;;; TAKE-EVENT.  Every other event for a window of another thread stays.
 ;;;
 ;;; A request to close a window of the thread itself is reserved if
-;;; TAKE-P is true: see RESERVE-CLOSE.  A request that is reserved, and any
-;;; other one for a window whose request the thread is deciding, stays.
+;;; TAKE-P is true and the thread is in HANDLE-NEXT-EVENT: see
+;;; RESERVE-CLOSE.  Any request for a window that has a reserved one, or
+;;; whose request the thread is deciding, stays.
 ;;; The event of a timer for such a window is also reserved if TAKE-P is
 ;;; true: see TAKE-FIRING.
 ;;;
@@ -97,10 +98,12 @@
 		     (cond ((timer-event-p event)
 			    (if take-p :reserve :take))
 			   ((not (close-event-p event)) :take)
-			   ((or (eq event (reserved-close entry))
+			   ((or (not (null (reserved-close entry)))
 				(member entry *deciding* :test #'eq))
 			    :leave)
-			   ((not take-p) :take)
+			   ;; Without a frame that settles it, the request is
+			   ;; an event like any other.
+			   ((or (not take-p) (null *close-frame*)) :take)
 			   (t (reserve-close entry event)
 			      :reserve)))
 		    ;; The event is the reason to disconnect the window.
@@ -184,21 +187,34 @@
 ;;; An event that it takes for a window of another thread is the reason to
 ;;; disconnect that window.  The current thread has the baton.
 (defun take-event (port)
-  (retarget-firings port)
   (loop with thread = (bt:current-thread)
 	with claim = (claim-function port t)
-	for raw = (clim3-port:mailbox-pop (clim3-ext:event-queue port)
-					  :claim claim)
+	;; The frame is in force for the taking only: what runs below, to
+	;; decode an event or to disconnect a window, can take events itself.
+	with frame = (if (eq (first *close-frame*) port) *close-frame* nil)
+	with *close-frame* = nil
+	;; Before each look, because to disconnect the window of another
+	;; thread runs code of clients, which can move zones.
+	for raw = (progn
+		    (retarget-firings port)
+		    (let ((*close-frame* frame))
+		      (clim3-port:mailbox-pop (clim3-ext:event-queue port)
+					      :claim claim)))
 	until (null raw)
-	do (if (timer-event-p raw)
+	do (transition :claimed)
+	   (if (timer-event-p raw)
 	       (let ((call (take-firing port thread raw)))
 		 (unless (null call)
 		   (return call)))
 	       (let* ((entry (event-entry port raw))
 		      (owner (entry-owner entry))
 		      (decoded (decode-event port raw)))
+		 (transition :decoded)
 		 (cond ((null decoded)
-			nil)
+			;; A request to close that is dropped here is over.
+			(when (and (typep entry 'zone-entry)
+				   (eq (reserved-close entry) raw))
+			  (settle-close port entry)))
 		       ((or (null owner) (eq owner thread))
 			(return decoded))
 		       (t
@@ -292,14 +308,30 @@
 	(:lost
 	 (handle-close-request entry 'clim3:connection-lost))))))
 
-;;; Handle the oldest event of PORT.  Return false if there is none.
+;;; Handle the oldest event of PORT that is for the current thread.  Return
+;;; false if there is none.
+;;;
+;;; This is the one frame that owns a request to close that the thread
+;;; reserves when it takes it: wherever control leaves between the taking
+;;; and the disconnecting of the window, the request is settled here, which
+;;; is a refusal if the window is still there.  It is not put to the thread
+;;; again: what has thrown once would throw in every turn and hold up
+;;; everything else.
+(defun handle-next-event (port)
+  (let ((frame (list port)))
+    (unwind-protect
+	 (let ((event (let ((*close-frame* frame))
+			(clim3-ext:next-event port))))
+	   (cond ((null event)
+		  nil)
+		 (t
+		  (dispatch-event port event)
+		  t)))
+      (dolist (entry (rest frame))
+	(settle-close port entry)))))
+
 (defun call-posted-function (port)
-  (let ((event (clim3-ext:next-event port)))
-    (cond ((null event)
-	   nil)
-	  (t
-	   (dispatch-event port event)
-	   t))))
+  (handle-next-event port))
 
 ;;; Return true if the window of ENTRY is gone because the connection to
 ;;; the window system was lost.
@@ -406,10 +438,10 @@
 ;;; reserved, is settled.  WINDOW is what FIRING-WINDOW returns for the
 ;;; timer now.  If the event has left the mailbox meanwhile, nothing
 ;;; happens.  If the zone is not connected, the timer is cancelled.  If the
-;;; zone is in another window now, the event is for that window from now
-;;; on, at the place where it is, so it overtakes nothing.  If the window
-;;; belongs to another thread now, the event stays.  Otherwise the event is
-;;; out of the mailbox; return true then, and only then.
+;;; window belongs to another thread, the event stays.  Otherwise the event
+;;; is out of the mailbox; return true then, and only then.  The event is
+;;; for the window in which the zone is: see RETARGET-FIRINGS, which
+;;; TAKE-EVENT calls before it takes an event.
 (defun settle-firing (port event window)
   (let ((mailbox (clim3-ext:event-queue port)))
     (clim3-port:with-mailbox-locked (mailbox)
@@ -417,10 +449,6 @@
 	     nil)
 	    ((eq window :none)
 	     (clim3-port:cancel-timer mailbox (third event))
-	     nil)
-	    ((not (eq window (second event)))
-	     (setf (second event) window)
-	     (clim3-port:wake-waiters mailbox)
 	     nil)
 	    ((not (own-entry-p window))
 	     nil)
@@ -501,10 +529,8 @@
     (fire-due-timers port)
     (loop with deadline = (+ (get-internal-real-time)
 			     (* *batch-seconds* internal-time-units-per-second))
-	  for event = (clim3-ext:next-event port)
-	  until (null event)
+	  while (handle-next-event port)
 	  do (incf count)
-	     (dispatch-event port event)
 	     (setf (last-poll port) (get-internal-real-time))
 	  until (>= (last-poll port) deadline))
     ;; The thread has given the baton when it waited above, and it stands
