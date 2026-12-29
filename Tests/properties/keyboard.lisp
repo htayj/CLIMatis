@@ -1024,14 +1024,75 @@ value is a list of where the presentations start.  One of them has two words its
           (5am:is (= end (first sign)))
           (5am:is (< start (third sign))))))))
 
+;;; A presentation of several lines whose first line is SHIFT units above the window.
+(defun sign-of-shifted-lines (shift)
+  "The middle row of the label, and the height of a line."
+  (let* ((paragraph (clim3:paragraph '()))
+         (stream (clim3:make-text-output-stream paragraph)))
+    (clim3:with-output-as-presentation (stream 1 :type 'integer :wrap t)
+      (write-string "oooo oooo oooo oooo oooo oooo oooo oooo" stream))
+    (finish-output stream)
+    (let* ((clim3-ext:*command-table* (probe-table))
+           (clim3-ext:*input-context* (nested-contexts 'integer))
+           (lines (clim3:brick 180 200 paragraph))
+           (window (clim3:window (clim3:bboard* lines))))
+      (setf (clim3:vpos lines) (- shift))
+      (with-window (entry window 180 200)
+        (clim3-framebuffer:update-entry entry)
+        (show-hints entry)
+        (clim3-framebuffer:update-entry entry)
+        (destructuring-bind (left top right bottom)
+            (first (sign-areas (clim3-framebuffer:port entry)))
+          (declare (ignore left right))
+          (values (floor (+ top bottom) 2)
+                  (nth-value 2 (clim3-ext:paragraph-index-position paragraph 0))))))))
+
+(5am:test (keyboard.a-hint-is-at-a-line-that-is-not-cut-off
+           :suite :clim3.properties.keyboard)
+  (multiple-value-bind (middle height) (sign-of-shifted-lines 0)
+    (5am:is (< 0 middle height)))
+  (multiple-value-bind (middle height) (sign-of-shifted-lines 10)
+    (5am:is (< (- height 10) middle (- (* 2 height) 10)))))
+
+(5am:test (keyboard.hints-before-the-layout :suite :clim3.properties.keyboard)
+  "A text that has been taken out and put back has a size, but no sprawls."
+  (let* ((text (clim3-text:text "words" (clim3:text-style :free :sans :roman 12)
+                                clim3:+black+))
+         (wrap (clim3:wrap text))
+         (window (clim3:window (clim3:vbox* wrap (clim3-gadgets:text-field)))))
+    (with-window (entry window 200 60)
+      (clim3-framebuffer:update-entry entry)
+      (setf (clim3:child wrap) nil)
+      (setf (clim3:child wrap) text)
+      (show-hints entry)
+      (clim3-framebuffer:update-entry entry)
+      (5am:is (= 1 (length (sign-areas (clim3-framebuffer:port entry))))))))
+
+(5am:test (keyboard.only-the-lines-in-view-are-read :suite :clim3.properties.keyboard)
+  (let* ((paragraph (clim3:paragraph (format nil "~{~A~^ ~}" (loop for i below 60 collect i))))
+         (window (clim3:window (clim3:brick 80 400 paragraph))))
+    (with-window (entry window 80 400)
+      (clim3-framebuffer:update-entry entry)
+      (let ((all (clim3-ext:areas-to-read paragraph)))
+        (5am:is (= 60 (length all)))
+        (loop for first below 200 by 7
+              do (loop for end from (1+ first) below 220 by 13
+                       do (5am:is (equalp (remove-if-not
+                                           (lambda (area)
+                                             (and (< (second area) end)
+                                                  (> (+ (second area) (fourth area)) first)))
+                                           all)
+                                          (let ((clim3-ext:*rows-in-view* (list first end)))
+                                            (clim3-ext:areas-to-read paragraph))))))))))
+
 (5am:test (keyboard.a-zone-says-what-is-to-be-read :suite :clim3.properties.keyboard)
-  (flet ((sign (areas)
+  (flet ((sign (areas &optional (hpos 100))
            (let* ((clim3-ext:*command-table* (probe-table))
                   (clim3-ext:*input-context* (nested-contexts 'integer))
                   (object (clim3:present 100000 :type 'integer))
                   (window (clim3:window (make-instance 'painted-words
                                           :areas areas :children (list object)))))
-             (setf (clim3:hpos object) 100 (clim3:vpos object) 40)
+             (setf (clim3:hpos object) hpos (clim3:vpos object) 40)
              (with-window (entry window 300 100)
                (show-hints entry)
                (clim3-framebuffer:update-entry entry)
@@ -1040,7 +1101,9 @@ value is a list of where the presentations start.  One of them has two words its
     ;; a word on another line.
     (5am:is (= 100 (third (sign '()))))
     (5am:is (= 96 (first (sign '((50 40 46 16))))))
-    (5am:is (= 100 (third (sign '((50 10 200 16))))))))
+    (5am:is (= 100 (third (sign '((50 10 200 16))))))
+    ;; There is no room at the edge of the window.
+    (5am:is (<= (third (sign '((250 40 42 16)) 296)) 300))))
 
 (defproperty keyboard.a-hint-is-in-the-row-of-its-zone
     ((rows (gen-integer-in 2 10)) (height (gen-integer-in 20 36)))
