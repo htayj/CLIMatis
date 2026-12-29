@@ -6655,6 +6655,19 @@
                     (null (clim3-framebuffer::find-runner
                            port (bt:current-thread)))))))
 
+(define-planted-defect session.the-event-of-a-timer-is-taken-and-not-delivered
+    (:suite :clim3.properties.session :function clim3-framebuffer::take-firing)
+  (lambda (port thread event)
+    (call-original port thread event)
+    nil))
+
+(define-planted-defect session.a-move-is-taken-and-not-handled
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::dispatch-event)
+  (lambda (port event)
+    (unless (eq (first event) :motion)
+      (call-original port event))))
+
 (define-planted-defect session.a-window-that-could-not-be-destroyed-is-forgotten
     (:suite :clim3.properties.session
      :function clim3-framebuffer::destroy-left-windows)

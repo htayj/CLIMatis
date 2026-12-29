@@ -4732,6 +4732,7 @@
   moves.cut-units-keep-their-pixels
   (:button 2) nil 1 (2 0) (0 13) (4 -4 6 312) (6 232 2 170))
 
+
 (define-regression modal.frames-can-be-noted.once
   modal.frames-can-be-noted
   0 1)
@@ -6839,6 +6840,162 @@
 (define-regression session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed.two-calls
   session.a-timer-follows-a-zone-that-moved-while-a-window-was-closed 1)
 
+(define-regression session.every-record-has-one-outcome.waiting-calls-deadline
+  session.every-record-has-one-outcome :waiting :deadline :calls 1)
+
+(define-regression session.every-record-has-one-outcome.entered-timer-deadline
+  session.every-record-has-one-outcome :entered :deadline :timer 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-deadline
+  session.every-record-has-one-outcome :registered :deadline :close 1)
+
+(define-regression session.every-record-has-one-outcome.given-calls-deadline
+  session.every-record-has-one-outcome :given :deadline :calls 1)
+
+(define-regression session.every-record-has-one-outcome.taken-disconnect-deadline
+  session.every-record-has-one-outcome :taken :deadline :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.leaving-destroy-deadline
+  session.every-record-has-one-outcome :leaving :deadline :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-calls-destroy
+  session.every-record-has-one-outcome :waiting :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-again-calls-destroy
+  session.every-record-has-one-outcome :waiting :destroy :calls 3)
+
+(define-regression session.every-record-has-one-outcome.entered-calls-destroy
+  session.every-record-has-one-outcome :entered :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-destroy
+  session.every-record-has-one-outcome :registered :destroy :close 1)
+
+(define-regression session.every-record-has-one-outcome.published-calls-destroy
+  session.every-record-has-one-outcome :published :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.realized-timer-destroy-2
+  session.every-record-has-one-outcome :realized :destroy :timer 2)
+
+(define-regression session.every-record-has-one-outcome.given-calls-destroy
+  session.every-record-has-one-outcome :given :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.waited-disconnect-destroy
+  session.every-record-has-one-outcome :waited :destroy :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.started-calls-destroy
+  session.every-record-has-one-outcome :started :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-destroy
+  session.every-record-has-one-outcome :detached :destroy :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.destroying-destroy-destroy
+  session.every-record-has-one-outcome :destroying :destroy :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.drained-destroy-destroy
+  session.every-record-has-one-outcome :drained :destroy :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.leaving-destroy-destroy
+  session.every-record-has-one-outcome :leaving :destroy :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-calls-debugger
+  session.every-record-has-one-outcome :waiting :debugger :calls 1)
+
+(define-regression session.every-record-has-one-outcome.registered-timer-debugger
+  session.every-record-has-one-outcome :registered :debugger :timer 1)
+
+(define-regression session.every-record-has-one-outcome.before-giving-close-debugger
+  session.every-record-has-one-outcome :before-giving :debugger :close 1)
+
+(define-regression session.every-record-has-one-outcome.given-calls-debugger
+  session.every-record-has-one-outcome :given :debugger :calls 1)
+
+(define-regression session.every-record-has-one-outcome.taken-timer-debugger
+  session.every-record-has-one-outcome :taken :debugger :timer 1)
+
+(define-regression session.every-record-has-one-outcome.started-calls-debugger
+  session.every-record-has-one-outcome :started :debugger :calls 1)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-debugger
+  session.every-record-has-one-outcome :detached :debugger :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.published-calls-debugger-2
+  session.every-record-has-one-outcome :published :debugger :calls 2)
+
+(define-regression session.every-record-has-one-outcome.waiting-calls-kill
+  session.every-record-has-one-outcome :waiting :kill :calls 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-close-throw
+  session.every-record-has-one-outcome :waiting :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-calls-continue
+  session.every-record-has-one-outcome :waiting :continue :calls 1)
+
+(define-regression session.every-record-has-one-outcome.decided-close-throw
+  session.every-record-has-one-outcome :decided :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.decided-close-kill
+  session.every-record-has-one-outcome :decided :kill :close 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-close-throw
+  session.every-record-has-one-outcome :claimed :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-close-throw
+  session.every-record-has-one-outcome :decoded :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-calls-throw
+  session.every-record-has-one-outcome :claimed :throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-timer-kill-2
+  session.every-record-has-one-outcome :decoded :kill :timer 2)
+
+(define-regression session.every-record-has-one-outcome.claimed-calls-deadline-2
+  session.every-record-has-one-outcome :claimed :deadline :calls 2)
+
+(define-regression session.every-record-has-one-outcome.decided-close-debugger
+  session.every-record-has-one-outcome :decided :debugger :close 1)
+
+(define-regression session.every-record-has-one-outcome.registered-disconnect-native
+  session.every-record-has-one-outcome :registered :native :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-native
+  session.every-record-has-one-outcome :registered :native :close 1)
+
+(define-regression session.every-record-has-one-outcome.registered-destroy-native
+  session.every-record-has-one-outcome :registered :native :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.published-disconnect-native
+  session.every-record-has-one-outcome :published :native :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.realized-calls-native-throw
+  session.every-record-has-one-outcome :realized :native-throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.realized-close-native-throw-2
+  session.every-record-has-one-outcome :realized :native-throw :close 2)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-native-throw
+  session.every-record-has-one-outcome :detached :native-throw :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-calls-destroy
+  session.every-record-has-one-outcome :claimed :destroy :calls 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-close-destroy
+  session.every-record-has-one-outcome :decoded :destroy :close 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-one-close-throw
+  session.every-record-has-one-outcome :claimed :throw :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-one-close-throw
+  session.every-record-has-one-outcome :decoded :throw :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.decided-one-close-throw
+  session.every-record-has-one-outcome :decided :throw :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.decided-one-close-kill
+  session.every-record-has-one-outcome :decided :kill :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.claimed-calls-debugger
+  session.every-record-has-one-outcome :claimed :debugger :calls 1)
+
 (define-regression session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved.same-port
   session.a-handler-that-takes-a-close-itself-leaves-nothing-reserved nil)
 
@@ -6856,3 +7013,9 @@
 
 (define-regression session.a-thread-does-not-wait-behind-itself.for-a-time
   session.a-thread-does-not-wait-behind-itself t)
+
+(define-regression session.every-record-has-one-outcome.claimed-one-close-kill
+  session.every-record-has-one-outcome :claimed :kill :one-close 1)
+
+(define-regression session.every-record-has-one-outcome.decoded-one-close-kill
+  session.every-record-has-one-outcome :decoded :kill :one-close 1)

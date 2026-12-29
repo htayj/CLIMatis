@@ -108,5 +108,13 @@ function and the arguments."
   (declare (ignore lock))
   t)
 
+(defun expire-deadline-in (seconds)
+  (declare (ignore seconds))
+  nil)
+
+(defun thread-backtrace (thread)
+  (declare (ignore thread))
+  "")
+
 (defun end-threads-that-enter-the-debugger ()
   nil)

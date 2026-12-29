@@ -77,6 +77,28 @@ function and the arguments."
   "True if the current thread holds LOCK."
   (sb-thread:holding-mutex-p lock))
 
+(defun expire-deadline-in (seconds)
+  "The deadline that is in force here expires SECONDS from now instead."
+  (handler-bind ((sb-sys:deadline-timeout
+                   (lambda (condition)
+                     (sb-sys:defer-deadline seconds condition))))
+    (sb-sys:signal-deadline)))
+
+(defun thread-backtrace (thread)
+  "What THREAD waits for and what it is doing, as a string."
+  (let ((text nil))
+    (handler-case
+        (sb-thread:interrupt-thread
+         thread
+         (lambda ()
+           (setf text (with-output-to-string (stream)
+                        (sb-debug:print-backtrace :count 45 :stream stream)))))
+      (error () nil))
+    (loop repeat 100 until text do (sleep 1/100))
+    (format nil "it waits for ~s~%~a"
+            (sb-thread::thread-waiting-for thread)
+            (or text "it does not answer"))))
+
 (defun end-threads-that-enter-the-debugger ()
   "From now on a thread other than the current one that enters the debugger says
 so on a line and ends, instead of waiting for a terminal that it never gets."
