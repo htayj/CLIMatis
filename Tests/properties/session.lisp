@@ -1283,8 +1283,14 @@ the thread is ended then."
       (end-session-runner port other)
       (clim3:destroy-port port))))
 
+;;; The log of what becomes of the records of a port, if one is kept, and
+;;; the record that the current thread is handling: see CALL-WITH-RECORD-LOG.
+(defvar *record-log* nil)
+
+(defvar *handled-record* nil)
+
 ;;; A zone and an object that call a function with the tag of each event of
-;;; their timers.
+;;; their timers.  Each call is noted in the log, with the client.
 (defclass session-timer-zone (clim3:opaque)
   ((%function :initarg :function :reader timer-function)))
 
@@ -1292,9 +1298,11 @@ the thread is ended then."
   ((%function :initarg :function :reader timer-function)))
 
 (defmethod clim3:handle-event ((zone session-timer-zone) (event clim3:timer-event))
+  (note-callback zone)
   (funcall (timer-function zone) (clim3:event-tag event)))
 
 (defmethod clim3:handle-event ((client session-timer-client) (event clim3:timer-event))
+  (note-callback client)
   (funcall (timer-function client) (clim3:event-tag event)))
 
 (defun make-session-timer-zone (function)
@@ -4673,18 +4681,27 @@ gets the original function and the arguments."
   ;; The calls of the test, whose function notes that it has run.
   (calls '()))
 
-(defvar *record-log* nil)
-
 ;;; Why the current thread takes records out of the list, if that is known
 ;;; where it happens.
 (defvar *record-reason* nil)
 
-;;; The record that the current thread is handling.
-(defvar *handled-record* nil)
-
 (defun note-record (log event what &optional more)
   (bt:with-lock-held ((record-log-lock log))
     (push (list event what (bt:current-thread) more) (record-log-notes log))))
+
+;;; The code of a client itself, not what calls it, notes that it runs for
+;;; the record that its thread is handling: the handler of a timer with
+;;; its client, and a handler of CLOSE-REQUESTED with the zone that it is
+;;; asked about.
+(defun note-callback (client)
+  (let ((log *record-log*))
+    (unless (or (null log) (null *handled-record*))
+      (note-record log *handled-record* :ran client))))
+
+(defun note-asked (condition)
+  (let ((log *record-log*))
+    (unless (or (null log) (null *handled-record*))
+      (note-record log *handled-record* :asked (clim3:zone condition)))))
 
 (defun note-handler-ran (log)
   (unless (null *handled-record*)
@@ -4693,18 +4710,35 @@ gets the original function and the arguments."
 (defun record-close-p (event)
   (member (first event) '(:close :closed :lost)))
 
+(defun record-timer-zone (event)
+  "The zone of the timer of EVENT, or NIL if EVENT is not the event of a
+timer of a zone."
+  (if (eq (first event) :timer)
+      (let ((client (clim3-port:client (third event))))
+        (if (clim3:zone-p client) client nil))
+      nil))
+
 (defun record-entry (port event)
-  "The entry of the window of EVENT if PORT has that window, or NIL."
-  (let ((entry (second event)))
-    (if (and (typep entry 'clim3-framebuffer::zone-entry)
-             (member entry (clim3-framebuffer::zone-entries port) :test #'eq))
-        entry
-        nil)))
+  "The entry of the window of EVENT if PORT has that window, or NIL.  For
+the event of a timer of a zone it is the window in which that zone is now,
+whatever the event says."
+  (let ((zone (record-timer-zone event)))
+    (if (null zone)
+        (let ((entry (second event)))
+          (if (and (typep entry 'clim3-framebuffer::zone-entry)
+                   (member entry (clim3-framebuffer::zone-entries port)
+                           :test #'eq))
+              entry
+              nil))
+        (let ((root (values (clim3-ext:root-zone zone))))
+          (if (eq (clim3-ext:parent root) port)
+              (clim3-framebuffer::find-zone-entry port root)
+              nil)))))
 
 (defun record-target (port event token)
   "The thread that EVENT is for now, and whether its window is known.  The
 caller holds the lock of the mailbox."
-  (cond ((null (second event))
+  (cond ((and (null (second event)) (null (record-timer-zone event)))
          (values token t))
         ((null (record-entry port event))
          (values nil nil))
@@ -4825,7 +4859,10 @@ close that is put to a thread.  The caller holds the lock of the mailbox."
                                 (not (null *handled-record*)))
                        (note-record log *handled-record* :cancelled-late))
                      (funcall original port timer)))
-             (ran 'clim3-framebuffer::handle-timer-event)
+             (wrap 'clim3-framebuffer::reserve-close
+                   (lambda (original entry event)
+                     (note-record log event :reserved)
+                     (funcall original entry event)))
              (ran 'clim3-framebuffer::handle-pointer-position)
              (ran 'clim3-framebuffer::handle-close-request)
              (ran 'clim3-framebuffer::handle-destruction)
@@ -4916,6 +4953,8 @@ handle went with it."
                (ended (notes-of event :ended))
                (left (notes-of event :left))
                (ran (notes-of event :ran))
+               (asked (notes-of event :asked))
+               (reserved (notes-of event :reserved))
                (skipped (notes-of event :skipped))
                (late (notes-of event :cancelled-late))
                (close-p (record-close-p event))
@@ -5075,17 +5114,58 @@ handle went with it."
                      outcome))
             (when (and (eq outcome :closed) (null ran))
               (wrong event "is ~s though nobody was asked" outcome))
+            ;; What handles the record runs once, in the thread that has
+            ;; begun, also when that thread leaves afterwards.
+            (when (> (length ran) 1)
+              (wrong event "had its handler run ~d times" (length ran)))
+            (dolist (note ran)
+              (unless (eq (third note) starter)
+                (wrong event "was begun by ~s, and its handler ran in ~s"
+                       starter (third note))))
+            (when (eq (first event) :timer)
+              (dolist (note ran)
+                (unless (eq (fourth note) (clim3-port:client (third event)))
+                  (wrong event "is the event of a timer of ~s, and the ~
+                                handler of ~s ran"
+                         (clim3-port:client (third event)) (fourth note)))))
+            ;; A request to close whose handling ends has been put to the
+            ;; handlers, once, in the thread that it was reserved for; one
+            ;; that is left before that is refused without it.
+            (when (eq (first event) :close)
+              (when (> (length asked) 1)
+                (wrong event "was put to the handlers ~d times" (length asked)))
+              (when (and (not (null ended)) (/= (length asked) 1))
+                (wrong event "was begun by ~s and ended, and the handlers ~
+                              were asked ~d times"
+                       starter (length asked)))
+              (dolist (note asked)
+                (unless (eq (third note) starter)
+                  (wrong event "was begun by ~s, and a handler in ~s was asked"
+                         starter (third note)))
+                (unless (and (typep (second event) 'clim3-framebuffer::zone-entry)
+                             (eq (fourth note)
+                                 (clim3-framebuffer::zone (second event))))
+                  (wrong event "is for another window than the one that the ~
+                                handler was asked about")))
+              (when (> (length reserved) 1)
+                (wrong event "was reserved ~d times" (length reserved)))
+              (when (and (not (null reserved)) (not (null started))
+                         (not (eq (third (first reserved)) starter)))
+                (wrong event "was reserved by ~s and begun by ~s"
+                       (third (first reserved)) starter)))
             (push (list event outcome) outcomes))))
-      ;; What is for a thread, it takes in the order of arrival.  A
+      ;; What is for a thread, it takes in the order of arrival, and to
+      ;; reserve a request to close is to take it.  A
       ;; handler can begin later than those of records that were taken
       ;; after its own, when the thread handles events between the taking
       ;; and the handler; and what was for another thread becomes free
       ;; only when that thread has ended or runs no more.
       (let ((order (remove-if-not (lambda (note)
-                                    (and (eq (second note) :gone)
-                                         (eq (first (fourth note)) :claimed)
-                                         (eq (second (fourth note))
-                                             (third note))))
+                                    (or (eq (second note) :reserved)
+                                        (and (eq (second note) :gone)
+                                             (eq (first (fourth note)) :claimed)
+                                             (eq (second (fourth note))
+                                                 (third note)))))
                                   notes))
             (threads '()))
         (dolist (note order)
@@ -5248,6 +5328,7 @@ handle went with it."
                          errors)))
                (invoke-restart 'abort))
              (decide (condition)
+               (note-asked condition)
                (let ((restart (find-restart 'continue condition)))
                  (unless (or refused-p (null restart) (eq place :decided))
                    (setf refused-p t)

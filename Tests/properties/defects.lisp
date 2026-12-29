@@ -6739,3 +6739,18 @@
   (lambda (&rest arguments)
     (clim3-runtime:without-leaving
       (apply #'call-original arguments))))
+
+(define-planted-defect session.a-timer-is-delivered-twice
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::deliver-timer)
+  (lambda (port timer)
+    (call-original port timer)
+    (call-original port timer)))
+
+(define-planted-defect session.a-request-to-close-is-not-put-to-the-handlers
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::handle-close-request)
+  (lambda (entry &optional condition)
+    (declare (ignore entry condition))
+    (clim3-framebuffer::transition :decided)
+    nil))
