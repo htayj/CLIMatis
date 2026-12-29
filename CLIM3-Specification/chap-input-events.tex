@@ -560,7 +560,14 @@ focus, or does the same as a press on one of them.
 
 A label is to the left of its zone if there is no text in the way, so
 that the first letters can be read.  Otherwise it is at the upper left
-corner of a tall zone, and in the row of a low one.
+corner of a tall zone, and in the row of a low one.  If the zone stands
+in a text, the label keeps off the words before it, and covers the
+beginning of the zone if there is not enough room between them.  If the
+zone is narrower than the label, that covers some of what follows as
+well.  The label of a zone without children is at the first one of its
+areas to read that is in view from top to bottom, or else at the first
+one in view, so if a presentation is broken into several lines, its
+label is where it begins.
 
 No label starts another one, and none changes while the labels are
 shown.  They do not cover each other as long as there is room in the
@@ -580,6 +587,28 @@ kind.  The gesture \code{:hints} again gives everything a label.
 
 Show the labels in all windows of \code{port} that can get input.
 Return true if there is anything to click.
+
+\Defgeneric {clim3-ext:areas-to-read} {zone}
+
+Return a list of the areas in \code{zone} that there is something to
+read in, in reading order.  Each one is a list of the horizontal and
+the vertical position, the width, and the height, in units of
+\code{zone}.  Labels keep off these areas.  What the children of
+\code{zone} show does not count, because they are asked as well.  The
+port calls this function only when \code{zone} has a size and a part of
+it is in view, but \code{zone} can have changed since it was laid out.
+It is called again for each layout while labels are shown.  The default
+method returns the empty list.  There are methods for texts,
+lines, and paragraphs, so only a class that paints text itself needs
+one.
+
+\Defvar {clim3-ext:*rows-in-view*}
+
+During a call of \code{clim3-ext:areas-to-read} by the port, a list of
+the first row that is in view, in units of the zone, and the one after
+the last.  A method can leave out areas that are not between them, which
+matters for a zone with a lot of text.  The initial value is \code{nil},
+which means that everything is wanted.
 
 \Defgeneric {clim3-ext:argument-wanted-p} {}
 
@@ -810,7 +839,7 @@ uses the \code{progn} method combination.
 \Defclass {clickable}
 
 This class can be used to mix into zone classes in order to create a
-zone that is sensitive to pointer clicks.\mfigVisitClickable[-3.3cm]{}  Notice
+zone that is sensitive to pointer clicks.\mfigVisitClickable[-4.5cm]{}  Notice
 that this class is itself not a subclass of \code{zone}.  Its
 \code{handle-event} method on \code{button-press-event} handles the
 event (starting pointer capture and calling \code{button-press}) only
