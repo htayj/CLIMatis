@@ -20,11 +20,30 @@
 
 ;;; The KEYSTROKE is NIL if the key does not give any keystroke, such as
 ;;; a modifier key.
+;;;
+;;; The rest is for programs that a keystroke does not tell enough, such as
+;;; a terminal.  Each is NIL if the port does not know it.  The PHYSICAL-KEY
+;;; is the number of the key on the page for keyboards of the USB HID usage
+;;; tables.  The BASE-KEY is what the key gives without any modifier: a
+;;; character, a keyword as in a keystroke, or the name of a modifier.  The
+;;; SHIFTED-KEY is the character that it gives with the shift key alone.  The
+;;; HELD-MODIFIERS are the names of all modifiers that are in effect, also the
+;;; ones that a keystroke leaves out.
 (defclass clim3:key-event (clim3:event)
   ((%keystroke :initform nil
 	       :initarg :keystroke
 	       :reader clim3:event-keystroke)
-   (%repeat-p :initform nil :initarg :repeat-p :reader clim3:event-repeat-p)))
+   (%repeat-p :initform nil :initarg :repeat-p :reader clim3:event-repeat-p)
+   (%physical-key :initform nil
+		  :initarg :physical-key
+		  :reader clim3-ext:event-physical-key)
+   (%base-key :initform nil :initarg :base-key :reader clim3-ext:event-base-key)
+   (%shifted-key :initform nil
+		 :initarg :shifted-key
+		 :reader clim3-ext:event-shifted-key)
+   (%held-modifiers :initform '()
+		    :initarg :held-modifiers
+		    :reader clim3-ext:event-held-modifiers)))
 
 (defclass clim3:key-press-event (clim3:key-event) ())
 
@@ -34,8 +53,13 @@
 ;;; to the same zones as the ones of the keyboard.  A port only makes them
 ;;; while the zone that has the focus wants them.  See ACCEPTS-TEXT-P.
 ;;; EVENT-REPEAT-P returns true if the text is from a key that is held down.
+;;; KEY-PRESS is the event for the press of the key that gave the text, which
+;;; is not offered to anyone itself, or NIL if the text is not from one key.
 (defclass clim3:text-input-event (clim3:event)
   ((%text :initarg :text :reader clim3:event-text)
+   (%key-press :initform nil
+	       :initarg :key-press
+	       :reader clim3-ext:event-key-press)
    (%repeat-p :initform nil :initarg :repeat-p :reader clim3:event-repeat-p)))
 
 ;;; The user is composing TEXT by means of an input method, and it can

@@ -108,8 +108,8 @@
 	 (destructuring-bind (text cursor) arguments
 	   (handle-composition entry text cursor)))
 	(:key-release
-	 (destructuring-bind (key modifiers) arguments
-	   (handle-key-release entry key modifiers)))
+	 (destructuring-bind (key modifiers &rest options) arguments
+	   (apply #'handle-key-release entry key modifiers options)))
 	(:expose
 	 (update-entry entry :force t))
 	(:close

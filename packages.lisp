@@ -300,6 +300,8 @@
    #:sprawls-mixin
    #:client-mixin
    #:update-mixin
+   #:event-physical-key #:event-base-key #:event-shifted-key
+   #:event-held-modifiers #:event-key-press
    #:note-changed #:declare-changes-noted #:changes-noted-p #:methods-noted-p
    #:child-noted-p #:object-noted-p #:definition-count
    #:*check-noted-changes-p* #:change-not-noted #:change-not-noted-zone

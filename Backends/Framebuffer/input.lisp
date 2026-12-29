@@ -818,14 +818,15 @@
 
 ;;; If TEXT-FOLLOWS-P is true, then the backend also calls
 ;;; HANDLE-TEXT-INPUT if the key gives any text, so that the key press is
-;;; not needed for that.
-(defun handle-key-press (entry key-code modifiers &key repeat-p text-follows-p)
-  (let* ((event (make-key-event entry 'clim3:key-press-event
-				key-code modifiers :repeat-p repeat-p))
+;;; not needed for that.  KEY-DATA is a list of initialization arguments for
+;;; what else the backend knows about the key.
+(defun handle-key-press
+    (entry key-code modifiers &key repeat-p text-follows-p key-data)
+  (let* ((event (apply #'make-key-event entry 'clim3:key-press-event
+		       key-code modifiers :repeat-p repeat-p key-data))
 	 (text-p (and text-follows-p
 		      (text-keystroke-p (clim3:event-keystroke event)))))
-    (setf (held-keystroke entry)
-	  (if (and repeat-p text-p) (clim3:event-keystroke event) nil))
+    (setf (press-for-text entry) (if text-p event nil))
     (unless (or text-p (offer-key-event entry event))
       (clim3:handle-key-press clim3:*key-handler* key-code modifiers))))
 
@@ -840,47 +841,64 @@
 
 ;;; Return true if TEXT can be what a key press with KEYSTROKE gives, and not
 ;;; something from an input method.  Together with the shift key, a key can
-;;; give any character.  KEYSTROKE can be NIL.
+;;; give any character.  The case can be different, because not every backend
+;;; knows that the shift key turns Caps Lock around.
 (defun text-of-keystroke-p (text keystroke)
-  (and (not (null keystroke))
-       (= (length text) 1)
+  (and (= (length text) 1)
        (or (not (null (rest keystroke)))
-	   (char= (char text 0) (first keystroke)))))
+	   (char-equal (char text 0) (first keystroke)))))
+
+;;; Return the event for the key press that gave TEXT, or NIL.  A press gives
+;;; its text only once.
+(defun take-press-of-text (entry text)
+  (let ((press (shiftf (press-for-text entry) nil)))
+    (if (and (not (null press))
+	     (text-of-keystroke-p text (clim3:event-keystroke press)))
+	press
+	nil)))
+
+;;; Return the argument KEY-DATA of HANDLE-KEY-PRESS that gave EVENT.
+(defun key-data (event)
+  (list :physical-key (clim3-ext:event-physical-key event)
+	:base-key (clim3-ext:event-base-key event)
+	:shifted-key (clim3-ext:event-shifted-key event)
+	:held-modifiers (clim3-ext:event-held-modifiers event)))
 
 ;;; The backend can be a little late to notice that text is no longer
 ;;; wanted.  If no zone accepts TEXT, then its characters are what the keys
 ;;; would have been.  A backend that calls this function uses the code of a
 ;;; character as its key code.
 (defun handle-text-input (entry text)
-  (let ((repeat-p (text-of-keystroke-p
-		   text (shiftf (held-keystroke entry) nil))))
+  (let* ((press (take-press-of-text entry text))
+	 (repeat-p (and (not (null press)) (clim3:event-repeat-p press))))
     (unless (or (offer-text-to-hints (port entry) text)
 		(offer-text-event entry
 				  (make-instance 'clim3:text-input-event
 				    :window (zone entry) :text text
-				    :repeat-p repeat-p)))
-      (loop for char across text
+				    :repeat-p repeat-p :key-press press)))
+      (loop with key-data = (if (null press) '() (key-data press))
+	    for char across text
 	    do (when (member entry (zone-entries (port entry)) :test #'eq)
 		 (handle-key-press entry (char-code char) 0
-				   :repeat-p repeat-p))))))
+				   :repeat-p repeat-p :key-data key-data))))))
 
 (defun handle-composition (entry text cursor)
-  (setf (held-keystroke entry) nil)
+  (setf (press-for-text entry) nil)
   (offer-text-event entry
 		    (make-instance 'clim3:composition-event
 		      :window (zone entry) :text text :cursor cursor)))
 
-(defun handle-key-release (entry key-code modifiers)
-  (setf (held-keystroke entry) nil)
+(defun handle-key-release (entry key-code modifiers &key key-data)
+  (setf (press-for-text entry) nil)
   (unless (offer-key-event
-	   entry (make-key-event entry 'clim3:key-release-event
-				 key-code modifiers))
+	   entry (apply #'make-key-event entry 'clim3:key-release-event
+			key-code modifiers key-data))
     (clim3:handle-key-release clim3:*key-handler* key-code modifiers)))
 
 ;;; Another window gets the releases of the buttons that are still down.
 (defun handle-focus-out (entry)
   (setf (keyboard-p entry) nil)
-  (setf (held-keystroke entry) nil)
+  (setf (press-for-text entry) nil)
   (setf (buttons entry) '())
   (end-hints (port entry))
   (end-capture entry)
@@ -894,7 +912,7 @@
 	(modifiers entry) '()
 	(buttons entry) '()
 	(aborting-p entry) nil
-	(held-keystroke entry) nil
+	(press-for-text entry) nil
 	(text-input entry) '(nil nil)
 	(shown-cursor (port entry)) '(nil . nil))
   (if (keyboard-p entry)

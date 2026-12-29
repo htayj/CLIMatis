@@ -212,3 +212,102 @@
                    (setf (clim3:children zone) nil)
                    (clim3-framebuffer:update-entry entry))
                  (holds (eq (has-focus-according-to-log) (clim3:focused-zone root))))))))
+
+;;; A text knows the press that it is from, and what the backend knows about that
+;;; key. Here the number of a press is its physical key.
+
+(defclass writing-zone (clim3:wrap clim3:focusable)
+  ((accepts-p :initarg :accepts-p :reader writing-accepts-p)))
+
+(defmethod clim3:accepts-text-p ((zone writing-zone))
+  t)
+
+(defun key-event-facts (event)
+  (list (clim3:event-keystroke event) (clim3:event-repeat-p event)
+        (clim3-ext:event-physical-key event) (clim3-ext:event-base-key event)
+        (clim3-ext:event-shifted-key event) (clim3-ext:event-held-modifiers event)))
+
+(defmethod clim3:handle-event ((zone writing-zone) (event clim3:key-event))
+  (push (cons (if (typep event 'clim3:key-press-event) :press :release)
+              (key-event-facts event))
+        *zone-log*)
+  t)
+
+(defmethod clim3:handle-event ((zone writing-zone) (event clim3:text-input-event))
+  (when (writing-accepts-p zone)
+    (let ((press (clim3-ext:event-key-press event)))
+      (push (list :text (clim3:event-text event) (clim3:event-repeat-p event)
+                  (and press (key-event-facts press)))
+            *zone-log*)
+      t)))
+
+(defun writing-operation-p (operation)
+  (and (consp operation)
+       (member (first operation) '(:press :text :release :composition :focus-out))
+       t))
+
+(define-generator gen-writing-operation () #'writing-operation-p
+  (frequency (5 (tuple :press (gen-member #\a #\b #\A) (gen-boolean) (gen-boolean)))
+             (5 (tuple :text (gen-member "a" "b" "A" "ab" "x")))
+             (1 (tuple :release))
+             (1 (tuple :composition))
+             (1 (tuple :focus-out))))
+
+(defproperty focus.a-text-knows-its-press
+    ((accepts-p (gen-boolean))
+     (operations (list (gen-writing-operation) :max-length 12)))
+    (:suite :clim3.properties.focus)
+  (let ((zone (make-instance 'writing-zone :accepts-p accepts-p
+                                           :children (clim3:sponge)))
+        (pending nil)
+        (expected '()))
+    (with-window (entry zone 60 60)
+      (clim3:focus zone)
+      (setf *zone-log* '())
+      (loop for (kind argument follows-p repeat-p) in operations
+            for number from 4
+            for data = (list :physical-key number :base-key #\b :shifted-key #\B
+                             :held-modifiers '(:num-lock))
+            do (flet ((facts (char repeat-p number)
+                        (list* (list char) repeat-p
+                               (if number
+                                   (list number #\b #\B '(:num-lock))
+                                   '(nil nil nil nil)))))
+                 (ecase kind
+                   (:press
+                    (clim3-framebuffer:handle-key-press
+                     entry (char-code argument) 0
+                     :repeat-p repeat-p :text-follows-p follows-p :key-data data)
+                    (let ((facts (facts argument repeat-p number)))
+                      (setf pending (if follows-p facts nil))
+                      (unless follows-p
+                        (push (cons :press facts) expected))))
+                   (:text
+                    (clim3-framebuffer:handle-text-input entry argument)
+                    (destructuring-bind (&optional keystroke repeat-p number &rest rest)
+                        (if (and pending
+                                 (string-equal argument (string (caar pending))))
+                            pending
+                            '())
+                      (declare (ignore rest))
+                      (if accepts-p
+                          (push (list :text argument repeat-p
+                                      (and keystroke pending))
+                                expected)
+                          (loop for char across argument
+                                do (push (cons :press (facts char repeat-p number))
+                                         expected))))
+                    (setf pending nil))
+                   (:release
+                    (clim3-framebuffer:handle-key-release
+                     entry (char-code #\a) 0 :key-data data)
+                    (push (cons :release (facts #\a nil number)) expected)
+                    (setf pending nil))
+                   (:composition
+                    (clim3-framebuffer:handle-composition entry "" nil)
+                    (setf pending nil))
+                   (:focus-out
+                    (clim3-framebuffer:handle-focus-out entry)
+                    (setf pending nil)))))
+      (holds (equal (reverse *zone-log*) (reverse expected))
+             "~S instead of ~S." (reverse *zone-log*) (reverse expected)))))

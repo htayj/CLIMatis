@@ -1274,3 +1274,99 @@ READY, and return true if it then ends within SECONDS, and what it printed."
                (focus toggle)))
         (clim3:disconnect root port))
       (holds (eql (sdl-errors) errors)))))
+
+;;; What a key event says beyond its keystroke.
+
+(defun key-facts (event)
+  (list (if (typep event 'clim3:key-press-event) :press :release)
+        (clim3-ext:event-physical-key event) (clim3-ext:event-base-key event)
+        (clim3-ext:event-shifted-key event)
+        (sort (copy-list (clim3-ext:event-held-modifiers event)) #'string<)))
+
+(5am:def-test sdl.what-is-known-about-a-key (:suite :clim3.properties.sdl)
+  (loop for (arguments physical-key base-key shifted-key held)
+          in '(((40 13 13 0) 40 #\Return #\Return ())
+               ((88 #x40000058 #x40000058 0) 88 #\Return nil ())
+               ((89 #x40000059 #x40000059 #x1000) 89 :end nil (:num-lock))
+               ((30 49 33 1) 30 #\1 #\! (:shift))
+               ((225 #x400000e1 #x400000e1 1) 225 :shift nil (:shift))
+               ((229 #x400000e5 #x400000e5 2) 229 :shift nil (:shift))
+               ((230 #x400000e6 #x400000e6 #x200) 230 :meta nil (:meta))
+               ((230 #x40000101 #x40000101 #x4000) 230 :level-3-shift nil
+                (:level-3-shift))
+               ((57 #x20000006 #x20000006 #x12004) 57 :hyper nil
+                (:hyper :level-5-shift :caps-lock))
+               ((400 228 196 0) nil #\LATIN_SMALL_LETTER_A_WITH_DIAERESIS
+                #\LATIN_CAPITAL_LETTER_A_WITH_DIAERESIS ())
+               ((0 0 0 0) nil nil nil ()))
+        do (5am:is (equal (list :physical-key physical-key :base-key base-key
+                                :shifted-key shifted-key :held-modifiers held)
+                          (apply #'clim3-sdl::key-data arguments)))))
+
+(defparameter *told-keys*
+  '((30 4 #\a #\A) (3 31 #\2 #\@) (79 89 :end nil) (105 80 :left nil))
+  "The code of evdev, the number of USB, the base key, and the shifted key.")
+
+(defparameter *told-modifiers*
+  '((:shift 42 1 225) (:level-3-shift 100 128 230) (:control 29 4 224)
+    (:meta 56 8 226) (:super 125 64 227) (:hyper 127 0 101))
+  "The name, the code of evdev, the bit, and the number of USB.")
+
+(defparameter *european-keys*
+  "replace key <RALT> { [ ISO_Level3_Shift ] }; modifier_map Mod5 { <RALT> };
+   replace key <COMP> { [ Hyper_L ] };
+   replace key <AC01> { type = \"FOUR_LEVEL\", [ a, A, ae, AE ] };")
+
+(defproperty sdl.a-real-keymap-tells-everything
+    ((text-p (gen-boolean))
+     (keys (list (tuple (gen-integer-in 0 3) (gen-boolean) (gen-boolean)
+                        (gen-member nil nil :control :meta :super :hyper)
+                        (gen-boolean) (gen-boolean))
+                 :max-length 6)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (screen-skip-reason))
+  (with-virtual-keyboard (keyboard *european-keys*)
+    (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
+      (holds (wait-for-focus port zone))
+      (when text-p
+        (clim3-ext:set-text-input port zone :text '(0 0 1 1))
+        (sdl-settle port))
+      (setf *zone-log* '())
+      (let ((expected '()))
+        (loop for (number shift-p level-3-p other caps-lock-p num-lock-p) in keys
+              for (code usage base shifted) = (nth number *told-keys*)
+              for locks = (append (and caps-lock-p '(:caps-lock))
+                                  (and num-lock-p '(:num-lock)))
+              for locked = (+ (if caps-lock-p 2 0) (if num-lock-p 16 0))
+              for modifiers = (append (and shift-p '(:shift))
+                                      (and level-3-p '(:level-3-shift))
+                                      (and other (list other)))
+              do (let ((down '()) (mask 0))
+                   (labels ((expect (kind usage base shifted)
+                              (push (list kind usage base shifted
+                                          (sort (copy-list (append down locks)) #'string<))
+                                    expected))
+                            (modifier (name down-p)
+                              (destructuring-bind (code bit usage)
+                                  (rest (assoc name *told-modifiers*))
+                                (setf down (if down-p (cons name down) (remove name down))
+                                      mask (logxor mask bit))
+                                (send-virtual-key keyboard code down-p)
+                                (send-virtual-modifiers keyboard mask locked)
+                                (expect (if down-p :press :release) usage name nil))))
+                     (send-virtual-modifiers keyboard 0 locked)
+                     (dolist (name modifiers)
+                       (modifier name t))
+                     (tap-virtual-key keyboard code)
+                     (expect :press usage base shifted)
+                     (expect :release usage base shifted)
+                     (dolist (name modifiers)
+                       (modifier name nil)))))
+        (send-virtual-modifiers keyboard 0)
+        (tap-virtual-key keyboard 28)
+        (let ((facts (loop for event in (remove-if-not
+                                       (lambda (event) (typep event 'clim3:key-event))
+                                       (run-until-return port))
+                           until (eql 40 (clim3-ext:event-physical-key event))
+                           collect (key-facts event))))
+          (holds (equal facts (reverse expected))
+                 "~S instead of ~S." facts (reverse expected)))))))

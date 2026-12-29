@@ -103,9 +103,9 @@
    (%capture :initform nil :accessor capture)
    ;; True if the most recent key press ended a capture.
    (%aborting-p :initform nil :accessor aborting-p)
-   ;; The keystroke of the most recent key press if it was from a key that is
-   ;; held down, and its text has not come yet.  Otherwise NIL.
-   (%held-keystroke :initform nil :accessor held-keystroke)))
+   ;; The event for the most recent key press if its text can still come.
+   ;; Otherwise NIL.
+   (%press-for-text :initform nil :accessor press-for-text)))
 
 ;;; Return a new zone entry for PORT and ZONE, without creating any
 ;;; window.
