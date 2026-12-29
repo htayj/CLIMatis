@@ -6091,3 +6091,14 @@
   (lambda (scancode plain shifted modifiers)
     (call-original scancode (if (= plain #x40000101) #x400000e6 plain)
                    shifted modifiers)))
+
+(define-planted-defect mailbox.what-is-taken-out-refers-to-the-rest
+    (:suite :clim3.properties.mailbox :function clim3-port::pop-event)
+  (lambda (mailbox)
+    (let ((cells (loop for cell on (clim3-port::mailbox-events mailbox)
+                       collect cell))
+          (event (call-original mailbox)))
+      (loop for (cell next) on cells
+            until (eq cell (clim3-port::mailbox-events mailbox))
+            do (setf (cdr cell) next))
+      event)))

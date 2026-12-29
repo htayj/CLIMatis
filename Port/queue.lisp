@@ -83,6 +83,10 @@
   event)
 
 ;;; The caller holds the lock, and there is at least one event.
+;;;
+;;; A CONS that has been taken out does not refer to the ones behind it.
+;;; Otherwise one that the garbage collector has moved to an old generation
+;;; keeps every later event for as long as the mailbox is never empty.
 (defun pop-event (mailbox)
   (loop
     (let* ((cell (mailbox-events mailbox))
@@ -92,6 +96,8 @@
 	(setf (mailbox-last mailbox) nil))
       (when (eq cell (mailbox-last-input mailbox))
 	(setf (mailbox-last-input mailbox) nil))
+      (setf (car cell) nil
+	    (cdr cell) nil)
       (unless (null event)
 	(decf (mailbox-count mailbox))
 	(return event)))))
