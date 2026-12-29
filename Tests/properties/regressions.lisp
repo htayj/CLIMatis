@@ -6028,3 +6028,14 @@
 
 (define-regression sdl.a-real-keymap-tells-everything.caps-lock-alone
   sdl.a-real-keymap-tells-everything t ((0 nil nil nil t nil)))
+
+(define-regression focus.a-text-knows-its-press.same-text-of-an-input-method
+  focus.a-text-knows-its-press t
+  ((:text "x") (:press #\a t nil nil) (:composition) (:press #\a t t nil) (:text "x")
+   (:press #\b t t nil) (:text "x") (:press #\b t t nil) (:text "ab")
+   (:press #\b t t nil) (:text "ab")))
+
+(define-regression focus.a-text-knows-its-press.another-text-came-between
+  focus.a-text-knows-its-press t
+  ((:press #\a t nil nil) (:text "x") (:press #\a t nil nil) (:text "ab")
+   (:press #\a t t nil) (:text "x")))

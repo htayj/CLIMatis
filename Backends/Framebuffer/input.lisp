@@ -867,11 +867,15 @@
 	 (press (if (and (not (null latest)) (text-of-press-p text latest))
 		    latest
 		    nil))
-	 (same-text-p (equal text (shiftf (latest-text entry) text))))
+	 (origin (if (null latest)
+		     nil
+		     (list text (clim3:event-keystroke latest))))
+	 (previous (shiftf (latest-text entry) origin))
+	 (same-p (and (= (length text) 1) (equal origin previous))))
     (values press
 	    (and (not (null latest))
 		 (clim3:event-repeat-p latest)
-		 (or same-text-p (not (null press)))))))
+		 (or same-p (not (null press)))))))
 
 ;;; Return the argument KEY-DATA of HANDLE-KEY-PRESS that gave EVENT.
 (defun key-data (event)

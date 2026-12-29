@@ -106,7 +106,8 @@
    ;; The event for the most recent key press if its text can still come.
    ;; Otherwise NIL.
    (%press-for-text :initform nil :accessor press-for-text)
-   ;; The most recent text, or NIL.
+   ;; A list of the most recent text and the keystroke of the press right
+   ;; before it, or NIL if there was none.
    (%latest-text :initform nil :accessor latest-text)))
 
 ;;; Return a new zone entry for PORT and ZONE, without creating any

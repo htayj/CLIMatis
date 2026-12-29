@@ -292,7 +292,9 @@
                                          &aux (repeat-p
                                                (or pressed-again-p
                                                    (and (second pending)
-                                                        (equal argument latest)))))
+                                                        (= (length argument) 1)
+                                                        (equal (list argument (caar pending))
+                                                               latest)))))
                         (if (and pending
                                  (if (member :caps-lock (sixth pending))
                                      (string-equal argument (string (caar pending)))
@@ -307,8 +309,8 @@
                           (loop for char across argument
                                 do (push (cons :press (facts char repeat-p number held))
                                          expected))))
-                    (setf pending nil
-                          latest argument))
+                    (setf latest (and pending (list argument (caar pending)))
+                          pending nil))
                    (:release
                     (clim3-framebuffer:handle-key-release
                      entry (char-code #\a) 0 :key-data data)
