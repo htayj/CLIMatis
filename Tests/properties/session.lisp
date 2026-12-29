@@ -4707,6 +4707,178 @@ gets the original function and the arguments."
         (join-thread-quietly waiter 20)))
     (holds (session-baton-free-p baton))))
 
+;;; A stream that calls ACT with each character.
+(defclass session-acting-stream
+    (trivial-gray-streams:fundamental-character-output-stream)
+  ((%act :initarg :act :reader act)))
+
+(defmethod trivial-gray-streams:stream-write-char
+    ((stream session-acting-stream) character)
+  (funcall (act stream) character)
+  character)
+
+(defmethod trivial-gray-streams:stream-line-column
+    ((stream session-acting-stream))
+  nil)
+
+;;; A thread that takes the baton back after a wait runs no code of a
+;;; client until it has it: what leaves from the stream of *ERROR-OUTPUT*
+;;; leaves with the baton, so the cleanup forms outside run with it.
+(defproperty session.no-code-of-a-stream-runs-while-the-baton-is-taken-back
+    ((way (gen-member :throw :nested)))
+    (:suite :clim3.properties.session)
+  (let* ((baton (clim3-framebuffer::make-baton))
+         (go (bt:make-semaphore))
+         (ready (bt:make-semaphore))
+         (release (bt:make-semaphore))
+         (acted-p nil)
+         (status :none)
+         (held :none)
+         (holder (bt:make-thread
+                  (lambda ()
+                    (bt:wait-on-semaphore go :timeout 20)
+                    (clim3-framebuffer::call-with-baton
+                     baton
+                     (lambda ()
+                       (bt:signal-semaphore ready)
+                       (bt:wait-on-semaphore release :timeout 20))))
+                  :name "holder"))
+         (victim
+           (bt:make-thread
+            (lambda ()
+              (let ((clim3-framebuffer::*baton-report-seconds* 0)
+                    (*error-output*
+                      (make-instance
+                       'session-acting-stream
+                       :act (lambda (character)
+                              (declare (ignore character))
+                              (unless acted-p
+                                (setf acted-p t)
+                                (ecase way
+                                  (:throw (throw 'out :thrown))
+                                  (:nested
+                                   (handler-bind
+                                       ((clim3-framebuffer::waits-already
+                                          (lambda (condition)
+                                            (declare (ignore condition))
+                                            (throw 'out :refused))))
+                                     (clim3-framebuffer::call-with-baton
+                                      baton
+                                      (lambda () (throw 'out :thrown)))))))))))
+                (clim3-framebuffer::take-baton baton)
+                (setf status
+                      (catch 'out
+                        (unwind-protect
+                             (clim3-framebuffer::call-without-baton
+                              baton
+                              (lambda ()
+                                (bt:signal-semaphore go)
+                                (bt:wait-on-semaphore ready :timeout 20)))
+                          (setf held (clim3-framebuffer::holds-baton-p baton))
+                          (clim3-framebuffer::give-baton baton))))))
+            :name "victim")))
+    (unwind-protect
+         (progn
+           (session-wait-until
+            (lambda ()
+              (or (not (eq held :none))
+                  (find victim (clim3-framebuffer::baton-row baton)
+                        :key #'car)))
+            5)
+           (sleep 1/10)
+           (bt:signal-semaphore release)
+           (holds (session-wait-until
+                   (lambda () (not (bt:thread-alive-p victim))) 10))
+           (holds (eq held t)
+                  "The cleanup outside has the baton: ~s." held)
+           (holds (eq status :thrown)
+                  "The stream is written to with the baton: ~s." status))
+      (bt:signal-semaphore release)
+      (join-thread-quietly holder 20)
+      (when (bt:thread-alive-p victim)
+        (kill-thread victim)
+        (join-thread-quietly victim 20)))
+    (holds (null (clim3-framebuffer::baton-row baton)))
+    (holds (session-baton-free-p baton))))
+
+;;; A thread that has waited long says so once, with the thread that had
+;;; the baton: while it waits, or, if it takes the baton back, when it has
+;;; it.
+(defproperty session.a-long-wait-for-the-baton-is-reported-once
+    ((retake-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((baton (clim3-framebuffer::make-baton))
+         (go (bt:make-semaphore))
+         (ready (bt:make-semaphore))
+         (release (bt:make-semaphore))
+         (text (make-string-output-stream))
+         (with-baton 0)
+         (without-baton 0)
+         (holder (bt:make-thread
+                  (lambda ()
+                    (bt:wait-on-semaphore go :timeout 20)
+                    (clim3-framebuffer::call-with-baton
+                     baton
+                     (lambda ()
+                       (bt:signal-semaphore ready)
+                       (bt:wait-on-semaphore release :timeout 20))))
+                  :name "holder of the baton"))
+         (waiter
+           (bt:make-thread
+            (lambda ()
+              (let ((clim3-framebuffer::*baton-report-seconds* 0)
+                    (*error-output*
+                      (make-instance
+                       'session-acting-stream
+                       :act (lambda (character)
+                              (if (clim3-framebuffer::holds-baton-p baton)
+                                  (incf with-baton)
+                                  (incf without-baton))
+                              (write-char character text)))))
+                (cond (retake-p
+                       (clim3-framebuffer::take-baton baton)
+                       (clim3-framebuffer::call-without-baton
+                        baton
+                        (lambda ()
+                          (bt:signal-semaphore go)
+                          (bt:wait-on-semaphore ready :timeout 20))))
+                      (t
+                       (bt:signal-semaphore go)
+                       (bt:wait-on-semaphore ready :timeout 20)
+                       (clim3-framebuffer::take-baton baton)))
+                (clim3-framebuffer::give-baton baton)))
+            :name "waiter for the baton")))
+    (unwind-protect
+         (progn
+           (holds (session-wait-until
+                   (lambda ()
+                     (find waiter (clim3-framebuffer::baton-row baton)
+                           :key #'car))
+                   5))
+           (sleep 3/10)
+           (bt:signal-semaphore release)
+           (holds (session-wait-until
+                   (lambda () (not (bt:thread-alive-p waiter))) 10)))
+      (bt:signal-semaphore release)
+      (join-thread-quietly holder 20)
+      (when (bt:thread-alive-p waiter)
+        (kill-thread waiter)
+        (join-thread-quietly waiter 20)))
+    (let* ((text (get-output-stream-string text))
+           (first (search "has waited" text)))
+      (holds (and first (not (search "has waited" text :start2 (1+ first))))
+             "One message: ~s." text)
+      (holds (search "holder of the baton" text)
+             "The message names the holder: ~s." text)
+      (holds (search "waiter for the baton" text)
+             "The message names the thread that waited: ~s." text)
+      (if retake-p
+          (holds (zerop without-baton)
+                 "~d characters are written without the baton." without-baton)
+          (holds (zerop with-baton)
+                 "~d characters are written with the baton." with-baton)))
+    (holds (session-baton-free-p baton))))
+
 ;;; What becomes of each record.
 ;;;
 ;;; Every record that is put into the mailbox of a port gets exactly one

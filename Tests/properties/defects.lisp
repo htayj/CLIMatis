@@ -5852,7 +5852,7 @@
   (lambda (baton)
     (let ((sb-sys:*allow-with-interrupts* t))
       (sb-sys:with-interrupts
-        (clim3-framebuffer::take-baton baton)))))
+        (clim3-framebuffer::take-baton baton :report-late-p t)))))
 
 (define-planted-defect session.the-baton-is-released-by-a-thread-without-it
     (:suite :clim3.properties.session
@@ -6585,10 +6585,10 @@
 
 (define-planted-defect session.a-thread-in-the-debugger-does-not-wait-for-the-baton
     (:suite :clim3.properties.session :function clim3-framebuffer::take-baton)
-  (lambda (baton &key timeout)
+  (lambda (baton &key timeout report-late-p)
     (if (clim3-framebuffer::in-debugger-p)
         t
-        (call-original baton :timeout timeout))))
+        (call-original baton :timeout timeout :report-late-p report-late-p))))
 
 (define-planted-defect session.a-critical-section-gives-the-baton
     (:suite :clim3.properties.session
@@ -6754,3 +6754,10 @@
     (declare (ignore entry condition))
     (clim3-framebuffer::transition :decided)
     nil))
+
+(define-planted-defect session.a-thread-that-takes-the-baton-back-reports-while-it-waits
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::retake-baton)
+  (lambda (baton)
+    (clim3-runtime:without-deadline
+      (clim3-framebuffer::take-baton baton))))

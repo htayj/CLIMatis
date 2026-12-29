@@ -7084,3 +7084,15 @@
 
 (define-regression session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left.for-a-time
   session.the-error-of-the-row-is-signaled-where-the-wait-can-be-left t)
+
+(define-regression session.no-code-of-a-stream-runs-while-the-baton-is-taken-back.throw
+  session.no-code-of-a-stream-runs-while-the-baton-is-taken-back :throw)
+
+(define-regression session.no-code-of-a-stream-runs-while-the-baton-is-taken-back.nested
+  session.no-code-of-a-stream-runs-while-the-baton-is-taken-back :nested)
+
+(define-regression session.a-long-wait-for-the-baton-is-reported-once.taken-back
+  session.a-long-wait-for-the-baton-is-reported-once t)
+
+(define-regression session.a-long-wait-for-the-baton-is-reported-once.ordinary
+  session.a-long-wait-for-the-baton-is-reported-once nil)

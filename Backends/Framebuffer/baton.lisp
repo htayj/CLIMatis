@@ -122,15 +122,34 @@
 	(setf (baton-head-end baton) (offer-end now))
 	(wake-row baton)))))
 
-(defun report-baton (baton seconds)
-  (let ((owner (baton-owner baton)))
+;;; Return the thread that has BATON and the number of seconds for which
+;;; it has had it.
+(defun baton-holder (baton)
+  (with-baton-state (baton)
+    (values (baton-owner baton)
+	    (round (- (get-internal-real-time) (baton-since baton))
+		   internal-time-units-per-second))))
+
+;;; Errors of the stream are ignored.
+(defun report-baton (control &rest arguments)
+  (handler-case (apply #'format *error-output* control arguments)
+    (error () nil)))
+
+;;; Say that the current thread still waits after SECONDS.
+(defun report-wait (baton seconds)
+  (multiple-value-bind (owner held) (baton-holder baton)
     (unless (null owner)
-      (format *error-output*
-	      "~&The thread ~s has waited ~d seconds for its turn; ~s has ~
-               had it for ~d seconds.~%"
-	      (bt:current-thread) (round seconds) owner
-	      (round (- (get-internal-real-time) (baton-since baton))
-		     internal-time-units-per-second)))))
+      (report-baton "~&The thread ~s has waited ~d seconds for its turn; ~s ~
+                     has had it for ~d seconds.~%"
+		    (bt:current-thread) (round seconds) owner held))))
+
+;;; Say that the current thread has waited SECONDS, and that OWNER had had
+;;; the baton for HELD seconds when LIMIT of them had passed.
+(defun report-wait-late (seconds limit owner held)
+  (unless (null owner)
+    (report-baton "~&The thread ~s has waited ~d seconds for its turn; after ~
+                   ~d of them ~s had had it for ~d seconds.~%"
+		  (bt:current-thread) (round seconds) (round limit) owner held)))
 
 ;;; Signaled in a thread that stands in the row of a baton and comes to
 ;;; wait for that baton again.
@@ -191,12 +210,17 @@
 ;;;
 ;;; Whether the sleep can be interrupted is up to the caller: it can if
 ;;; interrupts are enabled or allowed there.
-(defun take-baton (baton &key timeout)
+;;;
+;;; A thread that has waited *BATON-REPORT-SECONDS* says so while it waits.
+;;; If REPORT-LATE-P is true, nothing is written during the wait, and the
+;;; thread says it when it has the baton.
+(defun take-baton (baton &key timeout report-late-p)
   (let* ((interruptible-p (clim3-runtime:leaving-allowed-p))
 	 (start (get-internal-real-time))
 	 (ticket (cons (bt:current-thread) start))
 	 (mutex (clim3-port:mailbox-mutex (baton-mailbox baton)))
 	 (reported-p nil)
+	 (late nil)
 	 (result nil))
     (clim3-runtime:without-leaving
       (unwind-protect
@@ -207,18 +231,23 @@
 			      internal-time-units-per-second)))
 	       (when (eq look :taken)
 		 (setf result t)
+		 (unless (null late)
+		   (apply #'report-wait-late waited late))
 		 (return t))
 	       (when (eq look :standing)
 		 ;; Where the wait could be left, the handlers of the error
-		 ;; can be too.
+		 ;; can be too.  A thread that takes the baton back does not
+		 ;; come here: nothing of it runs while it stands in the row.
 		 (clim3-runtime:with-leaving-allowed
 		   (signal-waits-already)))
 	       (when (and (not (null timeout)) (>= waited timeout))
 		 (return nil))
 	       (when (and (not reported-p) (>= waited *baton-report-seconds*))
 		 (setf reported-p t)
-		 (handler-case (report-baton baton waited)
-		   (error () nil)))
+		 (if report-late-p
+		     (setf late (cons waited
+				      (multiple-value-list (baton-holder baton))))
+		     (report-wait baton waited)))
 	       (clim3-runtime:with-leaving-allowed
 		 (transition :waiting))
 	       (bt:with-lock-held (mutex)
@@ -249,9 +278,13 @@
 ;;; cannot be interrupted; FUNCTION can be.  Taking the baton back cannot
 ;;; be interrupted or left either: a thread that is ended while another
 ;;; has the baton ends when it has had its turn.
+;;;
+;;; No code of a client runs while the thread waits to take the baton back,
+;;; because a THROW from there would leave without it.  So the stream of
+;;; *ERROR-OUTPUT* is written to only when the thread has the baton.
 (defun retake-baton (baton)
   (clim3-runtime:without-deadline
-    (take-baton baton)))
+    (take-baton baton :report-late-p t)))
 
 (defun call-without-baton (baton function)
   (cond ((or (not (holds-baton-p baton))
