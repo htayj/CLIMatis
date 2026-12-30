@@ -12,19 +12,21 @@
 ;;; if it was used to select the character, and to which it has added
 ;;; +MOD-HYPER+ while a key named Hyper is down.
 
-(defconstant +mod-shift+ #x0003)
-(defconstant +mod-level-5+ #x0004)
-(defconstant +mod-control+ #x00c0)
-(defconstant +mod-alt+ #x0300)
-(defconstant +mod-gui+ #x0c00)
-(defconstant +mod-num+ #x1000)
-(defconstant +mod-caps+ #x2000)
-(defconstant +mod-mode+ #x4000)
-;;; SDL has no modifier for Hyper.  The masks of SDL have 16 bits.
-(defconstant +mod-hyper+ #x10000)
+;;; The reader needs the masks in the tables below.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defconstant +mod-shift+ #x0003)
+  (defconstant +mod-level-5+ #x0004)
+  (defconstant +mod-control+ #x00c0)
+  (defconstant +mod-alt+ #x0300)
+  (defconstant +mod-gui+ #x0c00)
+  (defconstant +mod-num+ #x1000)
+  (defconstant +mod-caps+ #x2000)
+  (defconstant +mod-mode+ #x4000)
+  ;; SDL has no modifier for Hyper.  The masks of SDL have 16 bits.
+  (defconstant +mod-hyper+ #x10000)
 
-;;; A key code with this bit set does not correspond to a character.
-(defconstant +scancode-mask+ (ash 1 30))
+  ;; A key code with this bit set does not correspond to a character.
+  (defconstant +scancode-mask+ (ash 1 30)))
 
 (defun modifier-names (modifiers)
   (if (integerp modifiers)
