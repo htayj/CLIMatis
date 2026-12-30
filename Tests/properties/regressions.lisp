@@ -7231,3 +7231,40 @@
   input-combinations.help-survives-a-modal-zone t :throw)
 (define-regression input-combinations.a-picker-updates-the-object.order
   input-combinations.a-picker-updates-the-object t)
+
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.designator
+  dialogs.the-choice-belongs-to-the-last-evaluation nil nil :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.instance
+  dialogs.the-choice-belongs-to-the-last-evaluation nil t :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.open-designator
+  dialogs.the-choice-belongs-to-the-last-evaluation t nil :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.open-instance
+  dialogs.the-choice-belongs-to-the-last-evaluation t t :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.open-equal
+  dialogs.the-choice-belongs-to-the-last-evaluation t t :equal)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.program
+  dialogs.a-selection-belongs-to-the-current-choices :radio :eql :program)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.subset
+  dialogs.a-selection-belongs-to-the-current-choices :check :eql :default)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.match
+  dialogs.a-selection-belongs-to-the-current-choices :option :equal :changed)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.part
+  dialogs.a-selection-belongs-to-the-current-choices :check :eql :changed)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.none
+  dialogs.a-selection-belongs-to-the-current-choices :list :eql :empty)
+(define-regression options.only-the-current-offer-can-be-chosen.swap
+  options.only-the-current-offer-can-be-chosen :swap t)
+(define-regression options.only-the-current-offer-can-be-chosen.rename
+  options.only-the-current-offer-can-be-chosen :rename nil)
+(define-regression options.only-the-current-offer-can-be-chosen.removed
+  options.only-the-current-offer-can-be-chosen :remove t)
+(define-regression options.only-the-current-offer-can-be-chosen.zone
+  options.only-the-current-offer-can-be-chosen :zone nil)
+(define-regression options.only-the-current-offer-can-be-chosen.new-zone
+  options.only-the-current-offer-can-be-chosen :new-zone nil)
+(define-regression dialogs.the-program-can-give-an-equivalent-value.default
+  dialogs.the-program-can-give-an-equivalent-value t nil)
+(define-regression dialogs.the-program-can-give-an-equivalent-value.set
+  dialogs.the-program-can-give-an-equivalent-value nil t)
+(define-regression dialogs.equal-labels-do-not-merge-rows.second
+  dialogs.equal-labels-do-not-merge-rows t)

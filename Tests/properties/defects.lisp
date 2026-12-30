@@ -6871,3 +6871,23 @@
   (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
     (let ((clim3-application::*requests-behind-modal-zones* nil))
       (call-original window outer))))
+
+(define-planted-defect dialogs.equal-designators-offer-the-same-objects
+    (:suite :clim3.properties.dialogs :function clim3-application::type-for-entry)
+  (lambda (entry designator)
+    (if (and entry (equal designator (clim3-application::designator entry)))
+        (clim3-application::entry-type entry)
+        (call-original entry designator))))
+
+(define-planted-defect dialogs.keep-the-old-selection
+    (:suite :clim3.properties.dialogs :function clim3-application::current-selection)
+  (lambda (objects before after)
+    (declare (ignore before after))
+    objects))
+
+(define-planted-defect options.only-the-objects-matter
+    (:suite :clim3.properties.options :function clim3-gadgets::offer-stands-p)
+  (lambda (layer)
+    (let ((pane (clim3-gadgets::pane layer)))
+      (or (equal (clim3-gadgets:items pane) (clim3-gadgets::offered-items layer))
+          (call-original layer)))))

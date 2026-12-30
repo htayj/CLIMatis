@@ -22,6 +22,8 @@
 ;;; size that is not zero.
 (defclass option-label (clim3:wrap)
   ((%item :initarg :item :reader item)
+   ;; Compare offers without asking the client for labels during layout.
+   (%label-string :initarg :label-string :reader label-string)
    (%index :initform 0 :accessor index)))
 
 (defclass option-deck (clim3:pile)
@@ -105,10 +107,10 @@
 		   (clim3:hbrick 2)))))
 
 (defmethod make-item-zone ((choice option-pane) item)
-  (make-instance 'option-label
-    :item item
-    :child (clim3:left (coerce-to-label
-			(funcall (label-function choice) item)))))
+  (let ((label (funcall (label-function choice) item)))
+    (make-instance 'option-label
+      :item item :label-string (when (stringp label) label)
+      :child (clim3:left (coerce-to-label label)))))
 
 (defmethod arrange-item-zones ((choice option-pane) zones)
   (setf (clim3:children (deck choice)) zones))
@@ -133,23 +135,36 @@
 
 (defun option-items (pane)
   (loop for item in (items pane)
+	for index from 0
 	collect (make-menu-item (funcall (label-function pane) item)
-				:value item)))
+				:value index)))
 
 ;;; The menu is closed when what it offers is not there any more.  A change
-;;; that leaves the items as they are does not disturb the user.
+;;; that leaves the labels in the same order does not disturb the user.
 (defclass option-layer (menu-layer)
   ((%pane :initarg :pane :reader pane)
    (%offered-items :initarg :offered-items :reader offered-items)
+   (%offer :initform '() :accessor offer)
+   ;; The layer is already detached when RUN-MENU returns.
+   (%window :initarg :window :reader offer-window)
    (%outdated-p :initform nil :accessor outdated-p)))
 
 (defun offer-stands-p (layer)
   (let* ((pane (pane layer))
 	 (items (items pane))
 	 (offered (offered-items layer)))
-    (and (eq (clim3-ext:root-zone pane) (clim3-ext:parent layer))
+    (and (eq (clim3-ext:root-zone pane) (offer-window layer))
 	 (= (length items) (length offered))
-	 (every (test pane) items offered))))
+	 ;; Like labels can stand for different objects.  The user chooses
+	 ;; a row of the current pane, not the old object behind that row.
+	 (loop for zone across (item-zones pane)
+	       for old in offered
+	       for entry in (offer layer)
+	       for label = (label entry)
+	       for text = (label-string zone)
+	       always (if (stringp label)
+			  (and text (string= text label))
+			  (and (null text) (funcall (test pane) (item zone) old)))))))
 
 ;;; This happens each time the window is brought up to date.
 (defmethod clim3-ext:impose-child-layouts :after ((layer option-layer))
@@ -161,25 +176,27 @@
 ;;; transfer control.  The pane can have become inactive while the menu was
 ;;; open.
 (defun choose-option (pane)
-  (let ((layer (make-instance 'option-layer
-		 :pane pane :offered-items (items pane)))
-	(selected (selected-index pane)))
-    (multiple-value-bind (item chosen-p)
+  (let* ((window (transient-window pane))
+	 (layer (make-instance 'option-layer
+		  :window window :pane pane :offered-items (items pane)))
+	 (selected (selected-index pane)))
+    (multiple-value-bind (index chosen-p)
 	(unwind-protect
-	     (run-menu (transient-window pane) layer
+	     (run-menu window layer
 		       (lambda (layer)
-			 (setf (open-layer pane) layer)
-			 (let ((panel (open-panel layer (option-items pane)
+			 (setf (open-layer pane) layer
+			       (offer layer) (option-items pane))
+			 (let ((panel (open-panel layer (offer layer)
 						  :anchor pane :side :below)))
 			   (unless (null selected)
 			     (clim3-ext:ensure-layout-valid panel)
 			     (show-current panel
 					   (nth selected (entries panel)))))))
 	  (setf (open-layer pane) nil))
-      (when (and chosen-p (active-p pane))
-	(let ((index (item-index pane item)))
-	  (unless (null index)
-	    (click-item pane index :select)))))))
+      ;; The menu can end before layout has noticed a changed offer.
+      (when (and chosen-p (active-p pane) (not (outdated-p layer))
+		 (offer-stands-p layer))
+	(click-item pane index :select)))))
 
 (defmethod click-item ((choice option-pane) index gesture)
   (declare (ignore gesture))

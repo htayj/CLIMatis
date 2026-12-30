@@ -165,3 +165,39 @@
                 do (holds (<= (clim3-sprawl:size (clim3:hsprawl label))
                               (clim3-sprawl:size
                                (clim3:hsprawl (clim3-gadgets::deck pane)))))))))))
+
+;;; The menu was opened on one description; the pane can be updated
+;;; before the press reaches it, even before the next layout.
+(defproperty options.only-the-current-offer-can-be-chosen
+    ((change (gen-member :swap :rename :remove :zone :new-zone)) (second-p (gen-boolean)))
+    (:suite :clim3.properties.options :cost :stateful)
+  (let* ((a (copy-seq "one")) (b (copy-seq "one")) (told '())
+         (items (list a b)) (changed-p nil))
+    (labels ((label (item)
+               (cond ((member change '(:zone :new-zone)) (clim3-gadgets:text item))
+                     ((and changed-p (eq change :rename)) "two")
+                     (t item)))
+             (make-pane ()
+               (clim3-gadgets:option-pane items :label #'label
+                 :on-change (lambda (pane value) (declare (ignore pane)) (push value told)))))
+      (let* ((pane (make-pane)) (holder (clim3:wrap pane)) (root (clim3:window holder)))
+        (with-window (entry root 300 200)
+          (let ((*twin-with-menu*
+                  (lambda ()
+                    (clim3-framebuffer:update-entry entry)
+                    (type-menu-key entry (if second-p :end :home))
+                    (setf changed-p t
+                          items (case change
+                                  (:swap (reverse items))
+                                  (:remove (list a))
+                                  (:new-zone (mapcar #'copy-seq items))
+                                  (t items)))
+                    (clim3:update holder (make-pane))
+                    (holds (eq pane (clim3:child holder)))
+                    (type-menu-key entry :return))))
+            (clim3:focus pane)
+            (type-menu-key entry :space))
+          (if (member change '(:swap :zone))
+              (progn (holds (= 1 (length told)))
+                     (holds (eq (first told) (if second-p (second items) (first items)))))
+              (holds (null told))))))))

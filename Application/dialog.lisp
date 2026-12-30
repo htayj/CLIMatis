@@ -173,7 +173,11 @@
 (defun put-object-into-entry (entry object)
   (if (text-entry-p entry)
       (put-text-into-entry entry (text-for-object object (entry-type entry)))
-      (setf (entry-objects entry) (list object))))
+      (let ((type (entry-type entry)))
+	(setf (entry-objects entry)
+	      (if (typep type 'clim3-presentation::choice-type)
+		  (current-selection (list object) type type)
+		  (list object))))))
 
 ;;; Take what is in FIELD, which READING is about.  Return true if it stands
 ;;; for something else than before.
@@ -321,7 +325,7 @@
 	   (setf (placeholder entry)
 		 (clim3-presentation:default-text type offer)))
 	  ((and (not (null offer)) (not (touched-p entry)))
-	   (setf (entry-objects entry) offer)))))
+	   (put-object-into-entry entry (first offer))))))
 
 ;;; The value stays when the field looks different from now on.
 (defun change-style (entry style)
@@ -330,12 +334,30 @@
     (unless (or (null (entry-objects entry)) (not (text-entry-p entry)))
       (put-object-into-entry entry (first (entry-objects entry))))))
 
-;;; A type with parameters is a new one each time.  It is only read again if
-;;; the body wants another one, because the object can be a new one as well.
+;;; Equal designators can offer different objects.  In that case the new
+;;; type is needed even when the field can keep its control.
 (defun type-for-entry (entry designator)
-  (if (and (not (null entry)) (equal designator (designator entry)))
+  (if (and entry (equal designator (designator entry))
+	   (or (eq designator (designator entry))
+	       (not (typep (entry-type entry) 'clim3-presentation::choice-type))))
       (entry-type entry)
       (clim3:ptype designator)))
+
+;;; When the choices are equal row for row, keep the selection by row.
+;;; Otherwise keep only the items that still occur under the new test.
+;;; In either case the value must consist of the new objects, not merely
+;;; of objects that pass the test.  A selected NIL is not an empty field.
+(defun current-selection (objects before after)
+  (let* ((choices (clim3:choices after))
+	 (type (if (equal (clim3:choices before) choices) before after)))
+    (flet ((index (item)
+	     (position item (clim3:choices type) :test (clim3-presentation::test type))))
+      (if (typep after 'clim3:subset-type)
+	  (list (loop for item in (first objects)
+		      for row = (index item)
+		      when row collect (nth row choices)))
+	  (let ((row (index (first objects))))
+	    (when row (list (nth row choices))))))))
 
 ;;; Return the field with the id ID, for the zone that the body of a dialog
 ;;; returns.  Ids are compared using EQUAL.  DEFAULT is what the field
@@ -362,6 +384,7 @@
     (push id (ids evaluation))
     (let* ((designator type)
 	   (known (find-dialog-entry *dialog* id))
+	   (before (and known (entry-type known)))
 	   (type (type-for-entry known designator))
 	   (style (or style (clim3:field-style type)))
 	   (entry (or known
@@ -372,6 +395,10 @@
 			(eq type (entry-type entry))
 			(eq style (style entry))
 			(eq required (required-p entry)))))
+      (when (and objects (not (eq before type)) (not (eq style :text))
+		 (or (and (typep before 'clim3:member-type) (typep type 'clim3:member-type))
+		     (and (typep before 'clim3:subset-type) (typep type 'clim3:subset-type))))
+	(setf (entry-objects entry) (current-selection objects before type)))
       (change-style entry style)
       (setf (entry-type entry) type
 	    (designator entry) designator
