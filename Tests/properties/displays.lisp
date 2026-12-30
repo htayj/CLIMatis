@@ -136,16 +136,6 @@
         do (clim3:process-events port :timeout 1/50))
   (sdl-settle port))
 
-(defun scaled-window-pixels (zone scale width height)
-  "What a window with SCALE shows. SCALED.WINDOWS-CAN-HAVE-A-SCALE says what it is."
-  (let ((port (make-instance 'test-port :scale scale)))
-    (clim3:connect zone port)
-    (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
-      (set-test-entry-size entry width height)
-      (clim3-framebuffer:update-entry entry)
-      (prog1 (alexandria:copy-array (shown-pixels entry))
-        (clim3:disconnect zone port)))))
-
 (defun screenshot-difference (output pixels)
   "NIL if the upper-left corner of the display shows PIXELS after a while."
   (destructuring-bind (height width) (array-dimensions pixels)

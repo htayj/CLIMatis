@@ -156,11 +156,6 @@
     (clim3-edit:redo buffer)
     (holds (string= (string-upcase text) (clim3-edit:buffer-string buffer)))))
 
-(defun work-of-an-update (entry)
-  (clim3-port:call-counting-work
-   (lambda () (clim3-framebuffer:update-entry entry))
-   (clim3-framebuffer:port entry)))
-
 (defproperty limits.a-caret-paints-its-line
     ((line-count (gen-integer-in 10 90)) (line (gen-natural))
      (scale (gen-member 1 2 3/2)))

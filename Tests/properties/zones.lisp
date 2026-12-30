@@ -424,3 +424,18 @@ a zone is entered or left twice in a row."
 
 (defun same-zones-p (a b)
   (null (set-exclusive-or a b)))
+
+(defun apply-pointer-operation (entry operation)
+  "Tell ENTRY about the pointer and return its new position or NIL."
+  (ecase (first operation)
+    (:move
+     (clim3-framebuffer:handle-pointer-position
+      entry (second operation) (third operation))
+     (rest operation))
+    (:leave
+     (clim3-framebuffer:handle-pointer-leave entry)
+     nil)))
+
+(defun expected-zones (zone width height position)
+  (and position
+       (reference-visited zone width height (first position) (second position))))

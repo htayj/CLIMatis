@@ -224,3 +224,87 @@
   "The open panels, innermost first."
   (let ((layer (first (clim3-ext:layers (clim3-framebuffer:zone entry)))))
     (if layer (clim3-gadgets::panels layer) '())))
+
+(defun paint-with-every-function (ink)
+  (clim3:with-position (37 36) (clim3:paint-pixel ink))
+  (clim3:with-area (0 0 6 6) (clim3:paint-rectangle ink))
+  (clim3:with-position (6 0)
+    (clim3:paint-mask #2A((0 1/2 1) (1/4 1 0)) ink))
+  (clim3:with-position (10 0)
+    (clim3:paint-polygons '(((0 . 0) (7 . 2) (1 . 8))) ink))
+  (clim3:with-position (0 8)
+    (clim3:paint-paths '(((1 . 1) (9 . 5))) ink 2))
+  (clim3:with-position (0 12)
+    (clim3:paint-text "ink" (clim3:text-style :camfer :sans :roman 12) ink)))
+
+(defun argb-p (value)
+  (typep value '(unsigned-byte 32)))
+
+(define-generator gen-argb () #'argb-p
+  (map (lambda (alpha red green blue)
+         (logior (ash alpha 24) (ash red 16) (ash green 8) blue))
+       (frequency (1 (gen-member 0 255)) (2 (gen-integer-in 0 255)))
+       (gen-integer-in 0 255) (gen-integer-in 0 255) (gen-integer-in 0 255)))
+
+;;; Zones whose height depends on their width. A puddle covers the same area
+;;; whatever its width is, so its height for a width is known without any code
+;;; under test.
+
+(defclass puddle (clim3:standard-zone clim3-ext:atomic-mixin)
+  ((area :initarg :area :accessor puddle-area)
+   (natural-width :initarg :natural-width :accessor puddle-natural-width)))
+
+(defun puddle-height (puddle width)
+  (ceiling (puddle-area puddle) (max 1 width)))
+
+(defmethod clim3-ext:compute-hsprawl ((zone puddle))
+  (setf (clim3-ext:hsprawl zone)
+        (clim3-sprawl:sprawl 0 (puddle-natural-width zone) nil)))
+
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone puddle))
+  t)
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone puddle) width)
+  (let ((height (puddle-height zone width)))
+    (clim3-sprawl:sprawl height height nil)))
+
+(defmethod clim3-ext:paint ((zone puddle))
+  nil)
+
+(defun change-puddle (puddle area natural-width)
+  "Change the size of PUDDLE, and invalidate no more than is necessary."
+  (unless (= area (puddle-area puddle))
+    (setf (puddle-area puddle) area
+          (clim3:vsprawl puddle) nil))
+  (unless (= natural-width (puddle-natural-width puddle))
+    (setf (puddle-natural-width puddle) natural-width
+          (clim3:hsprawl puddle) nil)))
+
+(defun scaled-window-pixels (zone scale width height)
+  "What a window with SCALE shows. SCALED.WINDOWS-CAN-HAVE-A-SCALE says what it is."
+  (let ((port (make-instance 'test-port :scale scale)))
+    (clim3:connect zone port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+      (set-test-entry-size entry width height)
+      (clim3-framebuffer:update-entry entry)
+      (prog1 (alexandria:copy-array (shown-pixels entry))
+        (clim3:disconnect zone port)))))
+
+;;; What the functions of the zones said, newest first.
+(defvar *update-told* '())
+
+(defparameter *update-width* 160)
+(defparameter *update-height* 120)
+
+(defmacro with-update-window ((holder entry &optional (width '*update-width*)
+                                            (height '*update-height*))
+                              &body body)
+  `(let ((,holder (clim3:wrap))
+         (*update-told* '()))
+     (with-window (,entry ,holder ,width ,height)
+       ,@body)))
+
+(defun work-of-an-update (entry)
+  (clim3-port:call-counting-work
+   (lambda () (clim3-framebuffer:update-entry entry))
+   (clim3-framebuffer:port entry)))

@@ -12,21 +12,6 @@
   (frequency (1 (tuple :leave))
              (8 (tuple :move (gen-integer-in -5 85) (gen-integer-in -5 85)))))
 
-(defun apply-pointer-operation (entry operation)
-  "Tell ENTRY about the pointer and return its new position or NIL."
-  (ecase (first operation)
-    (:move
-     (clim3-framebuffer:handle-pointer-position
-      entry (second operation) (third operation))
-     (rest operation))
-    (:leave
-     (clim3-framebuffer:handle-pointer-leave entry)
-     nil)))
-
-(defun expected-zones (zone width height position)
-  (and position
-       (reference-visited zone width height (first position) (second position))))
-
 (defun motion-zones (zone)
   (let ((zones '()))
     (labels ((walk (zone)

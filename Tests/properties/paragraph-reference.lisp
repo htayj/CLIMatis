@@ -201,3 +201,17 @@ the first one starts."
           (,paragraph (build-paragraph ,items ,@options)))
      (clim3:connect (clim3:wrap ,paragraph) ,port)
      ,@body))
+
+(defun build-row-of-items (kind items)
+  (ecase kind
+    (:paragraph (build-paragraph items))
+    (:line
+     (let ((line (make-instance 'clim3-text::line :style (aref *text-styles* 0))))
+       (loop for (item-kind a b c) in items
+             do (if (eq item-kind :zone)
+                    (clim3-text::append-child
+                     line (first (paragraph-contents (list (list :zone a b)))))
+                    (clim3-text::append-chars line a 0 (length a)
+                                              (aref *text-styles* b)
+                                              (aref *zone-colors* c))))
+       line))))
