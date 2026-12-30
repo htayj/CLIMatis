@@ -755,15 +755,6 @@ for its number and the node."
   ((%note :initform 0 :accessor note)
    (%number :initarg :number :reader noted-number)))
 
-(defun zones-in (class zone)
-  (let ((zones '()))
-    (labels ((walk (zone)
-               (when (typep zone class)
-                 (push zone zones))
-               (clim3-ext:map-over-children #'walk zone)))
-      (walk zone))
-    (nreverse zones)))
-
 (defun update-row (number variant)
   (clim3:hbox*
    (make-instance 'noted-zone :number number :color (update-color variant)
@@ -1129,17 +1120,6 @@ is a list of a number and a variant."
 (defun fail-for-missing-key (warning)
   "The harness traps errors, but not warnings."
   (error "~A" warning))
-
-(defun scaled-origin (zone)
-  "The exact position of ZONE in the window, in pixels."
-  (loop with hpos = 0 with vpos = 0
-        for parent = (clim3-ext:parent zone)
-        while (clim3:zone-p parent)
-        do (let ((scale (clim3-ext:child-scale parent)))
-             (setf hpos (* scale (+ hpos (clim3:hpos zone)))
-                   vpos (* scale (+ vpos (clim3:vpos zone)))
-                   zone parent))
-        finally (return (list hpos vpos))))
 
 (defproperty update.scaled-zones-look-like-new-ones
     ((descriptor (gen-update-zone 2))

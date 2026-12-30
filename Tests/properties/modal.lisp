@@ -299,9 +299,6 @@
 ;;; The documentation pane shows what POINTER-DOCUMENTATION returns while it is in a
 ;;; window, also when it was made earlier, or is in another window.
 
-(defun shown-text (zone)
-  (format nil "~{~A~}" (mapcar #'clim3-text::chars (zones-in 'clim3-text:text zone))))
-
 (defun expected-documentation (entries)
   "The prompt of the request and what the gestures in ENTRIES do, or NIL."
   (let ((prompt (and clim3-ext:*input-context*

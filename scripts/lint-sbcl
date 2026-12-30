@@ -43,7 +43,6 @@ Tests/properties/self-test.lisp
 Tests/properties/text-streams.lisp
 Tests/properties/threads.lisp
 Tests/properties/transcript.lisp
-Tests/properties/typed-input.lisp
 Tests/properties/update.lisp
 Tests/properties/virtual-keyboard.lisp
 Tests/properties/wrapping.lisp

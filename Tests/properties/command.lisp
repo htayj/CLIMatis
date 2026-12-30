@@ -328,7 +328,7 @@ the calls and the input contexts of the event loop, both in order."
          (final-b (or b (* 2 a))))
     (classify (cond (failure :wrong) (names :named) (b :optional) (t :required)))
     (cond ((member :wrong names)
-           (holds (search ":WRONG is not the name" failure))
+           (holds (search *wrong-command-argument* failure))
            (holds (null *calls*)))
           (t
            (holds (null failure))
