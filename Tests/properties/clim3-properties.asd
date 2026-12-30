@@ -46,6 +46,7 @@
    (:file "pickers")
    (:file "damage-window")
    (:file "typein-edges")
+   (:file "command-dialogs")
    (:file "dialogs")))
 
 (defsystem "clim3-properties"
