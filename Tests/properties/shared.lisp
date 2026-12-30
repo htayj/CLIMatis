@@ -174,3 +174,30 @@
   (unless (member zone *highlighted*)
     (error "~S was not highlighted." zone))
   (setf *highlighted* (remove zone *highlighted*)))
+
+(defun view-position (scroll)
+  (list (clim3-ext:scroll-position scroll :horizontal)
+        (clim3-ext:scroll-position scroll :vertical)))
+
+(defun visible-place (entry zone)
+  "The middle of what the window shows of ZONE, or NIL."
+  (destructuring-bind (hpos vpos width height) (area-of zone)
+    (let ((left (max hpos 0))
+          (top (max vpos 0))
+          (right (min (+ hpos width) (clim3-framebuffer:width entry)))
+          (bottom (min (+ vpos height) (clim3-framebuffer:height entry))))
+      (loop for parent = (clim3-ext:parent zone) then (clim3-ext:parent parent)
+            while (clim3:zone-p parent)
+            do (destructuring-bind (hpos vpos width height) (area-of parent)
+                 (setf left (max left hpos)
+                       top (max top vpos)
+                       right (min right (+ hpos width))
+                       bottom (min bottom (+ vpos height)))))
+      (if (and (< left right) (< top bottom))
+          (list (floor (+ left right) 2) (floor (+ top bottom) 2))
+          nil))))
+
+(defun call-with-application-list (function)
+  "Call FUNCTION, and forget the applications that a defect keeps in the list."
+  (unwind-protect (funcall function)
+    (setf clim3-application::*entries* '())))
