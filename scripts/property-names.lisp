@@ -4,8 +4,22 @@
  `(:source-registry (:tree ,(uiop:getcwd)) :inherit-configuration))
 
 (let ((*standard-output* (make-broadcast-stream)))
-  (asdf:load-system (if (uiop:getenvp "CLIM3_HEADLESS_SUITES")
-                        "clim3-properties/headless" "clim3-properties")))
+  (if (uiop:getenvp "CLIM3_HEADLESS_SUITES")
+      ;; A test can be there by name and call a function of a file that is not
+      ;; loaded.  Only a new compilation tells.
+      (let ((undefined '()))
+        (handler-bind ((style-warning
+                         (lambda (warning)
+                           (let ((text (princ-to-string warning)))
+                             (when (search "undefined" text)
+                               (push text undefined))))))
+          (with-compilation-unit (:override t)
+            (asdf:load-system "clim3-properties/headless"
+                              :force '("clim3-properties/headless"))))
+        (when undefined
+          (error "The headless system uses what it does not define:~{~%  ~A~}"
+                 undefined)))
+      (asdf:load-system "clim3-properties")))
 
 (cl:in-package #:clim3-properties)
 
