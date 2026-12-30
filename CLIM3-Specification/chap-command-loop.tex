@@ -194,7 +194,8 @@ of \code{standard-key-processor}.
 Call \code{make-application-window}, open the main window on \code{port},
 and run the command loop until the application exits.\mfigAppLifecycleKeys{}
 Then close all its windows, destroy the port if \code{run-application}
-created it, and return \code{nil}.  If \code{port} is \code{nil}, a
+created it, and return \code{nil}.  A port that was given as \code{port}
+is never destroyed by \code{run-application}.  If \code{port} is \code{nil}, a
 port is made by calling \code{make-port} with the argument
 \code{:default}.  An error is signaled, before any window is opened, if
 the application is already running, or if some other thread runs the
@@ -204,7 +205,9 @@ During the call, \code{*application*}, \code{*port*},
 \code{*key-handler*}, \code{*button-handler*},
 \code{clim3-ext:*input-context*}, and \code{clim3-ext:*command-table*}
 are bound.  A \cl{} \code{cl:abort} restart abandons the current
-iteration of the command loop.
+iteration of the command loop.  When the run ends (by returning or in
+any other way), timers whose client is not a zone that its thread
+scheduled since the run began are canceled \seesec{sec-input-timers}.
 
 When \code{connection-lost} is signaled for an application window or
 its port is destroyed during the command loop, \code{exit-application} is called once, and
@@ -213,11 +216,24 @@ returns normally.  If the connection is lost while the window is being
 opened, \code{run-application} can signal an error instead.
 
 If \code{new-process} is \emph{true}, the application is run in a new
-thread, and that thread is returned immediately.  If
-\code{clim3-gadgets:*theme*} is bound when \code{run-application} is
-called with \code{:new-process t}, the new thread binds that variable to
-the same theme for the run of the application.  It does not make a copy
-of the theme.
+thread, and that thread is returned as soon as the application has its
+port, so that \code{find-application} finds it; its window need not be
+open yet.  The errors that \code{run-application} signals for an
+application that is already running or for a port that another thread
+looks after are signaled in the calling thread, and so is an error that
+keeps the application from getting a port; an error is also signaled
+there if the new thread ends before the application has a port.  In all
+these cases the application is not running afterwards.  An error that
+occurs later, for instance in \code{make-application-window}, is an
+error in the new thread.
+
+In the new thread, the variables of the reader and the printer that
+\code{with-standard-io-syntax} binds, \code{*default-pathname-defaults*},
+and the standard stream variables have the values that they have in the
+calling thread at the time of the call.  If \code{clim3-gadgets:*theme*}
+is bound when \code{run-application} is called with \code{:new-process t},
+the new thread binds that variable to the same theme for the run of the
+application.  It does not make a copy of the theme.
 
 An application can be run by a command of another application, on the
 same port.
@@ -280,15 +296,17 @@ is running on, or \code{nil} if it is not running.
 \Defun {map-over-applications} {function}
 
 Call \code{function} with each application that is running, in any
-thread, the oldest one first.
+thread, the oldest one first.  An application that is being started in a
+new thread is running from the moment \code{run-application} returns
+that thread, not before.
 
 \Defun {find-application} {class-name \key port}
 
 Return the oldest running application that is an instance of the class
 named \code{class-name}, or \code{nil}.  If \code{port} is given, only
-the applications on that port count.  An application that is started
-with \code{:new-process} is found as soon as its thread has made the
-port.
+the applications on that port count.  An application that is being
+started in a new thread is running from the moment
+\code{run-application} returns that thread, not before.
 
 \Defun {call-in-application} {application function}
 

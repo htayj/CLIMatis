@@ -144,6 +144,26 @@ focus.
 
 Return \emph{true} if \code{port} has been destroyed.
 
+\Defvar {clim3-ext:*critical-sections*}
+
+The nesting depth of critical sections (\code{with-critical-section} and
+\code{clim3-ext:in-library-lock}) in the current thread, initially $0$.
+
+\Defvar {clim3-ext:*lock-observer*}
+
+A diagnostic hook function (initially \code{nil}) called with
+\code{:take} and \code{name} before a library lock entered via
+\code{clim3-ext:in-library-lock} is taken, and with \code{:release} and
+\code{name} after it is released.
+
+\Defmacro {clim3-ext:in-library-lock} {(name) \body body}
+
+Evaluate \code{body} as a critical section (incrementing
+\code{clim3-ext:*critical-sections*}), notifying
+\code{clim3-ext:*lock-observer*} around \code{body} if it is not
+\code{nil}.  Used internally around library locks so that entering the
+debugger while holding one keeps the turn on the port.
+
 \Defgeneric {clim3-ext:set-text-input} {port window kind area}
 
 Called when what the window with the root zone \code{window} wants has

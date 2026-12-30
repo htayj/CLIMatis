@@ -777,9 +777,50 @@ single event.  If \code{port} is \code{nil}, the port is taken from
 the timer is due, there is no event and the timer is canceled.  Return
 an instance of \code{timer}.
 
+When a timer is due, its event is put behind the events that the port
+has at that moment, and it is handled in that order.  While an event of
+a timer waits, the timer gives no second one, however often it is due
+meanwhile, and whether the handler of an earlier event returns or
+transfers control; it counts again from the moment at which it was due.
+
+The event of a timer whose client is a zone is handled by the thread
+that the window of the zone belongs to at the time when the event is
+handled.  If the zone is in another window by then, the event is for
+that window; if the zone is in the window of another thread when the
+timer is due or afterwards, before its event is handled, the event goes
+to that thread, which handles it at its next turn, also when the thread
+that the zone came from does not look for events any more.  If the zone
+is not connected, there is no event and the timer is canceled.
+
+The event of a timer whose client is not a zone is handled by the thread
+that called \code{schedule}, when that thread handles events of the
+port, and by no other thread.  \emph{This is a change: such a timer used
+to be handled by whichever thread ran the event loop.}  A thread that
+does not handle events of the port and wants to be called later uses a
+zone as the client, or posts an event to the thread that runs the event
+loop.  If the event of such a timer has waited for some seconds for a
+thread that lives and does not run the event loop, that is written once
+to \code{*error-output*}.  When the thread has ended, its timer is
+canceled as soon as it is due, and earlier if the thread has left a
+window, at the time when that window is disconnected.
+
+When a thread stops running an application or the event loop of a port,
+by returning or in any other way, the timers that it has scheduled
+since it started to, and whose client is not a zone, are canceled.
+Timers that it scheduled before it started are not affected, and
+neither are timers whose client is a zone.  The run of a thread begins
+with its outermost \code{event-loop} or application, also when that is
+called from a handler of a \code{process-events} that the thread has
+called by itself.  A thread that only calls \code{process-events} from
+time to time, outside of \code{event-loop} and of the run of an
+application, does not start or stop in this sense.  This is a change
+for programs that schedule such a timer in one run and expect its event
+in a later one.
+
 \Defun {cancel} {timer}
 
-Prevent any further events from \code{timer}.
+Prevent any further events from \code{timer}, and remove any event of
+the timer that is waiting in the queue.
 
 \Defclass {timer-event}
 

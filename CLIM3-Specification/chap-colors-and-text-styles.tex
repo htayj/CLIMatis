@@ -407,10 +407,36 @@ Connect \code{zone} to \code{port}, making \code{zone} the root zone
 of a hierarchy that is displayed in a top-level window of its own.
 An error is signaled if the zone is already connected.
 
+A window that is being connected can be taken away again, and its port
+can be destroyed, by code that runs meanwhile, for instance by a method
+that is called when the zone gets its parent.  \code{connect} then
+signals an error; nothing of the window is left with the window system,
+and the zone has no parent.
+
+If the window system signals an error while a window is made, what was
+made of it is destroyed where the backend can tell (the X11 backend
+does; the SDL backend leaves it to the thread that drives SDL).
+
 \Defgeneric {disconnect} {zone port}
 
 Disconnect \code{zone} from \code{port}.  If the zone is not connected
 to that port, this function does nothing.
+
+While the window system creates or destroys the window of a zone, the
+thread that does it can not be interrupted or ended, so that a window
+is neither made twice nor left over.  A window system that does not
+answer there holds that thread until it answers.
+
+If the window system signals an error while a window is destroyed,
+because its zone is disconnected or because a \code{connect} that was
+left is undone, the error is signaled to the caller, the zone is
+disconnected all the same, and the port remembers the window.  For the
+program the zone is disconnected like any other: it has no parent, no
+event is for it any more, and it can be connected again, which makes a
+new window.  What can remain is the old window on the screen, until the
+port is destroyed or the connection to the display server is closed.
+Nothing tries again while the port is in use, and the program need not
+do anything.
 
 \Defcondition {close-requested}
 
@@ -435,6 +461,39 @@ disconnects the zone and connects it again.
 A window that is opened again starts without any input: no button is
 down, no zone has captured the pointer, and the pointer is outside.  The
 zone that had the focus of the keyboard keeps it.
+
+A request to close a window is put to the thread that the window
+belongs to, once.  While a handler of \code{close-requested} runs, no
+thread closes that window on the strength of a request, and a further
+request to close it that arrives meanwhile is part of the one that is
+being decided.  The other events of the window are handled as always,
+so a handler can ask its question inside of the window that is to be
+closed and run the event loop for the answer.
+
+The request is over when the zone is disconnected, when a handler
+invokes the restart \code{continue}, and when control leaves in any
+other way between the moment at which the thread takes the request and
+the disconnecting of the zone: a handler transfers control, a method
+that the library calls on the way signals an error, or the thread is
+ended, or interrupted by something that transfers control, at any
+moment up to the one at which the handlers have returned.  All but the
+first leave the window open, and the request is not put to anybody
+again; the user can ask again.  A request that arrives after that is a
+new one.  If a handler disconnects the zone itself, or it is
+disconnected in an event loop that the handler runs, nothing more is
+done when the handlers return, also if the zone has been connected
+again meanwhile.  If the thread ends while a handler runs, its windows
+are disconnected like those of any thread that ends.
+
+A request that reaches the queue while a request for the same window is
+with its thread, and before a handler runs, waits; if control then
+leaves before the handlers were asked, it is put as a new request.
+
+Only the event loop settles a request in this way, and only one that
+it took itself.  A request to close that a handler or a method takes
+with \code{clim3-ext:next-event}, on the same port or another, is an
+event like any other for that code, and a request that
+\code{clim3-framebuffer:decode-event} drops is over at once.
 
 In the \code{:sdl} backend, when the event loop has not asked for an
 event for some time, for instance because the application is in the
@@ -501,17 +560,23 @@ motion or resize events for the same window), and bring the windows up
 to date again.  Return the number of events handled.
 \code{event-loop} calls this function repeatedly.
 
+A pointer move replaces an earlier move for the same window that has
+not been handled yet only if no other event and no call for that window
+lies between the two.  Calls that are for no window do not count.
+
 \Defgeneric {event-loop} {port}
 
 Repeatedly wait for an event from the display server, handle it, and
 update the display so that it reflects the zone hierarchies connected
 to the port.  This function does not return normally unless
-\code{destroy-port} is called in the thread running it; otherwise it
-is terminated by a non-local transfer of control from some handler.
+\code{port} is destroyed; otherwise it is terminated by a non-local
+transfer of control from some handler.
 
 \code{event-loop} can be called again while it runs, for instance in a
 command.  At present, an error is signaled if some other thread is
-running the event loop of \code{port}.
+running the event loop of \code{port}.  A thread that runs an
+application on \code{port} counts as running its event loop for as long
+as the application runs, also while it executes a command.
 
 \Defun {find-port} {\optional (display-server :default)}
 
@@ -526,11 +591,76 @@ Call \code{function} with each port that has not been destroyed.
 
 Disconnect every zone from \code{port}, discard its events and timers,
 and close its connection to the display server.  A port that has been
-destroyed is left alone.  If another thread runs the event loop of
-\code{port}, that thread does the work and this function does not wait
-for it.  That thread then signals \code{close-requested} for each zone
-that was connected, and invokes the \code{abort} restart if no handler
-transfers control.
+destroyed is left alone.
+
+A port can be destroyed while several threads use it.  From the moment
+at which \code{destroy-port} has begun, nothing new is begun on the
+port: an event that is posted to it is discarded, a timer that is
+scheduled for it is canceled at once, and connecting a zone to it
+signals an error.  From the moment at which a port is marked, it is no
+longer among the existing ports, so an application that is started
+afterwards gets a new port.  Then every zone is disconnected from it,
+whichever thread it belongs to, and the events and timers that are left
+are discarded.  A thread that runs the event loop of the port returns
+from \code{event-loop}.  A thread that waits for its turn on the port
+gets it and then finds the port destroyed, so nobody waits forever.  If
+the thread that destroys the port ends before it has finished, or leaves
+\code{destroy-port} by a non-local exit before it has finished, the next
+call of \code{destroy-port}, by any thread, finishes.  While a thread is
+inside \code{destroy-port} and destroying the port, a call by another
+thread returns at once, and so does a call by that thread itself from
+inside, for instance from an interruption or from a handler that runs
+while a window is disconnected.  The connection to the display server is
+closed exactly once.
+
+If code of a client leaves \code{disconnect} for a window before the
+window has been taken away, while the port is destroyed, the window is
+taken away all the same, with what the window system has for it.
+
+When the port is destroyed, each remembered window that the window
+system previously failed to destroy is tried once more.  If the window
+system signals an error again, one line on \code{*error-output*} says
+so, the window is given up, and the port is destroyed.  If control
+leaves \code{destroy-port} at that point by a non-local exit, from the
+window system or from the stream of the line, every window that is not
+finished stays with the port, the port stays marked and is not
+destroyed yet, and the next call of \code{destroy-port} goes on with
+those windows.
+
+A thread that has its turn on the port destroys the port itself,
+whether it runs the event loop of the port or not, and so does any
+thread when no thread runs the event loop.  Otherwise the request is
+put to the thread or threads that run the event loop: the first that
+looks for an event destroys the port, then signals
+\code{close-requested} for each zone that was connected and invokes the
+\code{abort} restart if no handler transfers control.  If no thread is
+running the loop by then, the request waits for the next thread that
+runs the loop, or the next call of \code{destroy-port} destroys the
+port.
+
+\code{destroy-port} returns true if the port is destroyed when it
+returns, and false if it is not yet: because another thread that lives
+is destroying it, or because the request was put to a thread that runs
+the event loop of the port.  A call that returns false has destroyed
+nothing itself.
+
+A thread that already has its turn on the port, for instance in a
+handler, destroys the port without waiting; when the handler returns,
+the code around it finds the port destroyed: \code{event-loop} returns,
+\code{process-events} and \code{connect} signal an error, and
+\code{disconnect} does nothing.
+
+A thread that runs the event loop of a port and returns from
+\code{event-loop} because the port is marked goes on with destroying
+the port if no thread is doing so: the thread that marked it has ended,
+or has left \code{destroy-port}.  This happens outside of any handler,
+in the outermost \code{event-loop} of that thread.
+
+Limit: a port stays marked, with its windows and its connection to the
+display server, if the thread that destroys it ends or leaves before it
+has finished while no thread runs the event loop of the port, or after
+the last such thread has returned from \code{event-loop}, and no thread
+calls \code{destroy-port} again.
 
 \Defmacro {with-port} {(port \optional (display-server :default)) \newline
   \body body}
@@ -560,6 +690,121 @@ Return \code{nil}, and discard \code{function}, if no zone is
 connected to \code{port}.  If the last zone is disconnected after
 \code{function} was posted, it is still called if an event loop runs
 again, but not otherwise.
+
+A call that is posted for a thread, and that is still waiting when that
+thread ends, is discarded the next time a thread looks for its events on
+that port.  A thread that runs the event loop looks at least twice a
+second while it waits, and not while a handler of its own runs; on a
+port whose threads are all busy or gone, the call stays until one looks
+again.  Nothing waits for an answer to such a call.
+
+\subsection{Turns on a port and critical sections}
+\label{sec-port-turns}
+
+Access to a port and its zones is serialized by a per-port turn (the
+\emph{baton}): at most one thread holds the turn on a port at a time.
+At present, only one thread at a time may run the event loop of a port
+or an application on it (joining one port from several applications is
+not yet enabled), so these rules govern helper threads that touch a
+port and prepare for shared sessions.
+
+\Defmacro {with-critical-section} {\body body}
+
+Evaluate \code{body} as a critical section of the current thread and
+return its values.  While a thread is inside of a critical section,
+something that other threads using the port look at is half done.  The
+library treats the update of a window and a change of the children of a
+zone as critical sections.  An application uses this macro around a
+change of its own that other threads must not see half done.
+
+When the debugger is entered by a thread that runs the event loop of a
+port, other threads waiting for the port can go on, and the thread takes
+its turn again when the debugger is left.  Inside of a critical section
+the thread keeps its turn instead, so all threads waiting on the port
+wait until the debugger is left.  Then the restart
+\code{give-up-command} is available, its report says that the whole
+session is stopped, and the same sentence is written to
+\code{*error-output*} once.
+
+Since other threads must not run while a critical section is open, a
+thread does not give its turn there: \code{with-baton-released} inside
+of a critical section signals an error, and so does
+\code{process-events} with a \code{timeout} greater than $0$.  Only the
+debugger is entered there, as described above.
+
+Whatever a thread handles, it handles while it has its turn on the
+port.  A thread that is in the debugger, or that was interrupted while
+it waited for an event, has given its turn; if it calls
+\code{process-events} from there, it first waits for its turn and gives
+it again afterwards.
+
+A thread waits for its turn on a port once at a time.  If code that
+runs where a thread waits for it already, as code of the debugger can
+when the debugger is entered there, comes to wait for the turn on the
+same port, an error is signaled: the thread would wait behind itself.
+This holds for \code{destroy-port} too.  If a thread that runs the
+event loop of a port calls it where the thread waits for its turn on
+that port, the port is marked as destroyed, so that it accepts nothing
+new, and the error is signaled.  The destruction is not undone, and
+nothing finishes it by itself: the port is destroyed when a thread runs
+its event loop again, or when \code{destroy-port} is called again.
+
+A thread that has waited some seconds for its turn on a port writes one
+line to \code{*error-output*}, if a thread has the turn then: which
+thread waits, for how long, which thread has the turn, and for how
+long.  An error of the stream is ignored.
+
+A thread that has given its turn takes it back before it goes on: when
+it has waited for an event, when the debugger is left, and at the end
+of \code{with-baton-released}.  That wait can not be interrupted, left,
+or cut short by a deadline, and a thread that is ended there ends when
+it has had its turn, so that its cleanup forms run with the turn.  For
+the same reason no code of an application runs during that wait, and
+nothing is written.  If the wait has lasted some seconds or longer, the
+line is written once, when the thread has its turn again; it names the
+thread that had the turn when that time had passed.  Code of the stream
+of \code{*error-output*} that transfers control there does so with the
+turn.
+
+\Defrestart {give-up-command}
+
+Available in the debugger when it was entered inside of a critical
+section.  It invokes the restart \code{abort}.
+
+A thread that does not look for events, because a handler of its own
+takes long or because it was interrupted from outside, does not hold up
+other threads on the port: its events stay where they are, in their
+order, another thread takes its own past them, and it handles them when
+it looks again.
+
+\Defmacro {with-baton} {(\optional port) \body body}
+
+Evaluate \code{body} while the current thread holds the turn on
+\code{port}, and return its values.  The default of \code{port} is the
+value of \code{*port*}.  A thread that does not run the event loop of
+\code{port} needs this around whatever it does with a window or a zone
+of the port.  \code{connect} and \code{disconnect} do it themselves.
+It can be nested.
+
+\Defmacro {with-baton-released} {(\optional port) \body body}
+
+Evaluate \code{body} while other threads can take their turn on
+\code{port}, and return its values.  It is for something that takes
+long.  \code{body} must not touch a window or a zone of the port;
+waiting for an event there signals an error.  An application must not
+hold a lock of its own across this form: copy what is needed, compute,
+and post the result.
+
+On Clozure CL a thread that has just ended can count as alive for a
+moment.  If the last other thread that runs the event loop of the port
+leaves in that moment, the window of the thread that ended stays until
+a thread next runs the event loop of the port or the port is destroyed.
+
+A deadline of the Lisp (SBCL has them) that is in force around a call
+of this library does not expire while the library changes what the
+threads of a port share; it expires in the code of the application that
+the library calls, in a wait for an event or for the turn that can be
+interrupted, and at the first wait after the call.
 
 \section{The clipboard}
 \label{sec-clipboard}
