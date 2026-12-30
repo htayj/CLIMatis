@@ -47,7 +47,8 @@
    (:file "damage-window")
    (:file "typein-edges")
    (:file "command-dialogs")
-   (:file "dialogs")))
+   (:file "dialogs")
+   (:file "input-combinations")))
 
 (defsystem "clim3-properties"
   :depends-on ("clim3-framebuffer" "clim3-sdl" "clim3-clx-framebuffer"
