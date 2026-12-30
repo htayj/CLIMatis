@@ -35,7 +35,12 @@
    (:file "bidi-show")
    (:file "edit")
    (:file "ports")
-   (:file "session")))
+   (:file "session")
+   (:file "focus")
+   (:file "command")
+   (:file "fields")
+   (:file "typed-input")
+   (:file "dialogs")))
 
 (defsystem "clim3-properties"
   :depends-on ("clim3-framebuffer" "clim3-sdl" "clim3-clx-framebuffer"

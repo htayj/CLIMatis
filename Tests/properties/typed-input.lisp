@@ -471,6 +471,10 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
              #'n
              (lambda () (5am:is (equal '((typed-none) (typed-none)) *calls*))))))))
 
+(defun text-and-return (string)
+  (clim3-framebuffer:handle-text-input (typing-entry) string)
+  (type-keystroke (typing-entry) '(#\Return)))
+
 ;;; An inner request does not disturb an outer one, and the focus goes back.
 
 (5am:test (typed-input.requests-are-nested :suite :clim3.properties.typed-input)
@@ -503,10 +507,6 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                          (clim3:focused-zone
                           (clim3-framebuffer:zone (typing-entry))))))
            (lambda () (text-and-return "5"))))))
-
-(defun text-and-return (string)
-  (clim3-framebuffer:handle-text-input (typing-entry) string)
-  (type-keystroke (typing-entry) '(#\Return)))
 
 ;;; Without a pane, and for a modal zone in front of it, there is no field.
 (5am:test (typed-input.a-pane-behind-a-modal-zone-is-not-used
@@ -1389,7 +1389,7 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
         (clim3-framebuffer::*check-pixels-p* nil)
         (inside 0)
         (outside nil))
-    (fill (sb-ext:array-storage-vector (shown-pixels entry)) +poison+)
+    (fill (clim3-runtime:storage-vector (shown-pixels entry)) +poison+)
     (funcall function)
     (clim3-framebuffer:update-entry entry)
     (destructuring-bind (left top width height) rectangle
@@ -1584,8 +1584,8 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
 (defun surviving (pointers)
   (dotimes (i 3)
     (clim3-framebuffer:update-entry (typing-entry)))
-  (sb-ext:gc :full t)
-  (count-if #'sb-ext:weak-pointer-value pointers))
+  (trivial-garbage:gc :full t)
+  (count-if #'trivial-garbage:weak-pointer-value pointers))
 
 (5am:test (typed-input.answers-beyond-the-limit-are-garbage
            :suite :clim3.properties.typed-input)
@@ -1596,7 +1596,7 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
        (let ((transcript (clim3-application::transcript *typing-pane*)))
          (dotimes (i 20)
            (clim3:accept 'integer)
-           (push (sb-ext:make-weak-pointer
+           (push (trivial-garbage:make-weak-pointer
                   (clim3:find-zone transcript (1- (clim3:zone-count transcript))))
                  lines)
            (clim3-framebuffer:update-entry (typing-entry)))
@@ -1618,7 +1618,7 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
              (setf (clim3:child holder) pane)
              (clim3-framebuffer:update-entry (typing-entry))
              (clim3:accept 'integer)
-             (push (sb-ext:make-weak-pointer pane) panes)))
+             (push (trivial-garbage:make-weak-pointer pane) panes)))
          (setf (clim3:child holder) (clim3-gadgets:text-field))
          (5am:is (null (clim3:interactor-stream clim3:*application*)))
          (setf count (surviving panes))))
