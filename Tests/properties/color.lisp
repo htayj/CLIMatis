@@ -70,18 +70,6 @@
     (5am:signals error (clim3:paint-pixel 0 1))
     (5am:signals error (clim3:paint-pixel 0 1 0))))
 
-(defun paint-with-every-function (ink)
-  (clim3:with-position (37 36) (clim3:paint-pixel ink))
-  (clim3:with-area (0 0 6 6) (clim3:paint-rectangle ink))
-  (clim3:with-position (6 0)
-    (clim3:paint-mask #2A((0 1/2 1) (1/4 1 0)) ink))
-  (clim3:with-position (10 0)
-    (clim3:paint-polygons '(((0 . 0) (7 . 2) (1 . 8))) ink))
-  (clim3:with-position (0 8)
-    (clim3:paint-paths '(((1 . 1) (9 . 5))) ink 2))
-  (clim3:with-position (0 12)
-    (clim3:paint-text "ink" (clim3:text-style :camfer :sans :roman 12) ink)))
-
 (defproperty color.opacity-one-equals-the-color ((ink (gen-ink)))
     (:suite :clim3.properties.color)
   (let ((color (descriptor-color ink)))
@@ -134,15 +122,6 @@
         (holds (= (test-port-present-count port) count))))))
 
 ;;; Images are lists of rows of words.
-
-(defun argb-p (value)
-  (typep value '(unsigned-byte 32)))
-
-(define-generator gen-argb () #'argb-p
-  (map (lambda (alpha red green blue)
-         (logior (ash alpha 24) (ash red 16) (ash green 8) blue))
-       (frequency (1 (gen-member 0 255)) (2 (gen-integer-in 0 255)))
-       (gen-integer-in 0 255) (gen-integer-in 0 255) (gen-integer-in 0 255)))
 
 (defproperty color.words-and-inks-are-the-same ((argb (gen-argb)))
     (:suite :clim3.properties.color)

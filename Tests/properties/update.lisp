@@ -8,9 +8,6 @@
 ;;; integer. After an update to such a description, the window must show what a
 ;;; new window shows for it, and what the client did not describe must survive.
 
-;;; What the functions of the zones said, newest first.
-(defvar *update-told* '())
-
 (defvar *update-kinds* '())
 
 (defstruct (update-kind (:constructor make-update-kind (name arity maker)))
@@ -602,17 +599,6 @@ for its number and the node."
                 (walk child))
               zone)))
     (walk root)))
-
-(defparameter *update-width* 160)
-(defparameter *update-height* 120)
-
-(defmacro with-update-window ((holder entry &optional (width '*update-width*)
-                                            (height '*update-height*))
-                              &body body)
-  `(let ((,holder (clim3:wrap))
-         (*update-told* '()))
-     (with-window (,entry ,holder ,width ,height)
-       ,@body)))
 
 (defun update-and-compare (holder entry make-zone)
   (clim3:update holder (funcall make-zone))

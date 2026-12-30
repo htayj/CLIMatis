@@ -1,39 +1,5 @@
 (cl:in-package #:clim3-properties)
 
-;;; Zones whose height depends on their width. A puddle covers the same area
-;;; whatever its width is, so its height for a width is known without any code
-;;; under test.
-
-(defclass puddle (clim3:standard-zone clim3-ext:atomic-mixin)
-  ((area :initarg :area :accessor puddle-area)
-   (natural-width :initarg :natural-width :accessor puddle-natural-width)))
-
-(defun puddle-height (puddle width)
-  (ceiling (puddle-area puddle) (max 1 width)))
-
-(defmethod clim3-ext:compute-hsprawl ((zone puddle))
-  (setf (clim3-ext:hsprawl zone)
-        (clim3-sprawl:sprawl 0 (puddle-natural-width zone) nil)))
-
-(defmethod clim3-ext:compute-height-depends-on-width-p ((zone puddle))
-  t)
-
-(defmethod clim3-ext:compute-vsprawl-for-width ((zone puddle) width)
-  (let ((height (puddle-height zone width)))
-    (clim3-sprawl:sprawl height height nil)))
-
-(defmethod clim3-ext:paint ((zone puddle))
-  nil)
-
-(defun change-puddle (puddle area natural-width)
-  "Change the size of PUDDLE, and invalidate no more than is necessary."
-  (unless (= area (puddle-area puddle))
-    (setf (puddle-area puddle) area
-          (clim3:vsprawl puddle) nil))
-  (unless (= natural-width (puddle-natural-width puddle))
-    (setf (puddle-natural-width puddle) natural-width
-          (clim3:hsprawl puddle) nil)))
-
 (defproperty wrapping.natural-dimensions-follow-sprawl-changes
     ((area (gen-integer-in 0 3000)) (width (gen-integer-in 0 90))
      (other (gen-integer-in 0 90)))
