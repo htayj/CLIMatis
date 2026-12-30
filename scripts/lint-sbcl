@@ -6,7 +6,6 @@ Backends/CLX-Framebuffer/connection.lisp
 Backends/Framebuffer/sbcl.lisp
 Backends/SDL/copy.lisp
 Backends/SDL/sbcl.lisp
-Fonts/fontconfig.lisp
 Image-files/inflate.lisp
 Image-files/jpeg.lisp
 Runtime/sbcl.lisp
@@ -19,7 +18,6 @@ Tests/properties/covers.lisp
 Tests/properties/damage.lisp
 Tests/properties/defects.lisp
 Tests/properties/editors.lisp
-Tests/properties/fallback.lisp
 Tests/properties/forms.lisp
 Tests/properties/gadgets.lisp
 Tests/properties/image-files.lisp
