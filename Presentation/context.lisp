@@ -34,6 +34,13 @@
 
 (defvar *supply-source* nil)
 
+;;; Remember where a callback can supply objects before it changes the
+;;; zone hierarchy.  The requests at that destination can still change.
+(defgeneric supply-source (zone))
+
+(defmethod supply-source (zone)
+  zone)
+
 ;;; An association list with the value that *INPUT-CONTEXT* has for each
 ;;; application around the current one in the same thread.
 (defvar *other-requests* '())

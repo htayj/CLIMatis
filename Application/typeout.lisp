@@ -297,14 +297,12 @@
 ;;; answered or given up.
 (defun note-request-over (window &optional (outer (rest clim3-ext:*input-context*)))
   (unless (null clim3:*port*)
-    (let ((over-p (and (notany #'argument-context-p outer)
-		       (loop for (application . requests) in *requests-behind-modal-zones*
-			     never (and (eq application (current-application))
-					(some #'argument-context-p requests))))))
+    (let ((over-p (notany #'argument-context-p outer)))
       (loop for typeout in (shown-typeouts clim3:*port*)
 	    do (when (eq (clim3-ext:root-zone typeout) window)
 		 (setf (due-p typeout) t))
-	       (when (and over-p (due-p typeout))
+	       (when (and over-p (due-p typeout)
+			  (not (member typeout *typeouts-behind-modal-zones* :test #'eq)))
 		 (hide-typeout typeout))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
