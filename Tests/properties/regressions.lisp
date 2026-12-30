@@ -484,6 +484,34 @@
 (define-regression sdl.hyper-of-a-real-keymap.text
   sdl.hyper-of-a-real-keymap "Hyper_L" "Mod2" t ((0 t) (0 nil) (2 t) (2 nil)))
 
+(define-regression sdl.commands-arrive-during-a-batch
+  sdl.a-drain-leaves-one-wake-for-the-next-batch 3)
+(define-regression sdl.wayland-cancels
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil)
+(define-regression sdl.wayland-cancels-hidden
+  sdl.a-cancellation-reaches-the-input-method "wayland" t)
+(define-regression sdl.x11-cancels
+  sdl.a-cancellation-reaches-the-input-method "x11" nil)
+(define-regression sdl.wake-before-text-in-sdl
+  sdl.the-real-queue-skips-wakes-but-not-keys nil)
+(define-regression sdl.key-before-text-in-sdl
+  sdl.the-real-queue-skips-wakes-but-not-keys t)
+(define-regression sdl.removed-address-in-sdl
+  sdl.the-port-releases-an-inactive-address "abc")
+(define-regression sdl.wake-inside-a-repeat
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :wake)
+(define-regression sdl.removed-address
+  sdl.a-removed-read-only-field-is-forgotten "abc")
+(define-regression sdl.commit-on-read-only
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :read-only)
+(define-regression sdl.no-focus-then-focus
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :new-focus)
+(define-regression sdl.no-focus-at-all
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :no-focus)
+(define-regression sdl.dead-key-after-tab
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :accent)
+(define-regression sdl.compose-after-tab
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :compose)
 (define-regression sdl.drain-with-more-coming
   sdl.the-drain-is-bounded-by-the-pumped-prefix 3)
 (define-regression sdl.press-before-start

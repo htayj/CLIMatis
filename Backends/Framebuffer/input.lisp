@@ -160,7 +160,8 @@
     (unless (null zone)
       ;; A different field may want exactly the same kind and area. Its
       ;; backend must still learn that the address of the text has changed.
-      (when (first (text-input entry)) (setf (text-input entry) nil))
+      ;; Even a read-only field can have an address to retire.
+      (setf (text-input entry) nil)
       (clim3-ext:with-scale-of (zone)
 	(clim3:focus-lost zone)))))
 
@@ -867,7 +868,8 @@
 ;;; value true if TEXT is from a key that is held down.  A key that ended a
 ;;; sequence of keys gives the text of the sequence again while it is held
 ;;; down. A press gives its text only once. The third value is the focus
-;;; at the press, meaningful only when the first value is not NIL.
+;;; at the pending press. The fourth says whether there was one: the last
+;;; key of a composition can give text quite unlike its own character.
 (defun take-press-of-text (entry text)
   (let* ((pending (shiftf (press-for-text entry) nil))
 	 (latest (car pending))
@@ -883,7 +885,8 @@
 	    (and (not (null latest))
 		 (clim3:event-repeat-p latest)
 		 (or same-p (not (null press))))
-	    (cdr pending))))
+	    (cdr pending)
+	    (not (null pending)))))
 
 ;;; Return the argument KEY-DATA of HANDLE-KEY-PRESS that gave EVENT.
 (defun key-data (event)
@@ -911,17 +914,22 @@
 (defun handle-text-input (entry input)
   (let* ((address (when (consp input) (car input)))
 	 (text (if address (cdr input) input)))
-    (multiple-value-bind (press repeat-p field) (take-press-of-text entry text)
+    (multiple-value-bind (press repeat-p field pending-p)
+	(take-press-of-text entry text)
       (let ((event (make-instance 'clim3:text-input-event
 		     :window (zone entry) :text text
 		     :repeat-p repeat-p :key-press press)))
-	(cond ((and press (or (not (eq field (focused-zone entry)))
-			      (and field (not (attached-p entry field)))))
+	;; A press without a focus can be typeahead for a field that
+	;; has appeared since. Only an unpaired commit uses the address.
+	(cond ((and pending-p field
+		    (not (and (eq field (focused-zone entry)) (attached-p entry field))))
 	       (deliver-late-text entry field event))
-	      ((and (null press) address (not (current-text-p entry address)))
+	      ((and (not pending-p) address (not (current-text-p entry address)))
 	       (deliver-late-text entry (car address) event))
 	      ((or (offer-text-to-hints (port entry) text)
 		   (offer-text-event entry event)))
+	      ;; An addressed commit rejected by its field is not a command.
+	      ((and address (not pending-p)) nil)
 	      (t
 	       (loop with key-data = (if (null press) '() (key-data press))
 		     for char across text

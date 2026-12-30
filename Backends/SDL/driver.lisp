@@ -258,7 +258,9 @@
 ;;; in that case SDL has already queued the repeat's text in the same pump.
 (defun queued-text-p (native)
   (cffi:with-foreign-object (next :uint8 +event-size+)
-    (and (plusp (sdl-peep-events next 1 1 0 #xffff))
+    ;; A command can wake the driver between a repeat and its text.
+    ;; Skip such events but never look past another key or a preedit.
+    (and (plusp (sdl-peep-events next 1 1 +event-key-down+ +event-text-input+))
 	 (= (event-type next) +event-text-input+)
 	 (= (event-window-id next) (native-window-id native)))))
 
@@ -579,15 +581,40 @@
 ;;; timestamp. Read the already pumped prefix in order before changing that
 ;;; decision or the address of the text. PEEKEVENT with a null buffer counts
 ;;; it; GETEVENT never pumps. New arrivals cannot extend this pass.
-(defun drain-input-events (driver)
-  (let ((count (sdl-peep-events (cffi:null-pointer) 0 1 0 #xffff)))
+;;; Return true if this consumed a wake for the driver.
+(defun read-input-prefix (driver)
+  (let ((count (sdl-peep-events (cffi:null-pointer) 0 1 0 #xffff))
+	(woken-p nil))
     (when (minusp count) (sdl-failure "SDL_PeepEvents"))
     (cffi:with-foreign-object (event :uint8 +event-size+)
       (loop repeat count until (driver-finished-p driver)
 	    do (case (sdl-peep-events event 1 2 0 #xffff)
-		 (1 (try-to-translate-event driver event))
+		 (1 (when (= (event-type event) (driver-wake-type driver))
+		      (setf woken-p t))
+		    (try-to-translate-event driver event))
 		 (0 (return))
-		 (otherwise (sdl-failure "SDL_PeepEvents")))))))
+		 (otherwise (sdl-failure "SDL_PeepEvents")))))
+    woken-p))
+
+;;; RUN-COMMANDS has already taken its batch. A wake can be for a command
+;;; that arrived since then. Leave one for the next wait, not one per event.
+(defun drain-input-events (driver)
+  (when (and (read-input-prefix driver) (not (driver-finished-p driver)))
+    (wake driver)))
+
+(defun start-text-input (window kind)
+  (if (eq kind :hidden)
+      (start-hidden-text-input window)
+      (sdl-start-text-input window)))
+
+;;; SDL's Wayland driver has no ClearComposition. Stopping input disables
+;;; the protocol object (or resets the IME); restore the same kind of input.
+(defun cancel-text-composition (window kind)
+  (cond ((equal (sdl-get-current-video-driver) "wayland")
+	 (when kind
+	   (sdl-stop-text-input window)
+	   (start-text-input window kind)))
+	(t (sdl-clear-composition window))))
 
 (defun change-text-input (driver native kind area address cancel-p)
   (when (or cancel-p (not (eq kind (native-window-text-kind native)))
@@ -598,15 +625,13 @@
     (let ((window (native-window-pointer native)))
       (setf (native-window-text-address native) address)
       (when cancel-p
-	(return-from change-text-input (sdl-clear-composition window)))
+	(return-from change-text-input
+	  (cancel-text-composition window (native-window-text-kind native))))
       (unless (eq kind (native-window-text-kind native))
 	(unless (null (native-window-text-kind native))
 	  (sdl-stop-text-input window))
 	(setf (native-window-text-kind native) kind)
-	(case kind
-	  ((nil) nil)
-	  (:hidden (start-hidden-text-input window))
-	  (t (sdl-start-text-input window))))
+	(when kind (start-text-input window kind)))
       (unless (null area)
 	(set-text-input-area window area)))))
 

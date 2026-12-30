@@ -6370,8 +6370,8 @@
 (define-planted-defect focus.the-text-of-a-sequence-is-never-repeated
     (:suite :clim3.properties.focus :function clim3-framebuffer::take-press-of-text)
   (lambda (entry text)
-    (multiple-value-bind (press repeat-p field) (call-original entry text)
-      (values press (and press repeat-p) field))))
+    (multiple-value-bind (press repeat-p field pending-p) (call-original entry text)
+      (values press (and press repeat-p) field pending-p))))
 
 (define-planted-defect focus.the-case-of-a-text-never-matters
     (:suite :clim3.properties.focus :function clim3-framebuffer::text-of-press-p)
@@ -6395,8 +6395,25 @@
 (define-planted-defect sdl.the-key-forgets-its-field
     (:suite :clim3.properties.sdl :function clim3-framebuffer::take-press-of-text)
   (lambda (entry text)
-    (multiple-value-bind (press repeat-p) (call-original entry text)
-      (values press repeat-p (clim3-framebuffer::focused-zone entry)))))
+    (multiple-value-bind (press repeat-p field pending-p) (call-original entry text)
+      (declare (ignore field))
+      (values press repeat-p (clim3-framebuffer::focused-zone entry) pending-p))))
+
+(define-planted-defect sdl.the-drain-consumes-the-wake
+    (:suite :clim3.properties.sdl :function clim3-sdl::read-input-prefix)
+  (lambda (driver) (call-original driver) nil))
+
+(define-planted-defect sdl.a-composed-letter-forgets-its-field
+    (:suite :clim3.properties.sdl :function clim3-framebuffer::take-press-of-text)
+  (lambda (entry text)
+    (multiple-value-bind (press repeat-p field) (call-original entry text)
+      (values press repeat-p field (not (null press))))))
+
+(define-planted-defect sdl.wayland-keeps-composing
+    (:suite :clim3.properties.sdl :function clim3-sdl::cancel-text-composition)
+  (lambda (window kind)
+    (declare (ignore kind))
+    (clim3-sdl::sdl-clear-composition window)))
 
 (define-planted-defect sdl.level-5-selects-no-character
     (:suite :clim3.properties.sdl :function clim3-sdl::level-modifiers)

@@ -3,7 +3,13 @@
 ;;; A driver with an SDL queue but no display. Replace only the calls out
 ;;; to SDL and the handoff to its thread. The real translator, mailbox,
 ;;; focus and text handlers run on test windows.
-(defclass input-test-port (test-port clim3-sdl::sdl-port) ())
+(defclass input-test-port (test-port clim3-sdl::sdl-port)
+  ((video-driver :initform "wayland" :accessor input-video-driver)
+   (calls :initform '() :accessor input-calls)))
+
+(defmethod clim3-ext:set-text-input ((port input-test-port) window kind area)
+  (clim3-sdl::post-text-input port window kind area nil))
+
 (defclass input-test-entry (test-entry clim3-sdl::sdl-zone-entry) ())
 
 (defmethod clim3-framebuffer:present-damage
@@ -16,19 +22,19 @@
          (windows (clim3-sdl::driver-windows clim3-sdl::*driver*))
          (id (1+ (hash-table-count windows))))
     (setf (clim3-sdl::native entry)
-          (clim3-sdl::make-native-window :id id :entry entry
+          (clim3-sdl::make-native-window :id id :pointer id :entry entry
                                          :mailbox (clim3-ext:event-queue port))
           (gethash id windows) (clim3-sdl::native entry))
     entry))
 
 (defun call-with-input-driver (function)
-  (let* ((driver (clim3-sdl::make-driver))
+  (let* ((driver (clim3-sdl::make-driver :wake-type #x8000))
          (clim3-sdl::*driver* driver)
          (port (make-instance 'input-test-port))
          (clim3:*port* port)
          (clim3:*key-handler* clim3:*null-key-handler*)
          (clim3:*button-handler* clim3:*null-button-handler*)
-         (active-p nil)
+         (active '())
          (pending '())
          (wrapped '()))
     (labels ((replace-call (name replacement)
@@ -39,9 +45,12 @@
                                     (apply original args))))
                (push name wrapped))
              (read-event (event count action first last)
-               (declare (ignore first last))
                (cond ((and (= action 1) (zerop count)) (length pending))
-                     ((and (= action 1) pending) (funcall (first pending) event) 1)
+                     ((= action 1)
+                      (loop for write in pending
+                            do (funcall write event)
+                            when (<= first (clim3-sdl::event-type event) last) return 1
+                            finally (return 0)))
                      ((null pending) 0)
                      (t (funcall (pop pending) event) 1)))
              (enqueue (writer) (setf pending (append pending (list writer))))
@@ -53,14 +62,40 @@
            (progn
              (replace-call 'clim3-sdl::sdl-peep-events #'read-event)
              (replace-call 'clim3-sdl::post-to-driver (lambda (f) (funcall f driver)))
+             (replace-call 'clim3-sdl::sdl-push-event
+                           (lambda (event)
+                             (let ((type (clim3-sdl::event-type event)))
+                               (enqueue (lambda (next)
+                                          (setf (cffi:mem-ref next :uint32 0) type
+                                                (cffi:mem-ref next :uint32 16) 0))))
+                             t))
              (replace-call 'clim3-sdl::sdl-start-text-input
-                           (lambda (window) (declare (ignore window)) (setf active-p t)))
+                           (lambda (window)
+                             (push :start (input-calls port))
+                             (pushnew window active) t))
+             (replace-call 'clim3-sdl::sdl-create-properties (lambda () (list nil)))
+             (replace-call 'clim3-sdl::sdl-destroy-properties (constantly nil))
+             (replace-call 'clim3-sdl::sdl-set-number-property
+                           (lambda (props name value)
+                             (declare (ignore name)) (setf (car props) value)))
+             (replace-call 'clim3-sdl::sdl-start-text-input-with-properties
+                           (lambda (window props)
+                             (push (car props) (input-calls port))
+                             (pushnew window active) t))
              (replace-call 'clim3-sdl::sdl-stop-text-input
-                           (lambda (window) (declare (ignore window)) (setf active-p nil)))
+                           (lambda (window)
+                             (push :stop (input-calls port))
+                             (setf active (remove window active)) t))
+             (replace-call 'clim3-sdl::sdl-set-text-input-area (constantly t))
              (replace-call 'clim3-sdl::sdl-text-input-active
-                           (lambda (window) (declare (ignore window)) active-p))
-             (replace-call 'clim3-sdl::sdl-clear-composition (constantly t))
-             (replace-call 'clim3-sdl::sdl-get-current-video-driver (constantly "wayland"))
+                           (lambda (window) (member window active)))
+             (replace-call 'clim3-sdl::sdl-clear-composition
+                           (lambda (window)
+                             (declare (ignore window))
+                             (push :clear (input-calls port))
+                             (equal (input-video-driver port) "x11")))
+             (replace-call 'clim3-sdl::sdl-get-current-video-driver
+                           (lambda () (input-video-driver port)))
              (replace-call 'clim3-sdl::sdl-get-key-from-scancode (constantly 97))
              (funcall function port #'enqueue #'drain))
         (unwind-protect (clim3:destroy-port port)
@@ -84,7 +119,7 @@
               (cffi:mem-ref event :uint8 37) (if repeat-p 1 0)))))
 
 (defproperty sdl.a-press-keeps-the-state-in-which-it-was-pumped
-    ((way (gen-member :start :stop :repeat :modified :after)))
+    ((way (gen-member :start :stop :repeat :modified :wake :after)))
     (:suite :clim3.properties.sdl)
   (call-with-input-driver
    (lambda (port enqueue drain)
@@ -99,15 +134,122 @@
            (when (member way '(:stop :after))
              (funcall enqueue (input-event-writer entry clim3-sdl::+event-text-input+ a)))
            (clim3-sdl::post-text-input port field (not (eq way :stop)) nil nil)
-           (when (member way '(:repeat :modified))
+           (when (member way '(:repeat :modified :wake))
              (funcall enqueue (input-event-writer entry clim3-sdl::+event-key-down+ nil t)))
-           (when (eq way :modified)
+           (when (eq way :wake) (clim3-sdl::wake clim3-sdl::*driver*))
+           (when (member way '(:modified :wake))
              (funcall enqueue (input-event-writer entry clim3-sdl::+event-text-input+ a)))
            (funcall enqueue (input-event-writer entry clim3-sdl::+event-key-up+))
            (funcall drain)
            (finish-input port)
            (holds (string= (clim3-gadgets:value field)
-                           (if (member way '(:repeat :modified)) "aa" "a")))))))))
+                           (if (member way '(:repeat :modified :wake)) "aa" "a")))))))))
+
+;;; A command in the batch submits work for the next batch, just before
+;;; a text transition consumes the queued wake events. No sleep is needed.
+(defproperty sdl.a-drain-leaves-one-wake-for-the-next-batch
+    ((more (gen-integer-in 1 4)))
+    (:suite :clim3.properties.sdl)
+  (call-with-input-driver
+   (lambda (port enqueue drain)
+     (declare (ignore enqueue))
+     (let ((driver clim3-sdl::*driver*) (field (clim3-gadgets:text-field)) (done 0))
+       (clim3:connect field port)
+       (clim3-sdl::submit-command
+        driver (lambda (d)
+                 (loop repeat more
+                       do (clim3-sdl::submit-command d (lambda (d)
+                                                         (declare (ignore d))
+                                                         (incf done))))))
+       (clim3-sdl::submit-command
+        driver (lambda (d) (declare (ignore d))
+                 (clim3-sdl::post-text-input port field t nil nil)))
+       (funcall drain)
+       (clim3-sdl::run-commands driver)
+       (holds (zerop done))
+       (holds (= more (length (clim3-sdl::driver-commands driver))))
+       (holds (= 1 (clim3-sdl::sdl-peep-events (cffi:null-pointer) 0 1 0 #xffff)))
+       (clim3-sdl::with-zeroed-event (event)
+         (holds (= 1 (clim3-sdl::sdl-peep-events event 1 2 0 #xffff)))
+         (holds (= (clim3-sdl::event-type event) (clim3-sdl::driver-wake-type driver))))
+       (clim3-sdl::run-commands driver)
+       (holds (= more done))))))
+
+(defproperty sdl.a-cancellation-reaches-the-input-method
+    ((backend (gen-member "wayland" "x11")) (hidden-p (gen-boolean)))
+    (:suite :clim3.properties.sdl)
+  (call-with-input-driver
+   (lambda (port enqueue drain)
+     (declare (ignore enqueue drain))
+     (setf (input-video-driver port) backend)
+     (let* ((old (clim3-gadgets:text-field :hidden-p hidden-p))
+            (new (clim3-gadgets:text-field :hidden-p hidden-p))
+            (root (clim3:vbox* old new)))
+       (clim3:connect root port)
+       (clim3:focus old)
+       (finish-input port)
+       (setf (input-calls port) nil)
+       (clim3:focus new)
+       (finish-input port)
+       (holds (equal (reverse (input-calls port))
+                     (cond ((equal backend "x11") '(:clear))
+                           (hidden-p (list :stop clim3-sdl::+text-input-type-password-hidden+))
+                           (t '(:stop :start)))))))))
+
+(defproperty sdl.a-removed-read-only-field-is-forgotten
+    ((initial (gen-member "" "abc")))
+    (:suite :clim3.properties.sdl)
+  (call-with-input-driver
+   (lambda (port enqueue drain)
+     (declare (ignore enqueue drain))
+     (let* ((field (clim3-gadgets:text-field :value initial :editable-p nil))
+            (root (clim3:wrap field)))
+       (clim3:connect root port)
+       (clim3:focus field)
+       (finish-input port)
+       (setf (clim3:child root) nil)
+       (finish-input port)
+       (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+         (holds (null (clim3-sdl::text-address entry)))
+         (holds (null (clim3-sdl::native-window-text-address (clim3-sdl::native entry)))))))))
+
+(defproperty sdl.a-commit-is-not-a-command-but-a-key-can-be
+    ((way (gen-member :read-only :no-focus :new-focus :accent :compose)))
+    (:suite :clim3.properties.sdl)
+  (call-with-input-driver
+   (lambda (port enqueue drain)
+     (let* ((old (clim3-gadgets:text-field))
+            (new (clim3-gadgets:text-field))
+            (root (clim3:vbox* old new))
+            (*noted-keys* '())
+            (clim3:*key-handler* (make-instance 'noting-key-handler)))
+       (clim3:connect root port)
+       (clim3:focus old)
+       (finish-input port)
+       (let* ((entry (clim3-framebuffer:find-zone-entry port root))
+              (text (case way (:accent "é") (:compose "æ") (:read-only "日本") (t "a"))))
+         (case way
+           (:read-only (setf (clim3-gadgets::editable-p old) nil))
+           ((:no-focus :new-focus) (setf (clim3:focused-zone root) nil))
+           (t (clim3-ext:post-event port (list :call entry
+                                               (lambda () (type-keystroke entry '(#\Tab)))))))
+         (unless (eq way :read-only)
+           (funcall enqueue (input-event-writer entry clim3-sdl::+event-key-down+))
+           (funcall drain))
+         (when (eq way :new-focus)
+           (clim3-ext:post-event port (list :call entry (lambda () (clim3:focus new)))))
+         (cffi:with-foreign-string (string text :encoding :utf-8)
+           (funcall enqueue (input-event-writer entry clim3-sdl::+event-text-input+ string))
+           (funcall drain))
+         ;; A display update would already have stopped text input and
+         ;; retired the address. Dispatch the commit before that update.
+         (when (eq way :read-only)
+           (clim3-framebuffer::handle-next-event port))
+         (finish-input port)
+         (holds (string= "" (clim3-gadgets:value old)))
+         (holds (string= (if (member way '(:read-only :no-focus)) "" text)
+                         (clim3-gadgets:value new)))
+         (holds (equal *noted-keys* (if (eq way :no-focus) '(97) '()))))))))
 
 ;;; Reading one event adds another. Only the original prefix may pass
 ;;; through the translator, and no client code runs during the transition.
@@ -302,6 +444,54 @@ the driver and this thread are."
            (declare (ignorable ,entry))
            (unwind-protect (progn (sdl-settle ,port) ,@body)
              (clim3:disconnect ,zone ,port)))))))
+
+;;; Exercise SDL's own type filter and the SDL port's SET-TEXT-INPUT,
+;;; independently of the simulated queue above.
+(defproperty sdl.the-real-queue-skips-wakes-but-not-keys
+    ((another-key-p (gen-boolean)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry '(:brick 60 60 (:empty)))
+    (let ((native (clim3-sdl::native entry)))
+      (holds
+       (eq (not another-key-p)
+           (clim3-sdl::call-in-driver
+            (lambda (driver)
+              (flet ((send (type)
+                       (clim3-sdl::with-zeroed-event (event)
+                         (setf (cffi:mem-ref event :uint32 0) type
+                               (cffi:mem-ref event :uint32 16)
+                               (clim3-sdl::native-window-id native))
+                         (unless (clim3-sdl::sdl-push-event event)
+                           (clim3-sdl::sdl-failure "SDL_PushEvent")))))
+                (clim3-sdl::drain-input-events driver)
+                (clim3-sdl::wake driver)
+                (when another-key-p (send clim3-sdl::+event-key-up+))
+                (send clim3-sdl::+event-text-input+)
+                (clim3-sdl::queued-text-p native)))))))))
+
+(defproperty sdl.the-port-releases-an-inactive-address
+    ((initial (gen-member "" "abc")))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (let* ((port (clim3:make-port :sdl))
+         (clim3:*port* port)
+         (field (clim3-gadgets:text-field :value initial :editable-p nil))
+         (holder (clim3:wrap field))
+         (root (clim3:window holder)))
+    (unwind-protect
+         (progn
+           (clim3:connect root port)
+           (clim3:focus field)
+           (sdl-settle port)
+           (setf (clim3:child holder) nil)
+           (sdl-settle port)
+           (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+             (holds (null (clim3-sdl::text-address entry)))
+             (holds (null (clim3-sdl::call-in-driver
+                           (lambda (driver)
+                             (declare (ignore driver))
+                             (clim3-sdl::native-window-text-address
+                              (clim3-sdl::native entry))))))))
+      (clim3:destroy-port port))))
 
 (defun sdl-window-difference (zone port entry)
   "NIL if the window shows what the reference renderer paints."
