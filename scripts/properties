@@ -69,6 +69,9 @@ if [ "$display" = 0 ] && [ -z "${CLIM3_PROPERTY_PLANTED:-}${CLIM3_PROPERTY_REPLA
     tiles|figures|regions|graphs|scaled|sensitivity|cursors|pointer-documentation|pointing)
       headless=1
       export CLIM3_HEADLESS_SUITES="$CLIM3_PROPERTY_SUITE" ;;
+    choices|menus|options|presentation-menus|modal)
+      headless=1
+      export CLIM3_HEADLESS_SUITES="$CLIM3_PROPERTY_SUITE" ;;
     input-contexts|typein|pickers|command-dialogs|input-combinations)
       headless=1
       export CLIM3_HEADLESS_SUITES="$CLIM3_PROPERTY_SUITE" ;;
