@@ -240,8 +240,8 @@
        (clim3:connect root port)
        (clim3:focus old)
        (finish-input port)
-       (let* ((entry (clim3-framebuffer:find-zone-entry port root))
-              (text (case way (:accent "é") (:compose "æ") (:read-only "日本") (t "a"))))
+       (let ((entry (clim3-framebuffer:find-zone-entry port root))
+             (text (case way (:accent "é") (:compose "æ") (:read-only "日本") (t "a"))))
          (case way
            (:read-only (setf (clim3-gadgets::editable-p old) nil))
            ((:no-focus :new-focus) (setf (clim3:focused-zone root) nil))
