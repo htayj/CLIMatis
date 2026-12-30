@@ -521,6 +521,16 @@ and the \code{abort} restart is invoked.  If a handler transfers
 control and the zone remains connected, the condition is signaled
 again the next time events are handled.
 
+While a handler of \code{connection-lost} or of \code{close-requested}
+runs, no thread is asked about that window again, also if the handler
+handles events itself or gives its turn; this holds for a window that
+belongs to no thread as well.  A handler that invokes the restart
+\code{continue} for a lost connection leaves the window connected,
+and since the connection is still lost, the condition is signaled again
+each time the thread next handles events.  If the connections of
+several windows are lost, the thread is asked about each of them once
+each time.
+
 Currently, only the \code{:sdl} backend signals this condition.  When
 no event loop is running at the time of the loss, the condition is
 signaled the next time events are handled.  The port remains usable: a

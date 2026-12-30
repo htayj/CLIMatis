@@ -170,11 +170,6 @@
     (:return (clim3-framebuffer:handle-key-press entry 13 0))
     (t (type-gadget-key entry key))))
 
-(defun open-panels (entry)
-  "The open panels, innermost first."
-  (let ((layer (first (clim3-ext:layers (clim3-framebuffer:zone entry)))))
-    (if layer (clim3-gadgets::panels layer) '())))
-
 (defun menu-entry-zones (panel)
   (zones-in 'clim3-gadgets::menu-entry panel))
 
