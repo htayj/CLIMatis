@@ -2,7 +2,7 @@
 
 ;;; CCL checks the keywords of the applicable methods before it runs the
 ;;; command's :BEFORE method. Its own "Bad keyword" error names the key.
-(defparameter *wrong-command-argument* ":WRONG")
+(defparameter *wrong-command-argument* "Bad keyword :WRONG")
 
 (defun utf-8 (string)
   (babel:string-to-octets string :encoding :utf-8))
