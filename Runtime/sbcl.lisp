@@ -170,5 +170,9 @@
 (defun end-program (process)
   (when (sb-ext:process-alive-p process)
     (kill-program process)
-    (sb-ext:process-wait process))
+    ;; PROCESS-WAIT can sleep in SERVE-ALL-EVENTS for ten seconds when
+    ;; saving an image. PROCESS-ALIVE-P itself polls and reaps the child.
+    (loop with end = (+ (get-internal-real-time) internal-time-units-per-second)
+          while (and (sb-ext:process-alive-p process) (< (get-internal-real-time) end))
+          do (sleep 1/200)))
   (close (sb-ext:process-output process) :abort t))

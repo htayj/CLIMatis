@@ -387,7 +387,8 @@ or remains."
                    (let ((start (get-internal-real-time)))
                      (if exit-p (clim3-fonts::stop-questions) (clim3-fonts::forget-questions))
                      (5am:is (< (seconds-since start) (if exit-p 2 9))))
-                   (5am:is-true (bt:thread-alive-p thread))
+                   ;; An image can only be saved when it has ended.
+                   (5am:is (eq exit-p (bt:thread-alive-p thread)))
                    (when exit-p
                      (5am:is (equal '(nil nil) (multiple-value-list
                                                 (clim3-fonts::ask-fontconfig '("/bin/sh" "-c" ":") nil))))
@@ -417,6 +418,18 @@ or remains."
     (5am:is-true free)
     (5am:is-true published)
     (5am:is (null (clim3-fonts::question-process question)))))
+
+(defproperty fallback.a-cancelled-program-ends-promptly
+    ((already-killed-p (gen-boolean)))
+    (:suite :clim3.properties.fallback :cost :window)
+  ;; When saving, the thread that is starting a program can find it already
+  ;; cancelled. It must reap it without relying on delivery of an interrupt.
+  (clim3-runtime:without-leaving
+    (let ((process (clim3-runtime:start-program "sleep" '("40"))))
+      (when already-killed-p (clim3-runtime:kill-program process))
+      (let ((start (get-internal-real-time)))
+        (clim3-runtime:end-program process)
+        (holds (< (seconds-since start) 3/10))))))
 
 (defproperty fallback.bad-octets-do-not-hide-the-next-line
     ((kind (gen-member :starter :tail :replacement :supplementary)))
@@ -670,7 +683,54 @@ SECONDS, and always end and reap its whole process group."
        (mapc #'kill-process-number (funcall processes))))
    (format nil "sleep 40 &~%echo $! >> $LOG~%wait")))
 
+(defun check-saving-during-answer (kind)
+  (call-with-program
+   (lambda (program processes)
+     (unwind-protect
+          (uiop:with-temporary-file (:pathname core :type "core")
+            (let ((output
+                    (other-lisp-output
+                     "(setf clim3-fonts::*short-wait* 0)"
+                     "(defvar *entered* (bt:make-semaphore))"
+                     (ecase kind
+                       (:child "nil")
+                       (:callback
+                        "(push (lambda () (bt:signal-semaphore *entered*) (sleep 40))
+                               clim3-fonts:*late-answer-functions*)")
+                       (:new-question
+                        (format nil "(push (lambda () (bt:signal-semaphore *entered*)
+                                             (sleep 1/2)
+                                             (clim3-fonts::ask-fontconfig '(~S \"again\") t))
+                                           clim3-fonts:*late-answer-functions*)" program)))
+                     (format nil "(clim3-fonts::ask-fontconfig '(~S) nil)" program)
+                     (if (eq kind :child) "(sleep 1/2)"
+                         "(assert (bt:wait-on-semaphore *entered* :timeout 10))")
+                     (save-lisp-form
+                      core "(assert (equal '(\"yes\") (clim3-fonts::ask-fontconfig
+                                '(\"/bin/sh\" \"-c\" \"echo yes\") t))) (write-line \"ANSWERED\")"))))
+              (let ((saved (with-open-file (stream core :element-type '(unsigned-byte 8)
+                                                       :if-does-not-exist nil)
+                             (and stream (plusp (file-length stream))))))
+                (5am:is-true saved "~A: ~A" kind output)
+                (when saved
+                  (let ((answer (run-limited-command (saved-lisp-command core) :seconds 30)))
+                    (5am:is (search "ANSWERED" answer) "~A: ~A ~A" kind output answer))))
+              (let ((pids (funcall processes)))
+                (5am:is (case kind
+                          (:callback (= (length pids) 1))
+                          ;; Forgetting can win the race with starting the second program.
+                          (:new-question (<= 1 (length pids) 2))
+                          (:child (= (length pids) 2))) "~A: ~S" kind pids)
+                ;; The child that survives its parent is outside the guarantee.
+                (unless (eq kind :child)
+                  (5am:is (notany #'alive-p pids))))))
+       (mapc #'kill-process-number (funcall processes))))
+   (case kind
+     (:child "sleep 40 & echo $! >> $LOG; exit 0")
+     (t "if [ \"$1\" = again ]; then exec sleep 40; fi; sleep 0.3; echo done"))))
+
 (5am:def-test fallback.image-can-be-saved-meanwhile (:suite :clim3.properties.fallback)
+  (mapc #'check-saving-during-answer '(:child :callback :new-question))
   (call-with-late-font
    (lambda (processes)
      (unwind-protect

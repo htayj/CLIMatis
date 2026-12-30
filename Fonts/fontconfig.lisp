@@ -28,8 +28,9 @@
   (command '())
   (start (get-internal-real-time))
   (limit *long-wait*)
-  ;; For PROCESS, CANCELLED-P, DONE-P and AWAITED-P.
+  ;; For STARTING-P, PROCESS, CANCELLED-P, DONE-P and AWAITED-P.
   (lock (bt:make-lock "question"))
+  (starting-p nil)
   (process nil)
   (cancelled-p nil)
   (done-p nil)
@@ -88,31 +89,35 @@
 
 (defun read-lines (question)
   (let ((process nil))
-    (unwind-protect
-	 (progn
-	   (clim3-runtime:without-leaving
+    (clim3-runtime:without-leaving
+      (unwind-protect
+	   (progn
+	     (bt:with-lock-held ((question-lock question))
+	       (when (question-cancelled-p question)
+		 (return-from read-lines '()))
+	       (setf (question-starting-p question) t))
 	     ;; A display that asks for the answer must not wait for startup.
 	     (setf process (clim3-runtime:start-program
 			    (first (question-command question))
 			    (rest (question-command question))))
 	     (bt:with-lock-held ((question-lock question))
 	       (when (question-cancelled-p question)
+		 ;; Keep STARTING-P until the program is gone.
 		 (return-from read-lines '()))
-	       (setf (question-process question) process)))
-	   (let ((answer (read-answer (clim3-runtime:program-output process)
-				      (+ (question-start question)
-					 (internal-seconds
-					  (question-limit question))))))
-	     (if (bt:with-lock-held ((question-lock question))
-		   (question-cancelled-p question))
-		 '()
-		 (remove "" (uiop:split-string answer :separator '(#\Newline))
-			 :test #'string=))))
-      (clim3-runtime:without-leaving
-	(unless (null process)
-	  (end-process process)
-	  (bt:with-lock-held ((question-lock question))
-	    (setf (question-process question) nil)))))))
+	       (setf (question-process question) process
+		     (question-starting-p question) nil))
+	     (clim3-runtime:with-leaving-allowed
+	       (let ((answer (read-answer (clim3-runtime:program-output process)
+					  (+ (question-start question)
+					     (internal-seconds (question-limit question))))))
+		 (unless (bt:with-lock-held ((question-lock question))
+			   (question-cancelled-p question))
+		   (remove "" (uiop:split-string answer :separator '(#\Newline))
+			   :test #'string=)))))
+	(when process (end-process process))
+	(bt:with-lock-held ((question-lock question))
+	  (setf (question-process question) nil
+		(question-starting-p question) nil))))))
 
 (defun note-done (question)
   (let ((awaited-p (bt:with-lock-held ((question-lock question))
@@ -216,35 +221,64 @@
 
 ;;; Exit must not wait for a callback that may need a lock we hold.
 (defun cancel-questions (exiting-p)
-  (let ((questions (bt:with-lock-held (*questions-lock*)
-		     (when exiting-p (setf *questions-closed-p* t))
-		     (prog1 (loop for question being the hash-values of *questions*
-				  collect question)
-		       (clrhash *questions*)))))
-    (dolist (question questions)
-      (bt:with-lock-held ((question-lock question))
-	(setf (question-cancelled-p question) t)
-	(let ((process (question-process question)))
-	  (unless (null process)
-	    (clim3-runtime:kill-program process)))))
-    questions))
+  (clim3-runtime:without-leaving
+    (let ((questions (bt:with-lock-held (*questions-lock*)
+		       (when exiting-p (setf *questions-closed-p* t))
+		       (prog1 (loop for question being the hash-values of *questions*
+				    collect question)
+			 (clrhash *questions*)))))
+      (dolist (question questions)
+	(bt:with-lock-held ((question-lock question))
+	  (setf (question-cancelled-p question) t)
+	  (let ((process (question-process question)))
+	    (when process (clim3-runtime:kill-program process)))))
+      questions)))
 
+;;; A program that was being started when we looked has no handle yet.
+;;; Give its thread a chance to end it before Lisp ends the thread.
 (defun stop-questions ()
-  (cancel-questions t))
+  (let ((questions (cancel-questions t))
+	(end (+ (get-internal-real-time) (internal-seconds 1))))
+    (loop while (and (plusp (seconds-until end))
+		     (some (lambda (question)
+			     (and (not (eq (question-thread question) (bt:current-thread)))
+				  (bt:with-lock-held ((question-lock question))
+				    (question-starting-p question))))
+			   questions))
+	  do (sleep (min 1/200 (seconds-until end))))))
 
 (defun reopen-questions ()
   (setf *questions-closed-p* nil))
 
 ;;; For saving an image the threads must have ended, even on a Lisp where
-;;; joining a thread returns before it disappears from the list of threads.
+;;; joining a thread returns before it disappears from the list of threads,
+;;; or where it stays there for a moment after it has ended.  A thread that
+;;; a function of *LATE-ANSWER-FUNCTIONS* keeps, or something that its
+;;; program has left behind, is ended after some seconds.  A function can
+;;; also have asked something new meanwhile.
 (defun forget-questions ()
-  (let ((questions (cancel-questions nil))
-	(end (+ (get-internal-real-time) (internal-seconds 5))))
-    (dolist (question questions)
-      (let ((thread (question-thread question)))
-	(unless (eq thread (bt:current-thread))
-	  (loop while (and (bt:thread-alive-p thread) (plusp (seconds-until end)))
-		do (sleep 1/200)))))))
+  (let ((end (+ (get-internal-real-time) (internal-seconds 5)))
+	(patience (+ (get-internal-real-time) (internal-seconds 2)))
+	(ended '()))
+    (loop for threads = (append (remove (bt:current-thread)
+					(mapcar #'question-thread
+						(cancel-questions nil)))
+				threads)
+	  while (and (plusp (seconds-until end))
+		     ;; The last callback could have asked a new question
+		     ;; after the snapshot, just before it ended.
+		     (or (some #'bt:thread-alive-p threads) (all-questions)))
+	  do (unless (plusp (seconds-until patience))
+	       (dolist (thread (remove-if-not #'bt:thread-alive-p
+					     (set-difference threads ended)))
+		 (push thread ended)
+		 ;; mallet:suppress no-ignore-errors -- it can have ended
+		 (ignore-errors (bt:destroy-thread thread))))
+	     (sleep 1/200)
+	  finally (dolist (thread threads)
+		    (unless (bt:thread-alive-p thread)
+		      ;; mallet:suppress no-ignore-errors -- it was ended
+		      (ignore-errors (bt:join-thread thread)))))))
 
 (clim3-runtime:on-save 'forget-questions)
 (clim3-runtime:on-exit 'stop-questions)

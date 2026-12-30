@@ -7567,3 +7567,8 @@
 
 (define-regression session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up.disconnect
   session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up :disconnect)
+
+(define-regression fallback.a-cancelled-program-ends-promptly.before-publication
+  fallback.a-cancelled-program-ends-promptly nil)
+(define-regression fallback.a-cancelled-program-ends-promptly.after-publication
+  fallback.a-cancelled-program-ends-promptly t)
