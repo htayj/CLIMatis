@@ -43,8 +43,11 @@ if "$ccl"; then
     exit 2
   fi
   export CLIM3_DISPLAY_SERVER=sdl SDL_VIDEO_DRIVER=wayland CLIM3_SDL_PRESENTATION=shared-memory
+  # Keep the debugger at a terminal, but never leave a listener reading EOF.
+  batch=()
+  if [ ! -t 0 ]; then batch=(-b); fi
   # With large windows, 128 MiB avoids a full collection on nearly every resize.
-  exec nix develop "$root#ccl" -c ccl -n -b \
+  exec nix develop "$root#ccl" -c ccl -n "${batch[@]}" \
     -e '(ccl:set-lisp-heap-gc-threshold (* 128 1024 1024))' \
     -e '(ccl:use-lisp-heap-gc-threshold)' \
     -e '(require :asdf)' \
