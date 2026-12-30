@@ -7180,3 +7180,9 @@
 
 (define-regression session.a-zone-that-is-rendered-is-listed-with-the-lock.small
   session.a-zone-that-is-rendered-is-listed-with-the-lock 3)
+
+(define-regression session.a-window-is-let-go-of-when-its-disconnecting-is-left.throw
+  session.a-window-is-let-go-of-when-its-disconnecting-is-left :throw)
+
+(define-regression session.a-window-is-let-go-of-when-its-disconnecting-is-left.error
+  session.a-window-is-let-go-of-when-its-disconnecting-is-left :error)

@@ -5852,3 +5852,38 @@ handle went with it."
             (holds (null (clim3-framebuffer::zone-entries port)))
             (holds (null (clim3-ext:parent zone)))))
       (clim3:destroy-port port))))
+
+;;; Control leaves the disconnecting of a window when the window is out of
+;;; the list and before the zones are told.  The pixels of the window and
+;;; what was on display are let go of all the same.
+(defproperty session.a-window-is-let-go-of-when-its-disconnecting-is-left
+    ((way (gen-member :throw :error)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (entry nil))
+    (unwind-protect
+         (progn
+           (clim3:connect zone port)
+           (clim3:process-events port)
+           (setf entry (clim3-framebuffer::find-zone-entry port zone))
+           (holds (plusp (array-total-size
+                          (clim3-framebuffer::pixel-array entry)))
+                  "The window has no pixels, so nothing is tried.")
+           (let ((clim3-framebuffer::*transition-hook*
+                   (lambda (name)
+                     (when (eq name :detached)
+                       (ecase way
+                         (:throw (throw 'left nil))
+                         (:error (error 'leave-probe)))))))
+             (catch 'left
+               (handler-case (clim3:disconnect zone port)
+                 (leave-probe () nil))))
+           (holds (null (clim3-framebuffer::find-zone-entry port zone)))
+           (holds (zerop (array-total-size
+                          (clim3-framebuffer::pixel-array entry)))
+                  "The pixels of a window that is gone are kept.")
+           (holds (null (clim3-framebuffer::hierarchy entry))
+                  "What was on display in a window that is gone is kept.")
+           (holds (null (clim3-framebuffer::environment entry))))
+      (clim3:destroy-port port))))

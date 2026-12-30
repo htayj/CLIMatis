@@ -6833,3 +6833,10 @@
         (setf (clim3-framebuffer::zone-entries port)
               (remove entry (clim3-framebuffer::zone-entries port)))
         (setf (clim3-ext:parent zone) nil)))))
+
+(define-planted-defect session.a-window-is-let-go-of-only-when-the-zones-were-told
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::let-go-of-window)
+  (lambda (entry)
+    (unless (null clim3-framebuffer::*detached-entry*)
+      (call-original entry))))

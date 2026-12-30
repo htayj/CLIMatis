@@ -1296,7 +1296,8 @@
 ;;; Disconnect ENTRY.  It is out of the list, its window is destroyed and
 ;;; its zone has no parent before any code of a client runs, and none of
 ;;; that can be interrupted.  CONTINUATION then tells the zones, which
-;;; runs code of clients and can be left.
+;;; runs code of clients and can be left; the pixels of the window and what
+;;; was on display are let go of also then.
 (defun close-zone-entry (port entry continuation)
   (let ((begun-p nil))
     (clim3-runtime:without-leaving
@@ -1317,7 +1318,8 @@
 	(when begun-p
 	  (unwind-protect
 	       (destroy-noted port entry)
-	    (end-close port entry)))))))
+	    (end-close port entry)
+	    (let-go-of-window entry)))))))
 
 (defmethod clim3:disconnect :around ((zone clim3:zone) (port framebuffer-port))
   (call-with-baton (baton port)
