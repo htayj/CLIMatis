@@ -49,7 +49,16 @@
   (when (uiop:getenvp "CLIM3_DISBELIEVE_MARKS")
     (setf (symbol-value (uiop:find-symbol* "*MARKS-BELIEVED-P*" "CLIM3-FRAMEBUFFER")) nil)))
 
+;;; Two suite processes can be running together. Collect sooner to limit
+;;; their combined peak, but never raise a smaller implementation default.
+#+sbcl
+(defconstant +suite-gc-interval+ (* 64 1024 1024))
+
 (defun run ()
+  #+sbcl
+  (unless (uiop:getenvp "CLIM3_PROPERTY_DEFAULT_GC")
+    (setf (sb-ext:bytes-consed-between-gcs)
+          (min +suite-gc-interval+ (sb-ext:bytes-consed-between-gcs))))
   (let ((*standard-output* (make-broadcast-stream))
         (*error-output* (make-broadcast-stream)))
     (asdf:load-system *system*)
