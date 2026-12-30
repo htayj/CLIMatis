@@ -69,7 +69,16 @@
    (:file "text-objects")
    (:file "input-history")
    (:file "typed-fields")
-   (:file "keep-line")))
+   (:file "keep-line")
+   (:file "tiles")
+   (:file "figures")
+   (:file "regions")
+   (:file "graphs")
+   (:file "scaled")
+   (:file "sensitivity")
+   (:file "cursors")
+   (:file "pointer-documentation")
+   (:file "pointing")))
 
 (defsystem "clim3-properties"
   :depends-on ("clim3-framebuffer" "clim3-sdl" "clim3-clx-framebuffer"
