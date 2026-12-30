@@ -36,19 +36,35 @@ image file reading and writing.
 
 On Clozure CL (x86-64 Linux, version 1.13), use without a window is
 tested on the offscreen \code{clim3-framebuffer} backend: the test
-modules for layout, tables, painting, text, bidirectional text, editing,
-children, paths, drawing, transformations, placement, timers, gestures,
+modules for layout, tables, printed tables, painting, text, font
+outlines, font fallback, bidirectional text, editing, children, paths,
+drawing, image files, transformations, placement, timers, gestures,
 ports, commands, command dialogs, input contexts, typed input, typein,
 pickers, dialogs, focus, fields, and the session code pass there, with
 the checks that need a time limit skipped.  Unicode character properties
 and NFC pair normalization are loaded from ICU via CFFI; set the
 environment variable \code{CLIM3\_ICU\_LIBRARY} to the versioned
-\code{libicuuc.so} file before loading \code{clim3-characters}.
-Fontconfig queries are not used on Clozure CL, so only registered font
-families and font files in \code{CLIM3\_FONT\_PATH} are available.  The
-Wayland and X11 display backends (\code{:sdl} and
-\code{:clx-framebuffer}) and the image file decoder are not supported on
-Clozure CL.
+\code{libicuuc.so} file before loading \code{clim3-characters}.  When a
+saved Clozure CL image starts, \code{clim3-characters} reloads that
+library---using \code{CLIM3\_ICU\_LIBRARY} if it is set, or the file
+that was loaded when the image was saved---and refreshes its entry
+points before startup hooks run, signaling an error with the library
+name if it cannot be loaded.  Fontconfig font lookup is used on Clozure
+CL in the same way and with the same time limits as on SBCL; when
+Fontconfig is not installed, registered font families and font files in
+\code{CLIM3\_FONT\_PATH} remain available.  Image files (PNG, JPEG, GIF,
+and PNM for reading; PNG for writing) work on Clozure CL as on SBCL,
+with the same check that \code{cl-jpeg} was compiled with checks.
+
+On Clozure CL, windows use the \code{:sdl} backend and require Wayland
+and shared memory; the X11 backend (\code{:clx-framebuffer}) is not
+supported on Clozure CL.  Start the demo with
+\texttt{nix develop -c scripts/run --ccl demo}, and for large windows
+set the heap collection threshold in the application with
+\code{(ccl:set-lisp-heap-gc-threshold (* 128 1024 1024))} followed by
+\code{(ccl:use-lisp-heap-gc-threshold)}, as the launcher does.  A
+memory fault inside a foreign library stops or ends Clozure CL, whereas
+SBCL reports it as a Lisp error.
 
 
 

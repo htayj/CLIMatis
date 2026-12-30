@@ -328,9 +328,10 @@ recognized:
 
 \begin{itemize}
 \item \code{:sdl} for the backend that uses the SDL3 library, which
-  works with Wayland and with X11.
+  works with Wayland and with X11 (on Clozure CL, Wayland with shared
+  memory only).
 \item \code{:clx-framebuffer} for the backend that uses the X11
-  protocol by means of the CLX library.
+  protocol by means of the CLX library (SBCL only).
 \item \code{:default} for the kind of port named by the environment
   variable \texttt{CLIM3\_DISPLAY\_SERVER} if it is set, and otherwise
   for the available kind with the highest priority.
@@ -342,7 +343,8 @@ An application should normally use \code{:default}.
 On Wayland the \code{:sdl} backend can give the compositor the pixels
 of a window in shared memory, without OpenGL.  SDL still manages the
 window, events, cursor and clipboard.  On other systems, or when shared
-memory is unavailable, the backend uses an SDL renderer.
+memory is unavailable, the backend uses an SDL renderer on SBCL; on
+Clozure CL, Wayland and shared memory are required.
 
 With shared memory, the backend normally hands over at most one buffer
 per frame requested by the compositor.  A new window size need not wait
@@ -537,10 +539,12 @@ signaled the next time events are handled.  The port remains usable: a
 zone can be connected to it again when a window system is available.
 
 A single thread, the driver, makes the calls to SDL for all ports of
-the Lisp process.  The driver ends for good if SDL, or a library that
-it uses, fails with a memory fault, which can happen with the renderer
-if the connection is lost while a window is being opened.  It also ends
-for good if an error that nothing handles, or anything else, ends its
+the Lisp process.  On SBCL, the driver ends for good if SDL, or a
+library that it uses, fails with a memory fault, which can happen with
+the renderer if the connection is lost while a window is being opened;
+a memory fault inside a foreign library stops or ends Clozure CL,
+whereas SBCL reports it as a Lisp error.  The driver also ends for
+good if an error that nothing handles, or anything else, ends its
 thread.  In each of these cases:
 \begin{itemize}
 \item Every open window is treated as lost, so that
