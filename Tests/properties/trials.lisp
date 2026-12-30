@@ -21,3 +21,32 @@
       (when (and worker (bt:thread-alive-p worker))
         (kill-thread worker)
         (join-thread-quietly worker 5)))))
+
+;;; Leave just after MAKE-SESSION-RUNNER, before the caller can establish
+;;; its cleanup. A timeout must survive the cleanup; a normal return with
+;;; a live runner must not turn into a passing trial.
+(5am:test trials.a-runner-cannot-outlive-its-trial
+  (dolist (timeout-p '(nil t))
+    (let ((port (clim3:make-port :test))
+          (runner nil)
+          (condition nil)
+          (notes (make-string-output-stream)))
+      (unwind-protect
+           (let ((property (make-property
+                            :name 'leaves-a-runner :make-generator (constantly nil)
+                            :body (lambda ()
+                                    (setf runner (make-session-runner port))
+                                    (when timeout-p
+                                      (error 'time-limit-exceeded :cpu 1 :wall 1))))))
+             (let ((*error-output* notes))
+               (handler-case (call-body property nil)
+                 (serious-condition (caught) (setf condition caught))))
+             (5am:is (not (bt:thread-alive-p (session-runner-thread runner))))
+             (if timeout-p
+                 (progn
+                   (5am:is (typep condition 'time-limit-exceeded))
+                   (5am:is (search "left a live thread" (get-output-stream-string notes))))
+                 (5am:is (search "left a live thread" (princ-to-string condition)))))
+        (when (and runner (bt:thread-alive-p (session-runner-thread runner)))
+          (end-session-runner port runner))
+        (clim3:destroy-port port)))))
