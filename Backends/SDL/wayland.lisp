@@ -283,7 +283,7 @@
 (defun memory-failure (operation error-number)
   (error 'sdl-error
 	 :message (format nil "~a failed: ~a"
-			  operation (sb-int:strerror error-number))))
+			  operation (error-text error-number))))
 
 (defun open-memory-file ()
   (let ((descriptor (cffi:foreign-funcall
@@ -292,7 +292,7 @@
 							  +memfd-allow-sealing+)
 				    :int)))
     (when (minusp descriptor)
-      (memory-failure "memfd_create" (sb-alien:get-errno)))
+      (memory-failure "memfd_create" (error-number)))
     descriptor))
 
 (defun close-memory-file (descriptor)
@@ -313,7 +313,7 @@
 (defun lengthen-memory-file (descriptor size)
   (when (minusp (cffi:foreign-funcall "ftruncate" :int descriptor
 						  :int64 size :int))
-    (memory-failure "ftruncate" (sb-alien:get-errno))))
+    (memory-failure "ftruncate" (error-number))))
 
 ;;; Take the memory from START to END away from the file, which keeps its size.
 ;;; Return true if that was possible.
@@ -345,7 +345,7 @@
 				       :int +map-shared+
 				       :int descriptor :int64 0 :pointer)))
     (when (= (cffi:pointer-address pointer) (ldb (byte 64 0) -1))
-      (memory-failure "mmap" (sb-alien:get-errno)))
+      (memory-failure "mmap" (error-number)))
     pointer))
 
 (defun unmap-memory (pointer size)

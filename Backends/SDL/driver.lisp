@@ -27,7 +27,7 @@
 
 (defstruct promise
   (lock (bt:make-lock "CLIM3 SDL promise"))
-  (condition (bt:make-condition-variable :name "CLIM3 SDL promise"))
+  (condition (clim3-runtime:make-waiting-place "CLIM3 SDL promise"))
   (done-p nil)
   (values '())
   (error nil))
@@ -123,14 +123,10 @@
     (setf (promise-values promise) values
 	  (promise-error promise) error
 	  (promise-done-p promise) t)
-    (bt:condition-notify (promise-condition promise))))
+    (clim3-runtime:wake-all (promise-condition promise))))
 
 ;;; The number of seconds to wait for the driver when the process ends.
 (defparameter *exit-timeout* 2)
-
-;;; True from the time that Lisp has been told to exit.
-(defun exiting-p ()
-  (not (null sb-impl::*exit-in-progress*)))
 
 (defun time-limit ()
   (if (exiting-p) *exit-timeout* *command-timeout*))
@@ -146,9 +142,9 @@
     (bt:with-lock-held ((promise-lock promise))
       (loop until (promise-done-p promise)
 	    do (let ((start (get-internal-real-time)))
-		 (bt:condition-wait (promise-condition promise)
-				    (promise-lock promise)
-				    :timeout step)
+		 (clim3-runtime:wait-with-lock (promise-condition promise)
+					       (promise-lock promise)
+					       step)
 		 (incf waited
 		       (min step (/ (- (get-internal-real-time) start)
 				    internal-time-units-per-second))))
@@ -215,7 +211,7 @@
 ;;; and does not return would keep that lock for ever, so interrupts
 ;;; have to wait.
 (defun wake (driver)
-  (sb-sys:without-interrupts
+  (clim3-runtime:without-leaving
     (with-zeroed-event (event)
       (setf (cffi:mem-ref event :uint32 0) (driver-wake-type driver))
       (sdl-push-event event))))
@@ -428,9 +424,13 @@
     (cond ((not (null connection))
 	   (make-shared-memory-output connection window
 				      (lambda () (wake driver))))
+	  #+ccl
+	  (t (error 'sdl-error :message "Clozure CL needs Wayland and shared memory for SDL windows."))
+	  #-ccl
 	  ((eq presentation :shared-memory)
 	   (error 'sdl-error
 		  :message "windows can not be shown with shared memory"))
+	  #-ccl
 	  (t
 	   (make-renderer-output window)))))
 
@@ -472,7 +472,7 @@
 (defun set-window-icon (window icon)
   (destructuring-bind (height width) (array-dimensions icon)
     (cffi:with-pointer-to-vector-data
-	(pixels (sb-ext:array-storage-vector icon))
+	(pixels (clim3-runtime:storage-vector icon))
       (let ((surface (sdl-create-surface-from
 		      width height +pixel-format-argb8888+ pixels (* 4 width))))
 	(when (cffi:null-pointer-p surface)
@@ -691,7 +691,12 @@
   (sdl-set-hint "SDL_QUIT_ON_LAST_WINDOW_CLOSE" "0")
   (sdl-set-hint "SDL_APP_ID" "clim3")
   (unless (sdl-init +init-video+)
-    (sdl-failure "SDL_Init"))
+    (sdl-failure #+ccl "SDL_Init (Clozure CL needs Wayland and shared memory)"
+                 #-ccl "SDL_Init"))
+  #+ccl
+  (unless (equal (sdl-get-current-video-driver) "wayland")
+    (sdl-quit)
+    (error 'sdl-error :message "Clozure CL needs Wayland and shared memory for SDL windows."))
   (let ((type (sdl-register-events 1)))
     (when (zerop type)
       (sdl-failure "SDL_RegisterEvents"))
@@ -701,7 +706,7 @@
 (defun note-error (driver condition)
   (incf (driver-error-count driver))
   (setf (driver-last-error driver) (princ-to-string condition))
-  (when (typep condition 'sb-sys:memory-fault-error)
+  (when (typep condition 'memory-fault)
     (note-broken driver)))
 
 (defun fulfill-with-loss (promise)
@@ -723,9 +728,12 @@
 		   (native-window-alive-p native) nil))
     (loop for (nil . promise) in commands
 	  do (fulfill-with-loss promise))
-    (loop for native in windows
-	  do (mailbox-push (native-window-mailbox native)
-			   (list :lost (native-window-entry native))))
+    ;; A still-running event loop must not treat process exit as a lost
+    ;; connection and return, possibly replacing the requested exit status.
+    (unless (driver-stop-p driver)
+      (loop for native in windows
+	    do (mailbox-push (native-window-mailbox native)
+			     (list :lost (native-window-entry native)))))
     (unless *broken-p*
       (loop for native in windows
 	    do (abandon-output (native-window-output native))))))
@@ -741,7 +749,7 @@
 	  (fulfill promise
 		   (multiple-value-list (noting-faults (funcall function)))
 		   nil))
-    (sb-sys:memory-fault-error ()
+    (memory-fault ()
       (note-broken driver)
       (fulfill-with-loss promise))
     (error (condition)
@@ -776,12 +784,11 @@
 (defun run-driver (driver promise)
   ;; Libraries that SDL uses for drawing do arithmetic that the Lisp
   ;; system would otherwise report as errors.
-  (sb-int:with-float-traps-masked
-      (:invalid :divide-by-zero :overflow :underflow :inexact)
+  (with-float-traps-masked
     (note-activity "starting SDL")
     (handler-case (initialize-sdl driver)
       (error (condition)
-	(when (typep condition 'sb-sys:memory-fault-error)
+	(when (typep condition 'memory-fault)
 	  (note-broken driver))
 	(fulfill promise '() condition)
 	(return-from run-driver)))
@@ -810,7 +817,7 @@
       (when (typep (driver-connection driver) 'connection)
 	(close-connection (driver-connection driver)))
       (handler-case (sdl-quit)
-	(sb-sys:memory-fault-error ()
+	(memory-fault ()
 	  (setf *broken-p* t))))))
 
 ;;; If the thread ends in any other way than by returning, nobody knows what
@@ -831,7 +838,7 @@
 (defun ensure-driver ()
   (bt:with-lock-held (*driver-lock*)
     (when (and (not (null *latest-driver*)) (driver-finished-p *latest-driver*))
-      (sb-thread:join-thread (driver-thread *latest-driver*) :default nil))
+      (end-of-thread (driver-thread *latest-driver*) nil))
     (when *broken-p*
       (error 'sdl-error
 	     :message (format nil "it, or a library that it uses, has failed, ~
@@ -843,7 +850,7 @@
 	(error 'sdl-error :message "Lisp is about to exit"))
       (load-sdl-library)
       (let ((driver (make-driver)))
-	(sb-sys:without-interrupts
+	(clim3-runtime:without-leaving
 	  (setf (driver-thread driver)
 		(bt:make-thread (lambda () (driver-main driver (driver-startup driver)))
 				:name "CLIM3 SDL driver")
@@ -862,7 +869,7 @@
     ;; there when we wake the driver up.  No interrupt may come between
     ;; the command and the wake-up call, or the command could stay there.
     (unless (bt:with-lock-held ((driver-lock driver))
-	      (sb-sys:without-interrupts
+	      (clim3-runtime:without-leaving
 		(unless (driver-finished-p driver)
 		  (setf (driver-commands driver)
 			(append (driver-commands driver)
@@ -898,44 +905,30 @@
 	*latest-driver* nil
 	*broken-p* nil
 	*library* nil
+	*library-lock* (bt:make-lock "Loading SDL")
 	*wayland-library* nil)
+  (loop for resolver being the hash-values of *resolvers*
+	do (funcall resolver t))
   (clrhash *wayland-symbols*)
   (clrhash *event-functions*))
 
-(pushnew 'forget-driver sb-ext:*init-hooks*)
+(clim3-runtime:on-restart 'forget-driver)
 
-;;; When Lisp exits, it first ends all other threads wherever they are, and
-;;; then calls the function exit of C.  If the driver is then in a library, for
-;;; instance because a window is being opened, it leaves locks behind that exit
-;;; waits for, so that the process never ends.  For that reason, the driver
-;;; finishes in an orderly way before that.  If it does not do so in time, the
-;;; process ends without the function exit.
 (defun stop-driver-at-exit ()
   (let ((driver *latest-driver*))
     (unless (or (null driver)
 		(null (driver-thread driver))
 		(not (bt:thread-alive-p (driver-thread driver))))
-      (bt:with-lock-held ((driver-lock driver))
-	(setf (driver-stop-p driver) t)
-	;; If SDL is still being started, the driver looks before it sleeps.
-	(unless (or (driver-finished-p driver)
-		    (zerop (driver-wake-type driver)))
-	  (wake driver)))
-      (when (eq (sb-thread:join-thread (driver-thread driver)
-				       :default :failed
-				       :timeout *exit-timeout*)
-		:failed)
-	(when (bt:thread-alive-p (driver-thread driver))
-	  ;; mallet:disable no-ignore-errors -- the process ends in any case
-	  (ignore-errors (finish-output *standard-output*))
-	  (ignore-errors (finish-output *error-output*))
-	  ;; mallet:enable no-ignore-errors
-	  (sb-ext:exit :code sb-impl::*exit-in-progress* :abort t))))))
+      (flet ((stop ()
+	       (setf (driver-stop-p driver) t)
+	       ;; During startup the driver checks before it sleeps.
+	       (unless (or (driver-finished-p driver)
+			   (zerop (driver-wake-type driver)))
+		 (wake driver))))
+	(stop-at-exit (driver-thread driver) (driver-lock driver) #'stop *exit-timeout*)))))
 
-;;; Other functions come first, because this one may not return.
-(unless (member 'stop-driver-at-exit sb-ext:*exit-hooks*)
-  (setf sb-ext:*exit-hooks*
-	(append sb-ext:*exit-hooks* (list 'stop-driver-at-exit))))
+#+sbcl (on-exit 'stop-driver-at-exit)
+#+ccl (clim3-runtime:on-exit 'stop-driver-at-exit)
 
 (defun driver-statistics ()
   (if (null *driver*)

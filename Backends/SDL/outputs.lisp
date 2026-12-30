@@ -209,7 +209,7 @@
 	      (texture-width output) width
 	      (texture-height output) height)))
     (cffi:with-pointer-to-vector-data
-	(pixels (sb-ext:array-storage-vector pixel-array))
+	(pixels (clim3-runtime:storage-vector pixel-array))
       (unless (sdl-update-texture (texture output)
 				  (cffi:null-pointer) pixels (* 4 width))
 	(sdl-failure "SDL_UpdateTexture")))
@@ -544,7 +544,7 @@
       (setf (changed-region output)
 	    (extend-region (changed-region output) damage))
       (cffi:with-pointer-to-vector-data
-	  (pixels (sb-ext:array-storage-vector pixel-array))
+	  (pixels (clim3-runtime:storage-vector pixel-array))
 	(cond ((eq (stale-region buffer) :everything)
 	       (incf (copy-count output) (* width height))
 	       (fill-buffer buffer pixels width height))

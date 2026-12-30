@@ -17,8 +17,8 @@
 (defvar *library* nil)
 
 ;;; A table that maps the name of each Lisp function that calls an
-;;; SDL function to a function without parameters that looks up that
-;;; SDL function.
+;;; SDL function to a function that resolves it, or forgets the address
+;;; when called with a true argument.
 (defvar *resolvers* (make-hash-table :test #'eq))
 
 ;;; Return the names of the files to try, in order.
@@ -46,20 +46,32 @@
 			(directory #p"/nix/store/*-sdl3-*-lib/lib/libSDL3.so.0")))
 	       #'string>)))))
 
+;;; CFFI registers an anonymous library in a shared hash table. Serialize
+;;; first loads, and publish the handle only after the last resolution.
+(defvar *library-lock* (bt:make-lock "Loading SDL"))
+
 (defun load-sdl-library ()
-  (when (null *library*)
+  (or *library*
+      ;; Unwind the lock before the caller's handler or debugger runs.
+      (handler-case
+	  (bt:with-lock-held (*library-lock*)
+	    (or *library* (setf *library* (open-sdl-library))))
+	(error (condition) (error condition)))))
+
+(defun open-sdl-library ()
+  (let ((library nil))
     (let ((failures '()))
       (dolist (name (library-candidates))
 	(handler-case
 	    ;; A thread that leaves the loader in the middle keeps its lock,
 	    ;; and then no thread can load anything.
-	    (progn (setf *library*
-			 (sb-sys:without-interrupts
+	    (progn (setf library
+			 (clim3-runtime:without-leaving
 			   (cffi:load-foreign-library name)))
 		   (return))
 	  (cffi:load-foreign-library-error (condition)
 	    (push (format nil "~a: ~a" name condition) failures))))
-      (when (null *library*)
+      (when (null library)
 	(error 'sdl-error
 	       :message (format nil "the library libSDL3 could not be loaded.  ~
                                      Set the environment variable ~
@@ -69,10 +81,9 @@
     (handler-case (loop for resolver being the hash-values of *resolvers*
 			do (funcall resolver))
       (error (condition)
-	(cffi:close-foreign-library *library*)
-	(setf *library* nil)
-	(error condition))))
-  *library*)
+	(cffi:close-foreign-library library)
+	(error condition)))
+    library))
 
 (defun library-available-p ()
   (or (not (null *library*))
@@ -92,7 +103,7 @@
 ;;; The cleanup forms in BODY run before that handler does, and they must
 ;;; already know.
 (defmacro noting-faults (&body body)
-  `(handler-bind ((sb-sys:memory-fault-error #'note-fault))
+  `(handler-bind ((memory-fault #'note-fault))
      ,@body))
 
 (cffi:defctype sdl-bool (:boolean :unsigned-char))
@@ -114,13 +125,14 @@
     `(progn
        (defvar ,pointer nil)
        (setf (gethash ',name *resolvers*)
-	     (lambda ()
+	     (lambda (&optional forget-p)
 	       (setf ,pointer
-		     (or (cffi:foreign-symbol-pointer ,c-name)
-			 (error 'sdl-error
-				:message (format nil "the library has no ~
-                                                      function named ~a"
-						 ,c-name))))))
+		     (unless forget-p
+		       (or (cffi:foreign-symbol-pointer ,c-name)
+			   (error 'sdl-error
+				  :message (format nil "the library has no ~
+                                                        function named ~a"
+						   ,c-name)))))))
        (defun ,name ,(mapcar #'first parameters)
 	 (call-library ,pointer ,return-type
 		       ,@(loop for (parameter type) in parameters
