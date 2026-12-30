@@ -134,22 +134,6 @@
         do (let ((*package* (find-package '#:clim3-properties)))
              (5am:is (equal value (nth-value 0 (clim3:accept-from-string type text)))))))
 
-;;; A line for a command can be a form if the command table has EVALUATE-FORM.
-
-(defvar *evaluated* '())
-
-(defun evaluated (value)
-  (push value *evaluated*)
-  value)
-
-(clim3:define-command forms-name ((name string)) name)
-
-(clim3:define-command forms-keep ((form clim3:form) &key (other clim3:form))
-  (push (list form other) *evaluated*))
-
-(defparameter *form-table*
-  (clim3:make-command-table :commands '(forms-name forms-keep clim3:evaluate-form)))
-
 (defparameter *command-or-form*
   '(("(evaluated 1)" (evaluated 1)) ("12" 12) ("\"text\"" "text") ("'x" 'x)
     (", forms-name" forms-name) (",*package*" *package*) ("*package*" *package*)
