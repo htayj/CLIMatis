@@ -7465,3 +7465,72 @@
 (define-regression dialogs.the-selection-follows-the-rows.text-to-list
   dialogs.the-selection-follows-the-rows t
   ((:style 2) (:value (2 0 0)) (:order 0 1) (:drop 4) (:where :after) (:style 1) (:nothing)))
+
+(define-regression session.a-zone-that-is-rendered-is-listed-with-the-lock.small
+  session.a-zone-that-is-rendered-is-listed-with-the-lock 3)
+
+(define-regression session.a-window-is-let-go-of-when-its-disconnecting-is-left.throw
+  session.a-window-is-let-go-of-when-its-disconnecting-is-left :throw)
+
+(define-regression session.a-window-is-let-go-of-when-its-disconnecting-is-left.error
+  session.a-window-is-let-go-of-when-its-disconnecting-is-left :error)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.the-state-alone
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :flag nil 1)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.the-state-alone-four-levels
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :flag nil 4)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.the-state-alone-own-window
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :flag t 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.loss-with-its-event
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :lost nil 1)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.loss-with-its-event-three-levels
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :lost nil 3)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.loss-with-its-event-own-window
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :lost t 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.request
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :close nil 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.request-own-window
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :close t 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.window-gone
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :closed nil 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.window-gone-own-window
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :closed t 2)
+
+(define-regression session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time.the-state-alone
+  session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time :flag)
+
+(define-regression session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time.loss-with-its-event
+  session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time :lost)
+
+(define-regression session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time.request
+  session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time :close)
+
+(define-regression session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time.window-gone
+  session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time :closed)
+
+(define-regression session.every-lost-window-is-asked-about-in-a-turn.two
+  session.every-lost-window-is-asked-about-in-a-turn 2)
+
+(define-regression session.every-lost-window-is-asked-about-in-a-turn.three
+  session.every-lost-window-is-asked-about-in-a-turn 3)
+
+(define-regression session.a-zone-that-is-rendered-is-told-where-the-thread-can-be-left.throw
+  session.a-zone-that-is-rendered-is-told-where-the-thread-can-be-left :throw)
+
+(define-regression session.a-zone-that-is-rendered-is-told-where-the-thread-can-be-left.elsewhere
+  session.a-zone-that-is-rendered-is-told-where-the-thread-can-be-left :elsewhere)
+
+(define-regression session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up.direct
+  session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up :direct)
+
+(define-regression session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up.disconnect
+  session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up :disconnect)
