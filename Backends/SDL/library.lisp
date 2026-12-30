@@ -63,7 +63,7 @@
 	    ;; A thread that leaves the loader in the middle keeps its lock,
 	    ;; and then no thread can load anything.
 	    (progn (setf library
-			 (sb-sys:without-interrupts
+			 (clim3-runtime:without-leaving
 			   (cffi:load-foreign-library name)))
 		   (return))
 	  (cffi:load-foreign-library-error (condition)
@@ -100,7 +100,7 @@
 ;;; The cleanup forms in BODY run before that handler does, and they must
 ;;; already know.
 (defmacro noting-faults (&body body)
-  `(handler-bind ((sb-sys:memory-fault-error #'note-fault))
+  `(handler-bind ((memory-fault #'note-fault))
      ,@body))
 
 (cffi:defctype sdl-bool (:boolean :unsigned-char))

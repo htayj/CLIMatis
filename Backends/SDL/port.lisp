@@ -303,5 +303,5 @@
 	((:leave :focus-in :focus-out :exposed :close)
 	 nil))
       ;; As in WAKE, this thread must not leave SDL in the middle.
-      (unless (sb-sys:without-interrupts (sdl-push-event event))
+      (unless (clim3-runtime:without-leaving (sdl-push-event event))
 	(sdl-failure "SDL_PushEvent")))))
