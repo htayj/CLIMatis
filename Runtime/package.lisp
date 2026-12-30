@@ -6,6 +6,13 @@
 	   #:with-locked-table
 	   #:storage-vector
 	   #:on-restart
+	   #:on-save
+	   #:on-exit
+	   #:start-program
+	   #:program-output
+	   #:read-octets
+	   #:kill-program
+	   #:end-program
 	   #:install-page
 	   #:seed-random-state
 	   #:methods-using-classes

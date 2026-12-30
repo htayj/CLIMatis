@@ -61,8 +61,8 @@ ccl=()
 for file in "${sources[@]}"; do
   case "$file" in
     *.asd) continue ;;
-    */sbcl.lisp|Zone/counters.lisp|Fonts/fontconfig.lisp) sbcl+=("$file") ;;
-    */ccl.lisp|Zone/counters-ccl.lisp|Fonts/no-fontconfig.lisp) ccl+=("$file") ;;
+    */sbcl.lisp|Zone/counters.lisp) sbcl+=("$file") ;;
+    */ccl.lisp|Zone/counters-ccl.lisp) ccl+=("$file") ;;
     *) sbcl+=("$file"); ccl+=("$file") ;;
   esac
 done

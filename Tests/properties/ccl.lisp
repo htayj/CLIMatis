@@ -133,3 +133,47 @@ function and the arguments."
 
 (defun end-threads-that-enter-the-debugger ()
   nil)
+
+(defun make-program-executable (namestring)
+  (ccl:with-cstrs ((name namestring))
+    (unless (zerop (ccl::int-errno-call
+                    (ccl:external-call "chmod" :address name :unsigned-int #o700 :int)))
+      (error "Could not make ~A executable." namestring))))
+
+(defun process-number-alive-p (process-number)
+  (zerop (ccl::int-errno-call
+          (ccl:external-call "kill" :int process-number :int 0 :int))))
+
+(defun kill-process-number (process-number)
+  (ccl::int-errno-call
+   (ccl:external-call "kill" :int process-number :int 9 :int)))
+
+(defun kill-only-program (program)
+  (ccl:with-lock-grabbed ((clim3-runtime::running-program-lock program))
+    (setf (clim3-runtime::running-program-killed-p program) t)
+    (let ((pid (clim3-runtime::running-program-pid program)))
+      (unless (null pid)
+        (ccl::int-errno-call
+         (ccl:external-call "kill" :int pid :int 9 :int))))))
+
+(defun other-lisp-command (forms)
+  (list* "ccl" "--no-init" "--batch" "--quiet"
+         "--eval"
+         "(setf *debugger-hook* (lambda (condition hook) (declare (ignore hook)) (format *error-output* \"~&~A~%\" condition) (finish-output *error-output*) (ccl:quit 1)))"
+         (loop for form in forms append (list "--eval" form))))
+
+(defun exit-lisp-form ()
+  "(ccl:quit)")
+
+(defun save-lisp-form (core body-form)
+  (format nil "(ccl:save-application ~S :error-handler :quit :toplevel-function (lambda () (let ((*debugger-hook* (lambda (condition hook) (declare (ignore hook)) (format *error-output* \"~~&~~A~~%\" condition) (finish-output *error-output*) (ccl:quit 1)))) (handler-case (progn ~A) (serious-condition (condition) (format t \"~~&SAVED-IMAGE-ERROR: ~~A~~%\" condition))) (finish-output) (ccl:quit))))"
+          (namestring core) body-form))
+
+(defun saved-lisp-command (core)
+  (list "ccl" "--no-init" "--batch" "--quiet" "-I" (namestring core)))
+
+(defun missing-character-library-environment ()
+  '("CLIM3_ICU_LIBRARY=/no/such/libicuuc.so.76"))
+
+(defun registered-on-restart-p (function)
+  (not (null (member function ccl:*lisp-startup-functions*))))
