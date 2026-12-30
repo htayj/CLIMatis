@@ -7293,6 +7293,30 @@
 (define-regression measuring.remembered-words-are-limited.the-same-word
   measuring.remembered-words-are-limited ("ab" "ab" "b" "ab") 0 12 60)
 
+(define-regression fallback.questions-end-cleanly.answers
+  fallback.questions-end-cleanly :answers nil)
+
+(define-regression fallback.questions-end-cleanly.hangs
+  fallback.questions-end-cleanly :hangs nil)
+
+(define-regression fallback.questions-end-cleanly.child-hangs
+  fallback.questions-end-cleanly :child-hangs nil)
+
+(define-regression fallback.questions-end-cleanly.endless
+  fallback.questions-end-cleanly :endless nil)
+
+(define-regression fallback.questions-end-cleanly.missing
+  fallback.questions-end-cleanly :missing nil)
+
+(define-regression fallback.questions-end-cleanly.forgotten-at-once
+  fallback.questions-end-cleanly :child-hangs 0)
+
+(define-regression fallback.questions-end-cleanly.endless-forgotten-at-once
+  fallback.questions-end-cleanly :endless 0)
+
+(define-regression fallback.questions-end-cleanly.forgotten-while-running
+  fallback.questions-end-cleanly :child-hangs 10)
+
 (define-regression limits.presenting-a-sequence-does-not-ask-every-element.ten-thousand
   limits.presenting-a-sequence-does-not-ask-every-element 10000 :integer)
 
@@ -7404,6 +7428,15 @@
   input-combinations.a-question-can-move-the-focus :modal-throw 7)
 (define-regression input-combinations.help-survives-a-modal-zone.command
   input-combinations.help-survives-a-modal-zone t :command)
+
+(define-regression fallback.bad-octets-do-not-hide-the-next-line.starter
+  fallback.bad-octets-do-not-hide-the-next-line :starter)
+(define-regression fallback.bad-octets-do-not-hide-the-next-line.tail
+  fallback.bad-octets-do-not-hide-the-next-line :tail)
+(define-regression fallback.bad-octets-do-not-hide-the-next-line.replacement
+  fallback.bad-octets-do-not-hide-the-next-line :replacement)
+(define-regression fallback.bad-octets-do-not-hide-the-next-line.supplementary
+  fallback.bad-octets-do-not-hide-the-next-line :supplementary)
 
 (define-regression dialogs.a-replaced-control-cannot-change-the-selection.radio
   dialogs.a-replaced-control-cannot-change-the-selection :radio)
@@ -7534,3 +7567,8 @@
 
 (define-regression session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up.disconnect
   session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up :disconnect)
+
+(define-regression fallback.a-cancelled-program-ends-promptly.before-publication
+  fallback.a-cancelled-program-ends-promptly nil)
+(define-regression fallback.a-cancelled-program-ends-promptly.after-publication
+  fallback.a-cancelled-program-ends-promptly t)
