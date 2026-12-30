@@ -1588,6 +1588,10 @@ return all events, oldest first."
    "--load" (namestring (asdf:system-relative-pathname "clim3-properties" "sdl-image.lisp"))
    "--eval" form))
 
+(5am:def-test sdl.loading-includes-resolution (:suite :clim3.properties.sdl)
+  (let ((output (sdl-image-child "(clim3-sdl::check-loading)")))
+    (5am:is (search "SDL-LOADED-ONCE" output) "~A" output)))
+
 (5am:def-test sdl.an-image-forgets-native-windows (:suite :clim3.properties.sdl)
   (uiop:with-temporary-file (:pathname core :type "core")
     (let ((output (sdl-image-child

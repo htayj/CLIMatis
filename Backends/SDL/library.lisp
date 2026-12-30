@@ -46,20 +46,29 @@
 			(directory #p"/nix/store/*-sdl3-*-lib/lib/libSDL3.so.0")))
 	       #'string>)))))
 
+;;; CFFI registers an anonymous library in a shared hash table. Serialize
+;;; first loads, and publish the handle only after the last resolution.
+(defvar *library-lock* (bt:make-lock "Loading SDL"))
+
 (defun load-sdl-library ()
-  (when (null *library*)
+  (or *library*
+      (bt:with-lock-held (*library-lock*)
+	(or *library* (setf *library* (open-sdl-library))))))
+
+(defun open-sdl-library ()
+  (let ((library nil))
     (let ((failures '()))
       (dolist (name (library-candidates))
 	(handler-case
 	    ;; A thread that leaves the loader in the middle keeps its lock,
 	    ;; and then no thread can load anything.
-	    (progn (setf *library*
+	    (progn (setf library
 			 (sb-sys:without-interrupts
 			   (cffi:load-foreign-library name)))
 		   (return))
 	  (cffi:load-foreign-library-error (condition)
 	    (push (format nil "~a: ~a" name condition) failures))))
-      (when (null *library*)
+      (when (null library)
 	(error 'sdl-error
 	       :message (format nil "the library libSDL3 could not be loaded.  ~
                                      Set the environment variable ~
@@ -69,10 +78,9 @@
     (handler-case (loop for resolver being the hash-values of *resolvers*
 			do (funcall resolver))
       (error (condition)
-	(cffi:close-foreign-library *library*)
-	(setf *library* nil)
-	(error condition))))
-  *library*)
+	(cffi:close-foreign-library library)
+	(error condition)))
+    library))
 
 (defun library-available-p ()
   (or (not (null *library*))
