@@ -12,8 +12,9 @@
 
 ;;; Return true if the library was compiled with checks.  One of its
 ;;; functions, which copies 64 octets, is given a vector with 63.  Without
-;;; checks, it reads one octet from the padding that SBCL has at the end
-;;; of that vector, which does no harm.
+;;; checks, it reads one octet from the padding at the end of the vector
+;;; on SBCL and Clozure CL.  First require that the same copy succeeds
+;;; with all 64 octets: only the missing octet can then cause an error.
 (defun jpeg-decoder-checked-p ()
   (let ((function (find-symbol "IZIGZAG8" '#:jpeg)))
     (flet ((copy (count)
@@ -30,14 +31,13 @@
 	   ;; mallet:suppress no-ignore-errors -- any error means that it fails
 	   (not (null (ignore-errors (copy 64))))
 	   (handler-case (progn (copy 63) nil)
-	     (sb-int:invalid-array-index-error () t)
-	     (error () nil))))))
+	     (error () t))))))
 
 (defun check-jpeg-decoder ()
   (unless (jpeg-decoder-checked-p)
     (malformed "JPEG files are not decoded, because the library cl-jpeg was ~
-		compiled without checks.  Compile it again after evaluating ~
-		(sb-ext:restrict-compiler-policy 'safety 1).")))
+		compiled without checks.  Compile it again with (safety 1) ~
+		instead of (safety 0).")))
 
 (defparameter *maximum-scan-count* 4)
 

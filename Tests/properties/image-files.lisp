@@ -308,7 +308,7 @@ have 8 bits, and with 7 bits for the end."
 (defun unchecked-izigzag8 (inbuf zzbuf)
   "What the function of the library is when it is compiled without checks."
   (declare (optimize (safety 0) (speed 3) (debug 0))
-           (sb-ext:muffle-conditions sb-ext:compiler-note)
+           #+sbcl (sb-ext:muffle-conditions sb-ext:compiler-note)
            (type (simple-array (unsigned-byte 8) (*)) inbuf)
            (type (simple-array (simple-array (unsigned-byte 8) (*)) (*)) zzbuf))
   (dotimes (i 64 zzbuf)
@@ -459,7 +459,7 @@ have 8 bits, and with 7 bits for the end."
 (defun check-damaged-file (octets)
   "Reading OCTETS gives a small image or an IMAGE-FILE-ERROR."
   (let ((clim3-ext:*maximum-image-size* 20000)
-        (start (sb-ext:get-bytes-consed)))
+        (start (allocated-bytes)))
     (handler-case (let ((pixels (read-image-octets octets)))
                     (classify :accepted)
                     (holds (<= 1 (array-total-size pixels) 20000)))
@@ -467,7 +467,7 @@ have 8 bits, and with 7 bits for the end."
         (classify :refused)
         (holds (plusp (length (princ-to-string condition))))
         (holds (not (typep (clim3-ext:cause condition) 'storage-condition)))))
-    (holds (< (- (sb-ext:get-bytes-consed) start) *bytes-for-damaged-files*))))
+    (holds (< (- (allocated-bytes) start) *bytes-for-damaged-files*))))
 
 (defproperty image-files.damaged-files-do-no-harm
     ((format (gen-file-format))
@@ -552,12 +552,12 @@ have 8 bits, and with 7 bits for the end."
     (:suite :clim3.properties.image-files)
   (let* ((clim3-ext:*maximum-image-size* 20000)
          (octets (file-of-size format width height))
-         (start (sb-ext:get-bytes-consed))
+         (start (allocated-bytes))
          (problem (reading-problem octets)))
     (holds (typep problem 'clim3:image-file-error))
     (holds (search "limit" (princ-to-string problem)))
 ;; The first call of the generic functions allocates a few megabytes.
-    (holds (< (- (sb-ext:get-bytes-consed) start) 20000000))))
+    (holds (< (- (allocated-bytes) start) 20000000))))
 
 (defproperty image-files.errors-tell-what-is-wrong ((type (gen-member "jpg" "gif" nil)))
     (:suite :clim3.properties.image-files)

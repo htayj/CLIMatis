@@ -3,6 +3,7 @@
 ;;; Suites that need neither display backend, nor fault injection.
 (defsystem "clim3-properties/headless"
   :depends-on ("clim3-framebuffer" "clim3-application" "clim3-edit" "clim3-sdl/keys" "clim3-pdf"
+               "clim3-image-files" "cl-jpeg" "flexi-streams" "salza2" "skippy"
                "check-it" "fiveam" "alexandria" "bordeaux-threads" "clim3-test-guard"
                (:feature :sbcl "sb-posix") (:feature :ccl "babel"))
   :serial t
@@ -29,6 +30,7 @@
    (:file "gestures")
    (:file "tables")
    (:file "stream-tables")
+   (:file "image-files")
    (:file "text")
    (:file "test-fonts")
    (:file "outlines")
