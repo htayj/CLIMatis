@@ -202,7 +202,7 @@
 ;;; or building an event. Do not start a driver just to inspect an old entry.
 (defun call-with-test-window (native function)
   (flet ((stale () (error 'sdl-error :message "The window is no longer current.")))
-    (unless (and native *driver*) (stale))
+    (unless (and native *driver* (native-window-alive-p native)) (stale))
     (call-in-driver (lambda (driver)
 		      (unless (current-window-p driver native) (stale))
 		      (funcall function native)))))

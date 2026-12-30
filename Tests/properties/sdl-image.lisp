@@ -111,10 +111,18 @@
       (unwind-protect
            (progn
              (setf (fdefinition 'ensure-driver)
-                   (lambda () (unless *driver* (incf *old-calls*)) driver))
+                   (lambda ()
+                     (when (or (null *driver*) (driver-finished-p *driver*))
+                       (incf *old-calls*))
+                     driver))
              (let ((empty-p (check-old-entry nil))
                    (reused-p (check-old-entry driver)))
-               (assert (and clear-p empty-p reused-p))))
+               (assert (and clear-p empty-p reused-p)))
+             ;; After a lost connection *DRIVER* still names the finished
+             ;; driver. Neither operation may ask for a replacement.
+             (setf (driver-finished-p driver) t
+                   (native-window-alive-p (native *old-entry*)) nil)
+             (assert (check-old-entry driver)))
         (setf (fdefinition 'ensure-driver) original)))
     (assert (bt:acquire-lock *library-lock* nil))
     (bt:release-lock *library-lock*)
