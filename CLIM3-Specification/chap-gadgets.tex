@@ -640,6 +640,17 @@ of the theme.
 
 The edit table that maps keystrokes to edit commands.
 
+\Definitarg {:replaces-marked-text-p}
+
+The user can select a text by setting the mark with Control-Space and moving
+the caret, or with the shift key or the pointer.  What the user types, yanks,
+pastes, or composes replaces a text that was selected with the shift key or the
+pointer.  A text that was selected by means of the mark stays: what is inserted
+is put at the caret, and nothing is selected afterwards.  If
+\code{:replaces-marked-text-p} is \emph{true}, that text is replaced as well.
+The default is \code{nil}.  Deleting and cutting remove the selected text in
+either case.
+
 \Definitarg {:wrong-range}
 
 A \code{cons} of the indices of the start and the end of a part of the value
@@ -660,14 +671,15 @@ where something is missing.
 \defgeneric {clim3-gadgets:wrong-range} {control}
 \Defgeneric {(setf clim3-gadgets:wrong-range)} {new-range control}
 
+\defgeneric {clim3-gadgets:replaces-marked-text-p} {control}
+\Defgeneric {(setf clim3-gadgets:replaces-marked-text-p)} {replaces-p control}
+
 Return or set the corresponding property of \code{control}.  The wrong
 range follows the characters when the text is modified, until it is set
 again.
 
-\Definitarg {:on-selection-change}
-
-\Defgeneric {clim3-gadgets:on-selection-change} {control}
-
+\definitarg {:on-selection-change}
+\defgeneric {clim3-gadgets:on-selection-change} {control}
 \Defgeneric {(setf clim3-gadgets:on-selection-change)} {action control}
 
 The action to perform when the user moves the caret or changes the
@@ -699,8 +711,9 @@ Return the selected string, or \code{nil} if there is none.
 
 \Defun {clim3-gadgets:text-field} {\key (value "") prompt (columns 20)
   hidden-p \newline (editable-p t) (enabled-p t) text-style wrong-range
-  \newline (edit-table clim3-gadgets:*text-field-table*) on-change
-  \newline on-activate on-selection-change}
+  \newline (edit-table clim3-gadgets:*text-field-table*)
+  \newline replaces-marked-text-p on-change on-activate
+  \newline on-selection-change}
 
 A text field shows one line.  Its natural width is that of \code{columns}
 characters.  While it has the focus, the text is scrolled so that the caret is
@@ -758,8 +771,8 @@ Control-N to other zones.
 
 \Defun {clim3-gadgets:text-editor} {\key (value "") prompt (columns 40)
   (rows 10) \newline wrap-p (editable-p t) (enabled-p t) text-style wrong-range
-  \newline (edit-table clim3-gadgets:*text-editor-table*) on-change
-  \newline on-selection-change}
+  \newline (edit-table clim3-gadgets:*text-editor-table*)
+  \newline replaces-marked-text-p on-change on-selection-change}
 
 A text editor shows several lines in a scroller.  Its natural size is that of
 \code{rows} lines of \code{columns} characters.  By default each line
@@ -788,10 +801,8 @@ they signal the edit event \code{:not-handled}.
 
 \subsection{Wrapping long lines}
 
-\Definitarg {:wrap-p}
-
-\Defgeneric {clim3-gadgets:wrap-p} {text-editor}
-
+\definitarg {:wrap-p}
+\defgeneric {clim3-gadgets:wrap-p} {text-editor}
 \Defgeneric {(setf clim3-gadgets:wrap-p)} {wrap-p text-editor}
 
 If true, continue long lines on subsequent rows and omit the horizontal
@@ -839,9 +850,11 @@ With the shift key, a keystroke that moves the caret extends the selection,
 unless the keystroke with the shift key is bound itself.  After the command
 \code{set-mark}, every motion extends it, until the gesture \code{:abort}.
 
-What is typed, pasted, or composed takes the place of the selection.  The
-gestures \code{:copy}, \code{:cut}, and \code{:paste} use the clipboard of the
-port.  The kill ring is separate from it.  Pasting an empty text does nothing.
+What is typed, yanked, pasted, or composed takes the place of a selection made
+with the shift key or the pointer; a selection made with \code{set-mark} stays
+unless \code{:replaces-marked-text-p} is \emph{true}.  The gestures
+\code{:copy}, \code{:cut}, and \code{:paste} use the clipboard of the port.
+The kill ring is separate from it.  Pasting an empty text does nothing.
 
 The selection is paler while the control does not have the focus.
 
