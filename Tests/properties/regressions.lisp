@@ -7211,6 +7211,39 @@
 (define-regression measuring.remembered-words-are-limited.the-same-word
   measuring.remembered-words-are-limited ("ab" "ab" "b" "ab") 0 12 60)
 
+(define-regression limits.presenting-a-sequence-does-not-ask-every-element.ten-thousand
+  limits.presenting-a-sequence-does-not-ask-every-element 10000 :integer)
+
+(define-regression limits.presenting-a-sequence-does-not-ask-every-element.vector
+  limits.presenting-a-sequence-does-not-ask-every-element 1000 :vector)
+
+(define-regression limits.presenting-a-sequence-does-not-ask-every-element.string
+  limits.presenting-a-sequence-does-not-ask-every-element 200 :string)
+
+(define-regression limits.presenting-a-sequence-does-not-ask-every-element.boolean
+  limits.presenting-a-sequence-does-not-ask-every-element 200 :boolean)
+
+(define-regression limits.a-sequence-still-finds-a-late-secret.subclass-secret-type
+  limits.a-sequence-still-finds-a-late-secret :subclass-secret-type 20)
+
+(define-regression limits.a-sequence-still-finds-a-late-secret.subclass-history-key
+  limits.a-sequence-still-finds-a-late-secret :subclass-history-key 20)
+
+(define-regression limits.a-sequence-still-finds-a-late-secret.nested-secret
+  limits.a-sequence-still-finds-a-late-secret :nested-secret 20)
+
+(define-regression limits.a-sequence-still-finds-a-late-secret.secret-list
+  limits.a-sequence-still-finds-a-late-secret :secret-list 20)
+
+(define-regression limits.a-sequence-still-finds-a-late-secret.or-secret
+  limits.a-sequence-still-finds-a-late-secret :or-secret 20)
+
+(define-regression limits.a-sequence-still-finds-a-late-secret.command
+  limits.a-sequence-still-finds-a-late-secret :command 20)
+
+(define-regression limits.a-sequence-still-finds-a-late-secret.empty-and-improper
+  limits.a-sequence-still-finds-a-late-secret :empty-and-improper 20)
+
 (define-regression input-combinations.a-question-can-move-the-focus.return
   input-combinations.a-question-can-move-the-focus :return 7)
 (define-regression input-combinations.a-question-can-move-the-focus.throw

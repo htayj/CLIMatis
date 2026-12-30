@@ -6838,6 +6838,23 @@
     (:suite :clim3.properties.measuring :function clim3-fonts::word-size)
   (constantly 1))
 
+(define-planted-defect limits.a-sequence-asks-secret-type-for-every-element
+    (:suite :clim3.properties.limits
+     :function clim3-presentation::plain-element-type-p)
+  (constantly nil))
+
+(define-planted-defect limits.a-subclass-is-taken-for-a-standard-type
+    (:suite :clim3.properties.limits
+     :function clim3-presentation::plain-element-type-p)
+  (lambda (type)
+    (some (lambda (class) (typep type class))
+          clim3-presentation::*plain-element-types*)))
+
+(define-planted-defect limits.only-the-first-element-is-checked
+    (:suite :clim3.properties.limits
+     :function clim3-presentation::plain-element-type-p)
+  (constantly t))
+
 (define-planted-defect input-combinations.only-a-dialog-can-move-the-focus
     (:suite :clim3.properties.input-combinations
      :method (clim3-presentation::resume-input-context (clim3-application::dialog-request t)))
