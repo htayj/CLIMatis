@@ -899,6 +899,8 @@
 	*broken-p* nil
 	*library* nil
 	*wayland-library* nil)
+  (loop for resolver being the hash-values of *resolvers*
+	do (funcall resolver t))
   (clrhash *wayland-symbols*)
   (clrhash *event-functions*))
 

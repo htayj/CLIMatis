@@ -17,8 +17,8 @@
 (defvar *library* nil)
 
 ;;; A table that maps the name of each Lisp function that calls an
-;;; SDL function to a function without parameters that looks up that
-;;; SDL function.
+;;; SDL function to a function that resolves it, or forgets the address
+;;; when called with a true argument.
 (defvar *resolvers* (make-hash-table :test #'eq))
 
 ;;; Return the names of the files to try, in order.
@@ -114,13 +114,14 @@
     `(progn
        (defvar ,pointer nil)
        (setf (gethash ',name *resolvers*)
-	     (lambda ()
+	     (lambda (&optional forget-p)
 	       (setf ,pointer
-		     (or (cffi:foreign-symbol-pointer ,c-name)
-			 (error 'sdl-error
-				:message (format nil "the library has no ~
-                                                      function named ~a"
-						 ,c-name))))))
+		     (unless forget-p
+		       (or (cffi:foreign-symbol-pointer ,c-name)
+			   (error 'sdl-error
+				  :message (format nil "the library has no ~
+                                                        function named ~a"
+						   ,c-name)))))))
        (defun ,name ,(mapcar #'first parameters)
 	 (call-library ,pointer ,return-type
 		       ,@(loop for (parameter type) in parameters

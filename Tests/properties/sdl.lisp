@@ -1573,6 +1573,30 @@ return all events, oldest first."
           (5am:is (null (first-difference (clim3-sdl:read-window-pixels zone port)
                                           (numbered-pixels 99 100 80))))))))
 
+(defun sdl-child-output (&rest arguments)
+  (uiop:run-program (list* "timeout" "-k" "3" "45" (namestring sb-ext:*runtime-pathname*)
+                           arguments)
+                    :output :string :error-output :output :ignore-error-status t))
+
+(defun sdl-image-child (form)
+  (sdl-child-output
+   "--noinform" "--no-sysinit" "--no-userinit" "--non-interactive"
+   "--eval" "(require :asdf)"
+   "--eval" (format nil "(asdf:initialize-source-registry '(:source-registry (:tree ~S) :inherit-configuration))"
+                    (namestring (asdf:system-relative-pathname "clim3-properties" "../../")))
+   "--eval" "(asdf:load-system \"clim3-sdl\")" "--eval" "(asdf:load-system \"clim3-layout\")"
+   "--load" (namestring (asdf:system-relative-pathname "clim3-properties" "sdl-image.lisp"))
+   "--eval" form))
+
+(5am:def-test sdl.an-image-forgets-native-windows (:suite :clim3.properties.sdl)
+  (uiop:with-temporary-file (:pathname core :type "core")
+    (let ((output (sdl-image-child
+                   (format nil "(progn (clim3-sdl::prepare-image) (sb-ext:save-lisp-and-die ~S :toplevel #'clim3-sdl::check-image))"
+                           (namestring core)))))
+      (5am:is (uiop:file-exists-p core) "~A" output)
+      (let ((restart (sdl-child-output "--core" (namestring core) "--noinform" "--non-interactive")))
+        (5am:is (search "SDL-IMAGE-OK" restart) "~A~%~A" output restart)))))
+
 ;;; The end of the process. Lisp ends every thread before it calls the function
 ;;; exit of C, which needs locks that the driver may have at that time. Another
 ;;; Lisp process is told to end, as when a user logs out.

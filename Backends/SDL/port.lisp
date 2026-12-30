@@ -197,6 +197,19 @@
   (or (clim3-framebuffer:find-zone-entry port zone)
       (error "The zone ~s is not connected to the port ~s." zone port)))
 
+;;; A saved entry can still look alive, and another driver can have reused
+;;; its window number. Check identity on the driver, before using the output
+;;; or building an event. Do not start a driver just to inspect an old entry.
+(defun call-with-test-window (native function)
+  (flet ((stale () (error 'sdl-error :message "The window is no longer current.")))
+    (unless (and native *driver*) (stale))
+    (call-in-driver (lambda (driver)
+		      (unless (current-window-p driver native) (stale))
+		      (funcall function native)))))
+
+(defmacro with-test-window ((name native) &body body)
+  `(call-with-test-window ,native (lambda (,name) ,@body)))
+
 ;;; The number of seconds to wait until the window system wants the most
 ;;; recent pixels.  It never does for a window that nobody can see.
 (defparameter *settling-time* 1)
@@ -204,11 +217,10 @@
 ;;; Return the pixels that the window system was given for the window of
 ;;; ZONE.
 (defun read-window-pixels (zone port)
-  (let ((output (native-window-output (native (entry-of zone port)))))
+  (let ((native (native (entry-of zone port))))
     (flet ((ask (function)
-	     (call-in-driver (lambda (driver)
-			       (declare (ignore driver))
-			       (funcall function output)))))
+	     (with-test-window (window native)
+	       (funcall function (native-window-output window)))))
       (loop repeat (ceiling *settling-time* 1/200)
 	    until (ask #'settled-p)
 	    do (sleep 1/200))
@@ -241,7 +253,7 @@
 				      (scancode 4) (key 0) (modifiers 0) (ticks 1)
 				      (horizontal-ticks 0) (click-count 1)
 				      repeat-p (text "") (cursor -1))
-  (let ((native (native (entry-of zone port))))
+  (with-test-window (native (native (entry-of zone port)))
     (with-zeroed-event (event)
       (setf (cffi:mem-ref event :uint32 0)
 	    (ecase kind
