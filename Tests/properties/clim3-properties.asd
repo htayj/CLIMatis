@@ -28,6 +28,7 @@
    (:file "timers")
    (:file "gestures")
    (:file "tables")
+   (:file "stream-tables")
    (:file "text")
    (:file "test-fonts")
    (:file "outlines")
