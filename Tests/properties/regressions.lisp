@@ -7378,3 +7378,8 @@
   dialogs.reading-a-selection-before-its-field-settles :text nil)
 (define-regression dialogs.a-subset-keeps-the-order-of-the-text.twice
   dialogs.a-subset-keeps-the-order-of-the-text t)
+(define-regression dialogs.a-control-must-show-the-former-text-value.radio
+  dialogs.a-control-must-show-the-former-text-value :radio)
+(define-regression dialogs.the-selection-follows-the-rows.text-to-list
+  dialogs.the-selection-follows-the-rows t
+  ((:style 2) (:value (2 0 0)) (:order 0 1) (:drop 4) (:where :after) (:style 1) (:nothing)))

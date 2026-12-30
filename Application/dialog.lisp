@@ -419,7 +419,9 @@
 		 (or (and (typep before 'clim3:member-type) (typep type 'clim3:member-type))
 		     (and (typep before 'clim3:subset-type) (typep type 'clim3:subset-type))))
 	(let ((selection (current-selection objects before type (eq style :text))))
-	  (setf (entry-objects entry) selection)
+	  ;; Changing just the style cannot invalidate a client's value.
+	  ;; Let the control report that it cannot show it.
+	  (setf (entry-objects entry) (or selection (and (eq before type) objects)))
 	  (when (same-selection-p objects selection type)
 	    (setf objects selection))))
       (setf (entry-type entry) type

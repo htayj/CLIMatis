@@ -1386,6 +1386,22 @@ of the window."
                       nil)
              (simple-error () t)))))
 
+(defproperty dialogs.a-control-must-show-the-former-text-value
+    ((style (gen-member :radio :option :list)))
+    (:suite :clim3.properties.dialogs :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((type (clim3:ptype 'loose-member :choices '(:a :b))) (current :text))
+      (flet ((change ()
+               (holds (eq :extra (clim3:field-value :pick)))
+               (setf current style)
+               (holds (handler-case (progn (clim3-application::refresh (current-dialog)) nil)
+                        (simple-error () t)))
+               (clim3:cancel-dialog)))
+        (run-script (list #'change)
+                    (lambda ()
+                      (clim3:accepting-values (:place :edge)
+                        (clim3:field :pick type :style current :default :extra))))))))
+
 (defstruct dialog-row key)
 
 (defun same-dialog-row-p (left right)
@@ -1413,6 +1429,68 @@ of the window."
         (let* ((answer (run-script (list #'choose) (lambda () (clim3:accept-values #'body :place :edge))))
                (value (getf (first answer) :pick)))
           (holds (eq (third rows) (if multiple-p (first value) value))))))))
+
+(defun dialog-row-name (row)
+  (format nil "r~D" (dialog-row-key row)))
+
+;;; The model keeps keys, not the objects made by this evaluation.  A
+;;; change of style can change the order, but never the selected keys.
+(defproperty dialogs.the-selection-follows-the-rows
+    ((many-p (gen-boolean))
+     (steps (list (frequency (2 (tuple :order (gen-natural) (gen-natural)))
+                             (2 (tuple :style (gen-natural)))
+                             (2 (tuple :value (list (gen-natural) :min-length 1 :max-length 4)))
+                             (1 (tuple :where (gen-member :before :after :nowhere)))
+                             (1 (tuple :nothing))
+                             (1 (tuple :drop (gen-integer-in 1 5))))
+                  :max-length 40)))
+    (:suite :clim3.properties.dialogs :cost :stateful)
+  (with-edges (:width 600 :height 600)
+    (let* ((styles (if many-p '(:check :list :text) '(:radio :option :list :text)))
+           (style (first styles)) (where :before) (keys (list 1 2 3 4)) (rows nil)
+           (expected (if many-p '(2 3) '(2))))
+      (labels ((body ()
+                 (setf rows (loop for key in keys collect (make-dialog-row :key key)))
+                 (when (eq where :before) (clim3:field-value :pick))
+                 (let ((field (clim3:field :pick
+                                           (list (if many-p 'clim3:subset 'member)
+                                                 :choices rows :test #'same-dialog-row-p
+                                                 :name-key #'dialog-row-name)
+                                           :style style
+                                           :default (if many-p (list (second rows) (third rows))
+                                                        (second rows)))))
+                   (when (eq where :after) (clim3:field-value :pick))
+                   field))
+               (check ()
+                 (when (and many-p (not (eq style :text)))
+                   (setf expected (remove-if-not (lambda (key) (member key expected)) keys)))
+                 (let* ((value (clim3:field-value :pick)) (objects (if many-p value (list value))))
+                   (holds (equal expected (mapcar #'dialog-row-key objects)))
+                   (holds (every (lambda (object) (member object rows :test #'eq)) objects))
+                   (unless (eq style :text)
+                     (holds (equal value (clim3-gadgets:value (entry-field (first (dialog-entries)))))))))
+               (walk ()
+                 (check)
+                 (loop for (operation a b) in steps
+                       do (ecase operation
+                            (:order (setf keys (copy-list keys))
+                                    (rotatef (nth (mod a (length keys)) keys)
+                                             (nth (mod b (length keys)) keys)))
+                            (:style (setf style (nth (mod a (length styles)) styles)))
+                            (:where (setf where a))
+                            (:nothing nil)
+                            (:drop (unless (member a expected)
+                                     (setf keys (if (member a keys) (remove a keys) (cons a keys)))))
+                            (:value
+                             (setf expected (loop for i in (if many-p a (list (first a)))
+                                                  collect (nth (mod i (length keys)) keys)))
+                             (let ((given (loop for key in expected collect (make-dialog-row :key key))))
+                               (setf (clim3:field-value :pick) (if many-p given (first given))))))
+                          (unless (eq operation :value) (clim3-application::refresh (current-dialog)))
+                          (settle)
+                          (check))
+                 (clim3:cancel-dialog)))
+        (run-script (list #'walk) (lambda () (clim3:accept-values #'body :place :edge)))))))
 
 (defproperty dialogs.a-subset-keeps-the-order-of-the-text
     ((repeat-p (gen-boolean)))
