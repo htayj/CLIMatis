@@ -24,8 +24,9 @@
 (define-generator gen-contents () #'contents-descriptor-p
   (frequency
    (4 (map (lambda (characters) (cons :string characters))
-           (list (gen-member #\a #\b #\Space #\Newline (code-char 0) (code-char #xe9)
-                             (code-char #x4e2d) (code-char #x1f600) (code-char #xd800))
+           ;; A surrogate is a character on SBCL but not on Clozure CL.
+           (list (apply #'gen-member #\a #\b #\Space #\Newline
+                        (remove nil (mapcar #'code-char '(0 #xe9 #x4e2d #x1f600 #xd800))))
                  :max-length 6)))
    (3 (tuple :object (gen-integer-in 0 3)))
    (1 (tuple :nothing))))
