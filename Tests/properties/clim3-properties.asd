@@ -2,7 +2,7 @@
 
 ;;; Suites that need neither display backend, nor fault injection.
 (defsystem "clim3-properties/headless"
-  :depends-on ("clim3-framebuffer" "clim3-application" "clim3-edit"
+  :depends-on ("clim3-framebuffer" "clim3-application" "clim3-edit" "clim3-sdl/keys"
                "check-it" "fiveam" "alexandria" "bordeaux-threads" "clim3-test-guard"
                (:feature :ccl "babel"))
   :serial t
@@ -14,7 +14,7 @@
    (:file "generators")
    (:file "test-port")
    (:file "shared")
-   (:file "test-port-headless")
+   (:file "test-port-sdl")
    (:file "runtime")
    (:file "zones")
    (:file "sprawl")
