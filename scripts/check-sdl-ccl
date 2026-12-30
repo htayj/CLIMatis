@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# From the default development shell, which supplies Sway and SDL.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+unset WAYLAND_SOCKET DISPLAY WAYLAND_DISPLAY SWAYSOCK
+export SDL_VIDEO_DRIVER=wayland
+output=$(scripts/headless nix develop .#ccl -c timeout -k 3 60 ccl -n -b -l scripts/check-sdl-ccl.lisp)
+printf '%s\n' "$output"
+grep -q '^SDL-CCL-OK:' <<< "$output"

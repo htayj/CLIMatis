@@ -424,9 +424,13 @@
     (cond ((not (null connection))
 	   (make-shared-memory-output connection window
 				      (lambda () (wake driver))))
+	  #+ccl
+	  (t (error 'sdl-error :message "Clozure CL needs Wayland and shared memory for SDL windows."))
+	  #-ccl
 	  ((eq presentation :shared-memory)
 	   (error 'sdl-error
 		  :message "windows can not be shown with shared memory"))
+	  #-ccl
 	  (t
 	   (make-renderer-output window)))))
 
@@ -687,7 +691,12 @@
   (sdl-set-hint "SDL_QUIT_ON_LAST_WINDOW_CLOSE" "0")
   (sdl-set-hint "SDL_APP_ID" "clim3")
   (unless (sdl-init +init-video+)
-    (sdl-failure "SDL_Init"))
+    (sdl-failure #+ccl "SDL_Init (Clozure CL needs Wayland and shared memory)"
+                 #-ccl "SDL_Init"))
+  #+ccl
+  (unless (equal (sdl-get-current-video-driver) "wayland")
+    (sdl-quit)
+    (error 'sdl-error :message "Clozure CL needs Wayland and shared memory for SDL windows."))
   (let ((type (sdl-register-events 1)))
     (when (zerop type)
       (sdl-failure "SDL_RegisterEvents"))

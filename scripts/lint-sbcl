@@ -5,11 +5,7 @@ Backends/CLX-Framebuffer/clx-framebuffer.lisp
 Backends/CLX-Framebuffer/connection.lisp
 Backends/Framebuffer/sbcl.lisp
 Backends/SDL/copy.lisp
-Backends/SDL/driver.lisp
-Backends/SDL/library.lisp
-Backends/SDL/outputs.lisp
-Backends/SDL/port.lisp
-Backends/SDL/wayland.lisp
+Backends/SDL/sbcl.lisp
 Fonts/fontconfig.lisp
 Image-files/inflate.lisp
 Image-files/jpeg.lisp
