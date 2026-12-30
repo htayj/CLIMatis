@@ -2735,9 +2735,9 @@
 
 (define-planted-defect dialogs.the-request-stays-when-a-button-has-the-focus
     (:suite :clim3.properties.dialogs :function clim3-application::set-dialog-requests)
-  (lambda (dialog field part-requests)
+  (lambda (dialog field part-requests &optional (notify-p t))
     (unless (null field)
-      (call-original dialog field part-requests))))
+      (call-original dialog field part-requests notify-p))))
 
 (define-planted-defect dialogs.done-does-not-look-for-missing-values
     (:suite :clim3.properties.dialogs :function clim3-application::unfinished-p)
