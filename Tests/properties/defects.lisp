@@ -6411,9 +6411,15 @@
 
 (define-planted-defect sdl.wayland-keeps-composing
     (:suite :clim3.properties.sdl :function clim3-sdl::cancel-text-composition)
-  (lambda (window kind)
-    (declare (ignore kind))
+  (lambda (window kind composing-p)
+    (declare (ignore kind composing-p))
     (clim3-sdl::sdl-clear-composition window)))
+
+(define-planted-defect sdl.wayland-forgets-a-dead-key
+    (:suite :clim3.properties.sdl :function clim3-sdl::cancel-text-composition)
+  (lambda (window kind composing-p)
+    (declare (ignore composing-p))
+    (call-original window kind t)))
 
 (define-planted-defect sdl.level-5-selects-no-character
     (:suite :clim3.properties.sdl :function clim3-sdl::level-modifiers)

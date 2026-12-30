@@ -487,11 +487,19 @@
 (define-regression sdl.commands-arrive-during-a-batch
   sdl.a-drain-leaves-one-wake-for-the-next-batch 3)
 (define-regression sdl.wayland-cancels
-  sdl.a-cancellation-reaches-the-input-method "wayland" nil)
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :open)
+(define-regression sdl.wayland-commit-then-empty-preedit
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :ended)
+(define-regression sdl.wayland-preedit-before-commit
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :preedit-commit)
+(define-regression sdl.wayland-preedit-after-commit
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :commit-preedit)
+(define-regression sdl.wayland-keeps-a-dead-key
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil nil)
 (define-regression sdl.wayland-cancels-hidden
-  sdl.a-cancellation-reaches-the-input-method "wayland" t)
+  sdl.a-cancellation-reaches-the-input-method "wayland" t :open)
 (define-regression sdl.x11-cancels
-  sdl.a-cancellation-reaches-the-input-method "x11" nil)
+  sdl.a-cancellation-reaches-the-input-method "x11" nil :open)
 (define-regression sdl.wake-before-text-in-sdl
   sdl.the-real-queue-skips-wakes-but-not-keys nil)
 (define-regression sdl.key-before-text-in-sdl

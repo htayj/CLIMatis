@@ -78,6 +78,10 @@
   (text-kind nil)
   ;; Opaque to the driver. The event loop alone reads its contents.
   text-address
+  ;; Wayland forwards preedit and commit in wire order. A commit can
+  ;; follow the next preedit in the same batch. Only editing events tell
+  ;; us its state: DONE sends an empty one if the batch had no preedit.
+  (composing-p nil)
   ;; A shortcut suppresses its own text, not the next window's commit.
   (text-unwanted-p nil)
   ;; Physical keys held across a start of text input on Wayland.
@@ -347,8 +351,10 @@
 	     (unless text-unwanted-p
 	       (deliver :text (addressed-text native (event-text event)))))
 	    ((= type +event-text-editing+)
-	     (let ((cursor (cffi:mem-ref event :int32 32)))
-	       (deliver :composition (addressed-text native (event-text event))
+	     (let ((cursor (cffi:mem-ref event :int32 32))
+		   (text (event-text event)))
+	       (setf (native-window-composing-p native) (plusp (length text)))
+	       (deliver :composition (addressed-text native text)
 			(if (minusp cursor) nil cursor))))
 	    ((= type +event-mouse-motion+)
 	     (multiple-value-bind (hpos vpos) (pointer-position 28 32)
@@ -609,9 +615,10 @@
 
 ;;; SDL's Wayland driver has no ClearComposition. Stopping input disables
 ;;; the protocol object (or resets the IME); restore the same kind of input.
-(defun cancel-text-composition (window kind)
+;;; That also forgets a dead key, so it is only done for a composition.
+(defun cancel-text-composition (window kind composing-p)
   (cond ((equal (sdl-get-current-video-driver) "wayland")
-	 (when kind
+	 (when (and kind composing-p)
 	   (sdl-stop-text-input window)
 	   (start-text-input window kind)))
 	(t (sdl-clear-composition window))))
@@ -626,11 +633,13 @@
       (setf (native-window-text-address native) address)
       (when cancel-p
 	(return-from change-text-input
-	  (cancel-text-composition window (native-window-text-kind native))))
+	  (cancel-text-composition window (native-window-text-kind native)
+				   (shiftf (native-window-composing-p native) nil))))
       (unless (eq kind (native-window-text-kind native))
 	(unless (null (native-window-text-kind native))
 	  (sdl-stop-text-input window))
-	(setf (native-window-text-kind native) kind)
+	(setf (native-window-text-kind native) kind
+	      (native-window-composing-p native) nil)
 	(when kind (start-text-input window kind)))
       (unless (null area)
 	(set-text-input-area window area)))))
