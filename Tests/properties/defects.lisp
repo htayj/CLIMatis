@@ -6885,6 +6885,16 @@
     (:suite :clim3.properties.measuring :function clim3-fonts::word-size)
   (constantly 1))
 
+(define-planted-defect fallback.forgotten-questions-keep-running
+    (:suite :clim3.properties.fallback :function clim3-fonts::forget-questions)
+  (lambda ()
+    (bt:with-lock-held (clim3-fonts::*questions-lock*)
+      (clrhash clim3-fonts::*questions*))))
+
+(define-planted-defect fallback.children-of-a-program-go-on
+    (:suite :clim3.properties.fallback :function clim3-runtime:kill-program)
+  #'kill-only-program)
+
 (define-planted-defect limits.a-sequence-asks-secret-type-for-every-element
     (:suite :clim3.properties.limits
      :function clim3-presentation::plain-element-type-p)
@@ -6971,6 +6981,11 @@
   (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
     (unless clim3-application::*typeouts-behind-modal-zones*
       (call-original window outer))))
+
+(define-planted-defect fallback.bad-octets-are-question-marks
+    (:suite :clim3.properties.fallback :function clim3-fonts::decode-utf-8)
+  (lambda (octets)
+    (substitute #\? (code-char #xfffd) (call-original octets))))
 
 (define-planted-defect dialogs.equal-designators-offer-the-same-objects
     (:suite :clim3.properties.dialogs :function clim3-application::type-for-entry)
