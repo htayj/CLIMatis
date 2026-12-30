@@ -1250,3 +1250,22 @@ of the window."
                  (clim3:finish-dialog)))
         (let ((answer (run-script (list #'check) (lambda () (clim3:accept-values #'body :place :edge)))))
           (holds (eq (selected) (getf (first answer) :pick))))))))
+
+;;; A client can deliver a pending change after a different control has
+;;; replaced the original one, even when there was no option menu.
+(defproperty dialogs.a-replaced-control-cannot-change-the-selection
+    ((style (gen-member :radio :list)))
+    (:suite :clim3.properties.dialogs :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((current :option))
+      (flet ((body ()
+               (clim3:field :pick '(member :choices (:red :blue)) :style current :default :red))
+             (replace-control ()
+               (let ((old (entry-field (first (dialog-entries)))))
+                 (setf current style)
+                 (clim3-application::refresh (current-dialog))
+                 (holds (not (eq old (entry-field (first (dialog-entries))))))
+                 (clim3-gadgets:value-changed old :blue)
+                 (holds (eq :red (clim3:field-value :pick)))
+                 (clim3:cancel-dialog))))
+        (run-script (list #'replace-control) (lambda () (clim3:accept-values #'body :place :edge)))))))

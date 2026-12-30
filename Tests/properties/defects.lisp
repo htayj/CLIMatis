@@ -6917,5 +6917,6 @@
     (:suite :clim3.properties.options :function clim3-gadgets::offer-stands-p)
   (lambda (layer)
     (let ((pane (clim3-gadgets::pane layer)))
-      (or (equal (clim3-gadgets:items pane) (clim3-gadgets::offered-items layer))
+      (or (and (eq (clim3-ext:root-zone pane) (clim3-gadgets::offer-window layer))
+               (equal (clim3-gadgets:items pane) (clim3-gadgets::offered-items layer)))
           (call-original layer)))))

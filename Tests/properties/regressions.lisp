@@ -7287,3 +7287,6 @@
   input-combinations.a-parser-can-bind-a-request 5)
 (define-regression input-combinations.a-question-can-move-the-focus.modal
   input-combinations.a-question-can-move-the-focus :modal-throw 7)
+
+(define-regression dialogs.a-replaced-control-cannot-change-the-selection.radio
+  dialogs.a-replaced-control-cannot-change-the-selection :radio)
