@@ -48,13 +48,9 @@ if [ "$all" = yes ]; then
   ' scripts/properties)
   [ "${#suites[@]}" -gt 0 ] || { echo 'No headless suites found' >&2; exit 1; }
   names=(sbcl --noinform --no-sysinit --no-userinit --script scripts/property-names.lisp)
-  unset CLIM3_HEADLESS_SUITES
-  "${names[@]}" "${suites[@]}" | sort > "$work/full"
-  "${names[@]}" input-contexts typein pickers command-dialogs input-combinations presentation-types syntax gadgets sensitivity scrolling menus application damage limits moves forms typed-input dialogs | sort | awk '{print "INVENTORY", $0}'
-  export CLIM3_HEADLESS_SUITES="${suites[*]}"
-  "${names[@]}" "${suites[@]}" > "$work/headless"
-  unset CLIM3_HEADLESS_SUITES
-  grep -v '^#' scripts/headless-omissions >> "$work/headless"
+  CLIM3_HEADLESS_SUITES='' "${names[@]}" "${suites[@]}" | sort > "$work/full"
+  CLIM3_HEADLESS_SUITES="${suites[*]}" "${names[@]}" "${suites[@]}" > "$work/headless"
+  awk 'NF && !/^#/' scripts/headless-omissions >> "$work/headless"
   sort -o "$work/headless" "$work/headless"
   diff -u "$work/full" "$work/headless"
 fi
