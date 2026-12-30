@@ -188,7 +188,7 @@
       (cond ((null presentation)
 	     nil)
 	    ((action-p translator)
-	     (let ((*supply-source* (source drag)))
+	     (let ((*supply-source* (supply-source (source drag))))
 	       (funcall (translator-function translator)
 			(clim3:gem drag) (clim3:gem presentation))))
 	    (t

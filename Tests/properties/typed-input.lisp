@@ -471,6 +471,10 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
              #'n
              (lambda () (5am:is (equal '((typed-none) (typed-none)) *calls*))))))))
 
+(defun text-and-return (string)
+  (clim3-framebuffer:handle-text-input (typing-entry) string)
+  (type-keystroke (typing-entry) '(#\Return)))
+
 ;;; An inner request does not disturb an outer one, and the focus goes back.
 
 (5am:test (typed-input.requests-are-nested :suite :clim3.properties.typed-input)
@@ -503,10 +507,6 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                          (clim3:focused-zone
                           (clim3-framebuffer:zone (typing-entry))))))
            (lambda () (text-and-return "5"))))))
-
-(defun text-and-return (string)
-  (clim3-framebuffer:handle-text-input (typing-entry) string)
-  (type-keystroke (typing-entry) '(#\Return)))
 
 ;;; Without a pane, and for a modal zone in front of it, there is no field.
 (5am:test (typed-input.a-pane-behind-a-modal-zone-is-not-used
@@ -1389,7 +1389,7 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
         (clim3-framebuffer::*check-pixels-p* nil)
         (inside 0)
         (outside nil))
-    (fill (sb-ext:array-storage-vector (shown-pixels entry)) +poison+)
+    (fill (clim3-runtime:storage-vector (shown-pixels entry)) +poison+)
     (funcall function)
     (clim3-framebuffer:update-entry entry)
     (destructuring-bind (left top width height) rectangle
@@ -1584,8 +1584,8 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
 (defun surviving (pointers)
   (dotimes (i 3)
     (clim3-framebuffer:update-entry (typing-entry)))
-  (sb-ext:gc :full t)
-  (count-if #'sb-ext:weak-pointer-value pointers))
+  (trivial-garbage:gc :full t)
+  (count-if #'trivial-garbage:weak-pointer-value pointers))
 
 (5am:test (typed-input.answers-beyond-the-limit-are-garbage
            :suite :clim3.properties.typed-input)
@@ -1596,7 +1596,7 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
        (let ((transcript (clim3-application::transcript *typing-pane*)))
          (dotimes (i 20)
            (clim3:accept 'integer)
-           (push (sb-ext:make-weak-pointer
+           (push (trivial-garbage:make-weak-pointer
                   (clim3:find-zone transcript (1- (clim3:zone-count transcript))))
                  lines)
            (clim3-framebuffer:update-entry (typing-entry)))
@@ -1618,7 +1618,7 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
              (setf (clim3:child holder) pane)
              (clim3-framebuffer:update-entry (typing-entry))
              (clim3:accept 'integer)
-             (push (sb-ext:make-weak-pointer pane) panes)))
+             (push (trivial-garbage:make-weak-pointer pane) panes)))
          (setf (clim3:child holder) (clim3-gadgets:text-field))
          (5am:is (null (clim3:interactor-stream clim3:*application*)))
          (setf count (surviving panes))))
@@ -1833,3 +1833,98 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
          (dotimes (i 2001) (write-line "Line" stream))
          (5am:is (= 2001 (clim3:zone-count (clim3-application::transcript *typing-pane*))))))
      '())))
+
+(defun edge-content (row-count &optional (type 'typed-name))
+  "A text field, and rows with presentations that can be scrolled."
+  (clim3:vbox*
+   (clim3:vsnug (clim3-gadgets:text-field))
+   (clim3:vscroll
+    (clim3:vbox
+     (loop for index below row-count
+           collect (clim3:present (elt *typed-persons* (mod index (length *typed-persons*)))
+                                  :type type))))))
+
+(defvar *edge-windows*)
+
+(defun edge-window ()
+  (first *edge-windows*))
+
+(defun edge-entry (&optional (window (edge-window)))
+  (clim3-framebuffer:find-zone-entry clim3:*port* window))
+
+(defun content-field (&optional (window (edge-window)))
+  (first (zones-in 'clim3-gadgets:text-field (clim3:child window))))
+
+(defun settle ()
+  "Do what is left to do after an event."
+  (handle-posted-events clim3:*port*)
+  (clim3-framebuffer:update-entries clim3:*port*))
+
+(defun call-with-edges (function script &key (rows 3) (width 300) (height 260)
+                                          (window-count 1))
+  "Call FUNCTION in an application without panes, as CALL-WITH-TYPING does."
+  (let* ((clim3-ext:*input-context* '())
+         (clim3-ext:*command-table* *typed-table*)
+         (clim3:*port* (make-instance 'scripted-port :script script))
+         (clim3:*application* (make-instance 'typing-application))
+         (clim3:*key-handler* (make-instance 'clim3-application::application-key-handler))
+         (clim3:*button-handler* clim3:*null-button-handler*)
+         (clim3-edit:*kill-ring* '())
+         (*calls* '())
+         (*edge-windows* (loop repeat window-count
+                               collect (clim3:window (edge-content rows)))))
+    (dolist (window *edge-windows*)
+      (clim3:connect window clim3:*port*)
+      (set-test-entry-size (edge-entry window) width height)
+      ;; The main window is the last one.
+      (push window (clim3-application::windows clim3:*application*)))
+    (clim3-framebuffer:update-entries clim3:*port*)
+    (funcall function)))
+
+(defmacro with-edges ((&rest options) &body body)
+  `(call-with-edges (lambda () ,@body) '() ,@options))
+
+(defun run-script (script function)
+  "Call FUNCTION while SCRIPT does what the user would do, and return a list of its values,
+or a keyword that says how it was left."
+  (setf (scripted-port-script clim3:*port*) script)
+  (let ((result :aborted))
+    (catch 'clim3:abort
+      (setf result (catch 'end-of-script
+                     (multiple-value-list (funcall function)))))
+    result))
+
+(defun press-key (&rest keystroke)
+  (type-keystroke (edge-entry) keystroke))
+
+(defun open-windows ()
+  (remove-if-not #'edge-entry *edge-windows*))
+
+(defun use-edge-window (window)
+  "Have the keyboard and the pointer in WINDOW."
+  (dolist (other (open-windows))
+    (unless (eq other window)
+      (clim3-framebuffer::handle-pointer-leave (edge-entry other))
+      (clim3-framebuffer:handle-focus-out (edge-entry other))))
+  (clim3-framebuffer:handle-focus-in (edge-entry window))
+  (clim3-framebuffer:handle-pointer-position (edge-entry window) 5 5)
+  (settle))
+
+(define-generator gen-prompt-place () #'symbolp
+  (gen-member nil :documentation :prompt :other-prompt))
+
+(defun prompt-place-panes (place)
+  "A list of the pane, if any, that can show the prompt."
+  (ecase place
+    ((nil) '())
+    (:documentation (list (clim3:pointer-documentation-pane)))
+    (:prompt (list (clim3:prompt-pane)))
+    (:other-prompt (let ((clim3:*application* (make-instance 'typing-application)))
+                     (list (clim3:prompt-pane))))))
+
+(defun shows-prompt-p (place)
+  (and (member place '(:documentation :prompt)) t))
+
+(defun occurrences (string text)
+  (loop for start = (search string text) then (search string text :start2 (1+ start))
+        while start count t))

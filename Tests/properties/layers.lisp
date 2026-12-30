@@ -2,18 +2,6 @@
 
 ;;; Layers over the content of a window, and what is left of them afterwards.
 
-(defun area-of (zone)
-  (multiple-value-bind (hpos vpos) (zone-origin zone)
-    (list hpos vpos (clim3:width zone) (clim3:height zone))))
-
-(defun areas-overlap-p (a b)
-  (flet ((overlap-p (start size other-start other-size)
-           (and (plusp size) (plusp other-size)
-                (< start (+ other-start other-size))
-                (< other-start (+ start size)))))
-    (and (overlap-p (first a) (third a) (first b) (third b))
-         (overlap-p (second a) (fourth a) (second b) (fourth b)))))
-
 ;;; An anchor is given as an area, or as a zone with that area. The model tries
 ;;; every position in the window and takes the best one, or does not care when
 ;;; there is no room beside the anchor.

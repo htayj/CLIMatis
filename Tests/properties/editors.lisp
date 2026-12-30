@@ -16,9 +16,6 @@
                                0
                                (1+ (position #\Newline text :start (or start 0))))))))
 
-(defun line-positions (port string)
-  (clim3:text-positions port *text-style* string))
-
 (defparameter *editor-commands*
   (append '(:newline :next-line :previous-line :next-page :previous-page)
           *field-commands*))

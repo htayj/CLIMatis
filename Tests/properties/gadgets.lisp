@@ -3,33 +3,6 @@
 ;;; What a gadget tells its client, when it is active, how it looks then, and
 ;;; sliders.
 
-(defparameter *gadget-key-codes*
-  (append (loop for (name scancode)
-                  in '((:home #x4a) (:page-up #x4b) (:end #x4d) (:page-down #x4e)
-                       (:right #x4f) (:left #x50) (:down #x51) (:up #x52)
-                       (:f4 #x3d))
-                collect (cons name (logior (ash 1 30) scancode)))
-          '((:space . 32) (:tab . 9) (:escape . 27))))
-
-(defun gadget-modifiers (names)
-  (loop for name in names
-        sum (ecase name (:shift 1) (:control 64))))
-
-(defun type-gadget-key (entry name &optional modifiers)
-  (clim3-framebuffer:handle-key-press
-   entry (cdr (assoc name *gadget-key-codes*)) (gadget-modifiers modifiers)))
-
-(defun click-zone (entry zone &optional modifiers)
-  (multiple-value-bind (hpos vpos) (zone-origin zone)
-    (clim3-framebuffer:handle-pointer-position
-     entry (+ hpos (floor (clim3:width zone) 2))
-     (+ vpos (floor (clim3:height zone) 2))))
-  (clim3-framebuffer:handle-button-press entry 1 (gadget-modifiers modifiers))
-  (clim3-framebuffer:handle-button-release entry 1 (gadget-modifiers modifiers)))
-
-(defun copy-pixels (entry)
-  (alexandria:copy-array (clim3-framebuffer:pixel-array entry)))
-
 (defproperty gadgets.an-outline-uses-the-current-theme
     ((thickness (gen-integer-in 0 8)) (leave-p (gen-boolean)))
     (:suite :clim3.properties.gadgets)

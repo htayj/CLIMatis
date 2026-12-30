@@ -301,7 +301,8 @@
       (loop for typeout in (shown-typeouts clim3:*port*)
 	    do (when (eq (clim3-ext:root-zone typeout) window)
 		 (setf (due-p typeout) t))
-	       (when (and over-p (due-p typeout))
+	       (when (and over-p (due-p typeout)
+			  (not (member typeout *typeouts-behind-modal-zones* :test #'eq)))
 		 (hide-typeout typeout))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
