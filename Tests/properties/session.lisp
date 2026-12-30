@@ -205,7 +205,7 @@ until it is told to end.  If LOOP-P is false, it stops running the loop at
 once and waits for GATE."
   (let ((runner (%make-session-runner)))
     (setf (session-runner-thread runner)
-          (bt:make-thread
+          (make-trial-thread
            (lambda ()
              (let ((clim3-port:*several-runners-p* t)
                    (clim3-framebuffer::*transition-hook* hook))

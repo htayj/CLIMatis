@@ -273,15 +273,56 @@ time in this thread or *WALL-SECONDS* have elapsed."
          (format nil "~S: ~A" (type-of condition) condition)))
       (format nil "~S (cannot be printed)" (type-of condition))))
 
+;;; The caller of a thread constructor may be left before it has a chance
+;;; to arrange for the thread to end. Register it with the trial instead.
+(defvar *trial-thread-stops*)
+
+(defun make-trial-thread (function &key name)
+  (let ((cancelled-p nil))
+    (clim3-runtime:without-leaving
+      (let ((thread (bt:make-thread (lambda () (unless cancelled-p (funcall function)))
+                                    :name name)))
+        (when (boundp '*trial-thread-stops*)
+          (push (lambda ()
+                  ;; A kill before the thread has started can be lost on CCL.
+                  (setf cancelled-p t)
+                  (when (bt:thread-alive-p thread)
+                    ;; The thread may have ended since the check.
+                    (handler-case (kill-thread thread) (error () nil))
+                    thread))
+                *trial-thread-stops*))
+        thread))))
+
+(defun check-trial-threads (property returned-p)
+  (clim3-runtime:without-leaving
+    (let ((threads (remove nil (mapcar #'funcall *trial-thread-stops*)))
+          (end (+ (wall-now) 2)))
+      (when threads
+        (dolist (thread threads)
+          (when (< (wall-now) end)
+            (join-thread-quietly thread (max 0 (- end (wall-now))))))
+        (let ((message (format nil "~S left a live thread: ~{~S~^, ~}.~@[ Still alive: ~S.~]"
+                               (property-name property) threads
+                               (remove-if-not #'bt:thread-alive-p threads))))
+          ;; Never replace the condition or exit that interrupted the trial.
+          (if returned-p
+              (error "~A" message)
+              (format *error-output* "~&~A~%" message)))))))
+
 (defun call-body (property descriptors)
   "Call the body on a copy of DESCRIPTORS and return true if it discarded them.
 A violation signals even if the body handled the condition from HOLDS."
-  (let ((*violation* nil))
-    (or (catch 'discard
-          (apply (property-body property) (copy-tree descriptors))
-          nil)
-        (when *violation*
-          (error *violation*)))))
+  (let ((*violation* nil) (*trial-thread-stops* '()) (returned-p nil))
+    (unwind-protect
+         (multiple-value-prog1
+             (or (catch 'discard
+                   (apply (property-body property) (copy-tree descriptors))
+                   nil)
+                 (when *violation*
+                   (error *violation*)))
+           (setf returned-p t))
+      (when *trial-thread-stops*
+        (check-trial-threads property returned-p)))))
 
 (defun run-body (property descriptors state seconds)
   "Return the trapped condition or NIL, whether the trial was discarded and the

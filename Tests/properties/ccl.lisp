@@ -14,8 +14,17 @@
 (defun timeout-p (condition)
   (typep condition 'bt2:timeout))
 
+;;; GET-INTERNAL-RUN-TIME includes the work of every thread in the image.
+;;; A trial is charged only for the thread in which the watchdog checks it.
+(defconstant +thread-cpu-clock+ 3 "CLOCK_THREAD_CPUTIME_ID on Linux.")
+
 (defun cpu-now ()
-  (/ (get-internal-run-time) internal-time-units-per-second))
+  (ccl:rlet ((time :timespec))
+    (unless (zerop (ccl:external-call "clock_gettime" :int +thread-cpu-clock+
+                                     :address time :int))
+      (error "Cannot read the CPU clock of this thread."))
+    (+ (ccl:pref time :timespec.tv_sec)
+       (/ (ccl:pref time :timespec.tv_nsec) 1000000000))))
 
 ;;; A single watchdog watches the runner, not a new thread for every trial.
 (defvar *alarms* nil)
