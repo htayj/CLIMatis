@@ -509,3 +509,170 @@ the position that the handler gets. A new zone does not look at the others."
                    (* 3 (+ count other-count 16))))))
     (dolist (root roots)
       (clim3:disconnect root port))))
+
+;;; Presenting a sequence of CLIM3's own atomic standard types asks SECRET-TYPE
+;;; at most once for the element type, while subclasses and compound types still
+;;; inspect every element.
+
+(clim3:define-presentation-type limit-flagged-integer (clim3:integer-type) ())
+
+(defvar *limit-flagged-secret* nil)
+
+(defmethod clim3-presentation:secret-type ((type limit-flagged-integer) object)
+  (when (eql object *limit-flagged-secret*)
+    type))
+
+(clim3:define-presentation-type limit-toggle-secret (clim3:integer-type) ())
+
+(defvar *limit-toggle-secret-p* nil)
+
+(defmethod clim3:history-key ((type limit-toggle-secret))
+  (if *limit-toggle-secret-p* nil 'limit-toggle-secret))
+
+(defproperty limits.presenting-a-sequence-does-not-ask-every-element
+    ((count (gen-integer-in 10 2000))
+     (kind (gen-member :integer :vector :real :string :character :symbol :boolean :pathname)))
+    (:suite :clim3.properties.limits)
+  (multiple-value-bind (type object)
+      (ecase kind
+        (:integer
+         (values '(sequence :element integer)
+                 (loop for i below count collect i)))
+        (:vector
+         (values '(sequence :element integer)
+                 (coerce (loop for i below count collect i) 'vector)))
+        (:real
+         (values '(sequence :element real)
+                 (loop for i below count collect (/ i 2))))
+        (:string
+         (values '(sequence :element string)
+                 (make-list count :initial-element "x")))
+        (:character
+         (values '(sequence :element character)
+                 (make-list count :initial-element #\a)))
+        (:symbol
+         (values '(sequence :element symbol)
+                 (make-list count :initial-element 'ok)))
+        (:boolean
+         (values '(sequence :element boolean)
+                 (loop for i below count collect (evenp i))))
+        (:pathname
+         (values '(sequence :element pathname)
+                 (make-list count :initial-element #p"a"))))
+    (let* ((type (clim3:ptype type))
+           (transcript (clim3:transcript :limit 2))
+           (stream (clim3:make-text-output-stream transcript))
+           (secret-calls 0)
+           (history-calls 0)
+           (proper-calls 0))
+      (setf secret-calls
+            (call-counting-calls
+             'clim3-presentation:secret-type
+             (lambda ()
+               (setf history-calls
+                     (call-counting-calls
+                      'clim3:history-key
+                      (lambda ()
+                        (setf proper-calls
+                              (call-counting-calls
+                               'clim3-presentation::proper-list-p
+                               (lambda ()
+                                 (clim3:present object :type type :view nil :stream stream)
+                                 (terpri stream))))))))))
+      (holds (<= secret-calls 2) "~D calls to SECRET-TYPE for ~D elements (~S)"
+             secret-calls count kind)
+      (holds (<= history-calls 2) "~D calls to HISTORY-KEY for ~D elements (~S)"
+             history-calls count kind)
+      (holds (<= proper-calls (if (eq kind :vector) 0 1))
+             "~D calls to PROPER-LIST-P for ~D elements (~S)"
+             proper-calls count kind)
+      (holds (null (clim3-presentation:secret-type type object)))
+      (let ((presentations (zones-in 'clim3:presentation transcript)))
+        (holds (= 1 (length presentations)))
+        (holds (eq object (clim3:gem (first presentations))))))))
+
+(defproperty limits.a-sequence-still-finds-a-late-secret
+    ((kind (gen-member :subclass-secret-type :subclass-history-key
+                       :nested-secret :secret-list :or-secret :command
+                       :empty-and-improper))
+     (count (gen-integer-in 2 40)))
+    (:suite :clim3.properties.limits)
+  (let ((last (1- count))
+        (numbers (loop for i below count collect i)))
+    (ecase kind
+      (:subclass-secret-type
+       (let ((elem-type (clim3:ptype 'limit-flagged-integer))
+             (seq-type (clim3:ptype '(sequence :element limit-flagged-integer)))
+             (*limit-flagged-secret* last))
+         (holds (eq elem-type (clim3-presentation:secret-type seq-type numbers)))
+         (holds (equal "***" (clim3-presentation:display-text seq-type numbers nil)))
+         (holds (null (clim3-presentation:secret-type seq-type (butlast numbers))))))
+      (:subclass-history-key
+       (let ((elem-type (clim3:ptype 'limit-toggle-secret))
+             (seq-type (clim3:ptype '(sequence :element limit-toggle-secret))))
+         (let ((*limit-toggle-secret-p* nil))
+           (holds (null (clim3-presentation:secret-type seq-type numbers)))
+           (holds (= (1+ count)
+                     (call-counting-calls
+                      'clim3-presentation:secret-type
+                      (lambda () (clim3-presentation:secret-type seq-type numbers))))))
+         (let ((*limit-toggle-secret-p* t))
+           (holds (eq elem-type (clim3-presentation:secret-type seq-type numbers)))
+           (holds (equal "***" (clim3-presentation:display-text seq-type numbers nil)))
+           (holds (null (clim3-presentation:secret-type seq-type '())))
+           (holds (null (clim3-presentation:secret-type seq-type (cons 1 2)))))))
+      (:nested-secret
+       (let ((secret-seq (clim3:ptype '(sequence :element (sequence :element typed-secret))))
+             (nested (append (make-list last :initial-element '()) (list '("Canary"))))
+             (int-seq (clim3:ptype '(sequence :element (sequence :element integer))))
+             (nested-ints (make-list count :initial-element (list 1 2))))
+         (holds (eq (clim3:ptype 'typed-secret)
+                    (clim3-presentation:secret-type secret-seq nested)))
+         (holds (equal "***" (clim3-presentation:display-text secret-seq nested nil)))
+         (holds (null (clim3-presentation:secret-type int-seq nested-ints)))))
+      (:secret-list
+       (let* ((seq-type (clim3:ptype '(sequence :element typed-secret)))
+              (secrets (make-list count :initial-element "Canary"))
+              (transcript (clim3:transcript :limit 2))
+              (stream (clim3:make-text-output-stream transcript)))
+         (holds (eq (clim3:ptype 'typed-secret)
+                    (clim3-presentation:secret-type seq-type secrets)))
+         (holds (equal "***" (clim3-presentation:display-text seq-type secrets nil)))
+         (clim3:present secrets :type seq-type :view nil :stream stream)
+         (terpri stream)
+         (holds (null (zones-in 'clim3:presentation transcript)))
+         (holds (equal '(("***")) (shown-answers transcript)))))
+      (:or-secret
+       (let ((seq-type (clim3:ptype '(sequence :element (or :types (integer typed-secret)))))
+             (items (append (butlast numbers) (list "Canary"))))
+         (holds (null (clim3-presentation:secret-type seq-type numbers)))
+         (holds (eq (clim3:ptype 'typed-secret)
+                    (clim3-presentation:secret-type seq-type items)))))
+      (:command
+       (let ((seq-type (clim3:ptype '(sequence :element clim3:command)))
+             (actions (append (make-list last :initial-element '(typed-none))
+                              (list (list 'typed-login (first *typed-persons*) "Canary")))))
+         (holds (null (clim3-presentation:secret-type seq-type (butlast actions))))
+         (holds (eq (clim3:ptype 'typed-secret)
+                    (clim3-presentation:secret-type seq-type actions)))))
+      (:empty-and-improper
+       (let ((int-seq (clim3:ptype '(sequence :element integer)))
+             (secret-seq (clim3:ptype '(sequence :element typed-secret)))
+             (circular-ints (list 1))
+             (circular-secrets (list "Canary")))
+         (setf (cdr circular-ints) circular-ints
+               (cdr circular-secrets) circular-secrets)
+         (holds (null (clim3-presentation:secret-type int-seq '())))
+         (holds (null (clim3-presentation:secret-type int-seq #())))
+         (holds (= 1 (call-counting-calls
+                      'clim3-presentation:secret-type
+                      (lambda () (clim3-presentation:secret-type int-seq '())))))
+         (holds (= 1 (call-counting-calls
+                      'clim3-presentation:secret-type
+                      (lambda () (clim3-presentation:secret-type int-seq #())))))
+         (holds (null (clim3-presentation:secret-type int-seq (cons 1 2))))
+         (holds (null (clim3-presentation:secret-type int-seq circular-ints)))
+         (holds (null (clim3-presentation:secret-type secret-seq '())))
+         (holds (null (clim3-presentation:secret-type secret-seq #())))
+         (holds (null (clim3-presentation:secret-type secret-seq (cons "Canary" 1))))
+         (holds (null (clim3-presentation:secret-type secret-seq circular-secrets))))))))
