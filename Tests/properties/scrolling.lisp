@@ -9,10 +9,6 @@
   (setf (clim3:hsprawl brick) (clim3-sprawl:sprawl width width width)
         (clim3:vsprawl brick) (clim3-sprawl:sprawl height height height)))
 
-(defun view-position (scroll)
-  (list (clim3-ext:scroll-position scroll :horizontal)
-        (clim3-ext:scroll-position scroll :vertical)))
-
 ;;; The view against a model, which is a pair of positions.
 
 (defun scroll-operation-p (operation)

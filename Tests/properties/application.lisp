@@ -392,11 +392,6 @@ which gets the original function as its first argument."
   (setf (opened-p application) t)
   (clim3:sponge))
 
-(defun call-with-application-list (function)
-  "Call FUNCTION, and forget the applications that a defect keeps in the list."
-  (unwind-protect (funcall function)
-    (setf clim3-application::*entries* '())))
-
 (defclass exit-on-blur (clim3:wrap clim3:focusable) ())
 
 (defmethod clim3:focus-lost progn ((field exit-on-blur))

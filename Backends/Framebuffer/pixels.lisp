@@ -56,15 +56,30 @@
 	      (solve-opacity (row-major-aref on-black i)
 			     (row-major-aref on-white i)))))))
 
+;;; The entry is in the list of PORT while FUNCTION runs.  It gets there
+;;; and goes in one step each, which can not be interrupted; FUNCTION can
+;;; be, and so can the methods that are called when the zone gets its
+;;; parent.  If what ran has given the zone another parent meanwhile, it
+;;; keeps that one.
 (defun call-with-temporary-connection (function zone port scale)
   (let ((entry (make-instance 'zone-entry :port port :zone zone))
+	(mailbox (clim3-ext:event-queue port))
 	(clim3:*port* port))
     (setf (window-scale entry) scale)
-    (push entry (zone-entries port))
-    (unwind-protect (progn (setf (clim3-ext:parent zone) port)
-			   (funcall function))
-      (setf (zone-entries port) (remove entry (zone-entries port)))
-      (setf (clim3-ext:parent zone) nil))))
+    (clim3-runtime:without-leaving
+      (unwind-protect
+	   (progn
+	     (clim3-port:with-mailbox-locked (mailbox)
+	       (push entry (zone-entries port)))
+	     (clim3-runtime:with-leaving-allowed
+	       (setf (clim3-ext:parent zone) port)
+	       (funcall function)))
+	(unwind-protect
+	     (when (and (eq (clim3-ext:parent zone) port)
+			(only-entry-of-its-zone-p port entry))
+	       (setf (clim3-ext:parent zone) nil))
+	  (clim3-port:with-mailbox-locked (mailbox)
+	    (setf (zone-entries port) (remove entry (zone-entries port)))))))))
 
 ;;; Return an array of the kind that the function IMAGE accepts, with the
 ;;; pixels that ZONE paints.  Where ZONE paints nothing, the image is

@@ -3,53 +3,6 @@
 ;;; The text of an object: UNPARSE, PARSE and COMPLETIONS. An object is made from
 ;;; a type and a number.
 
-(defparameter *probe-strings*
-  '("" "a" "a b" "say \"x\"" "back\\slash" "42" "1.5" "," "(x)" "|" "red" "yes" "none"
-    "#\\a" ":red" "é"))
-
-(defparameter *probe-symbols*
-  '(red nil t :red |a b| |Mixed| |12| |a,b| || |a:b| clim3:ptype cl:car |x\|y| |"|))
-
-(defun object-of-type (designator seed)
-  "Return a member of the type, and true if there is one."
-  (destructuring-bind (name &key (low -20) (high 20) choices element types)
-      (if (consp designator) designator (list designator))
-    (flet ((pick (sequence)
-             (values (elt sequence (mod seed (length sequence))) t)))
-      (ecase name
-        (integer (values (+ low (mod seed (1+ (- high low)))) t))
-        (real (let ((integer (+ low (mod seed (1+ (- high low))))))
-                (values (case (if (< integer high) (mod seed 4) 0)
-                          (0 integer)
-                          (1 (+ integer 1/3))
-                          (2 (+ integer 0.25))
-                          (3 (+ integer 0.1d0)))
-                        t)))
-        (float (pick '(0.0 1.5 -2.25 1d0 1.0e20 1.0d-30 -3.0d200)))
-        (string (pick *probe-strings*))
-        (symbol (pick *probe-symbols*))
-        (keyword (pick '(:red :green :|a b|)))
-        (boolean (pick '(nil t)))
-        (character (pick '(#\a #\Space #\( #\) #\, #\" #\| #\\ #\Newline #\é #\# #\Nul)))
-        (null (values nil t))
-        (member (pick choices))
-        (clim3:subset (values (loop for choice in choices
-                              for index from 0
-                              when (logbitp index seed) collect choice)
-                        t))
-        (sequence (let ((members (loop for index below (mod seed 4)
-                                       collect (multiple-value-list
-                                                (object-of-type element (+ seed index))))))
-                    (if (every #'second members)
-                        (values (map (if (logbitp 2 seed) 'vector 'list) #'first members) t)
-                        (values nil nil))))
-        (or (object-of-type (elt types (mod seed (length types))) (floor seed 2)))
-        (and (multiple-value-bind (object found-p)
-                 (object-of-type (first types) seed)
-               (if (and found-p (reference-member-p object designator))
-                   (values object t)
-                   (values nil nil))))))))
-
 (defun syntax-of (designator)
   "The kinds of texts that members can have, to tell alternatives apart."
   (destructuring-bind (name &key choices element types)

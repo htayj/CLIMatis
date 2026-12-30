@@ -50,8 +50,6 @@
   ;; The keys that are down and that have no modifier of their own in SDL.
   ;; See NOTE-KEY.
   (held-keys '())
-  ;; True if the most recent event was a key press whose text nobody wants.
-  (text-unwanted-p nil)
   ;; Maps the name of each cursor that has been used to an SDL cursor.
   (cursors (make-hash-table))
   ;; The connection for shared memory, NIL if there can not be one, or
@@ -78,6 +76,16 @@
   ;; The kind of text that SDL gives us for this window.  See
   ;; SET-TEXT-INPUT.
   (text-kind nil)
+  ;; Opaque to the driver. The event loop alone reads its contents.
+  text-address
+  ;; Wayland forwards preedit and commit in wire order. A commit can
+  ;; follow the next preedit in the same batch. Only editing events tell
+  ;; us its state: DONE sends an empty one if the batch had no preedit.
+  (composing-p nil)
+  ;; A shortcut suppresses its own text, not the next window's commit.
+  (text-unwanted-p nil)
+  ;; Physical keys held across a start of text input on Wayland.
+  (without-text '())
   (alive-p t)
   ;; True if the window is gone because the connection was lost.
   (lost-p nil))
@@ -249,6 +257,35 @@
 	""
 	(values (cffi:foreign-string-to-lisp pointer :encoding :utf-8)))))
 
+;;; Wayland repeats the text saved at the original press. A press while
+;;; input was off saved none. A modifier change can fill the cache later;
+;;; in that case SDL has already queued the repeat's text in the same pump.
+(defun queued-text-p (native)
+  (cffi:with-foreign-object (next :uint8 +event-size+)
+    ;; A command can wake the driver between a repeat and its text.
+    ;; Skip such events but never look past another key or a preedit.
+    (and (plusp (sdl-peep-events next 1 1 +event-key-down+ +event-text-input+))
+	 (= (event-type next) +event-text-input+)
+	 (= (event-window-id next) (native-window-id native)))))
+
+(defun text-follows-p (native event repeat-p)
+  (let ((active-p (sdl-text-input-active (native-window-pointer native)))
+	(key (cffi:mem-ref event :int 24)))
+    (cond ((not repeat-p)
+	   (if (or active-p (not (equal (sdl-get-current-video-driver) "wayland")))
+	       (setf (native-window-without-text native)
+		     (delete key (native-window-without-text native)))
+	       (pushnew key (native-window-without-text native)))
+	   active-p)
+	  (t
+	   (and active-p
+		(or (not (member key (native-window-without-text native)))
+		    (queued-text-p native)))))))
+
+(defun addressed-text (native text)
+  (let ((address (native-window-text-address native)))
+    (if (null address) text (cons address text))))
+
 (defun translate-event (driver event)
   (let ((type (event-type event))
 	(native (gethash (event-window-id event) (driver-windows driver))))
@@ -260,7 +297,7 @@
       (note-key-event driver event))
     (unless (or (null native) (not (native-window-alive-p native)))
       (let ((entry (native-window-entry native))
-	    (text-unwanted-p (shiftf (driver-text-unwanted-p driver) nil)))
+	    (text-unwanted-p (shiftf (native-window-text-unwanted-p native) nil)))
 	(flet ((deliver (kind &rest arguments)
 		 (mailbox-push (native-window-mailbox native)
 			       (list* kind entry arguments)))
@@ -286,6 +323,7 @@
 	    ((= type +event-window-focus-gained+)
 	     (deliver :focus-in))
 	    ((= type +event-window-focus-lost+)
+	     (setf (native-window-without-text native) nil)
 	     (deliver :focus-out))
 	    ((= type +event-window-close-requested+)
 	     (cond ((funcall (native-window-pumping-p native))
@@ -298,27 +336,25 @@
 		    (deliver :closed))))
 	    ((= type +event-key-down+)
 	     (multiple-value-bind (key modifiers data) (translate-key driver event)
-	       ;; SDL sends the text of the key right after it, and leaves it
-	       ;; out only if Control or Alt is down.
-	       (setf (driver-text-unwanted-p driver)
+	       ;; A dead key or an input method can withhold the text.
+	       (setf (native-window-text-unwanted-p native)
 		     (logtest (logior +mod-gui+ +mod-hyper+) modifiers))
-	       (apply #'deliver :key-press key modifiers :key-data data
-		      (append (if (zerop (cffi:mem-ref event :uint8 37))
-				  '()
-				  '(:repeat-p t))
-			      (if (sdl-text-input-active
-				   (native-window-pointer native))
-				  '(:text-follows-p t)
-				  '())))))
+	       (let ((repeat-p (not (zerop (cffi:mem-ref event :uint8 37)))))
+		 (deliver :key-press key modifiers :key-data data :repeat-p repeat-p
+			  :text-follows-p (text-follows-p native event repeat-p)))))
 	    ((= type +event-key-up+)
+	     (setf (native-window-without-text native)
+		   (delete (cffi:mem-ref event :int 24) (native-window-without-text native)))
 	     (multiple-value-bind (key modifiers data) (translate-key driver event)
 	       (deliver :key-release key modifiers :key-data data)))
 	    ((= type +event-text-input+)
 	     (unless text-unwanted-p
-	       (deliver :text (event-text event))))
+	       (deliver :text (addressed-text native (event-text event)))))
 	    ((= type +event-text-editing+)
-	     (let ((cursor (cffi:mem-ref event :int32 32)))
-	       (deliver :composition (event-text event)
+	     (let ((cursor (cffi:mem-ref event :int32 32))
+		   (text (event-text event)))
+	       (setf (native-window-composing-p native) (plusp (length text)))
+	       (deliver :composition (addressed-text native text)
 			(if (minusp cursor) nil cursor))))
 	    ((= type +event-mouse-motion+)
 	     (multiple-value-bind (hpos vpos) (pointer-position 28 32)
@@ -547,23 +583,66 @@
 	    do (setf (cffi:mem-aref rectangle :int i) value))
       (sdl-set-text-input-area window rectangle 0))))
 
-(defun change-text-input (native kind area)
+;;; SDL decides whether to make text when it pumps the key, not at its
+;;; timestamp. Read the already pumped prefix in order before changing that
+;;; decision or the address of the text. PEEKEVENT with a null buffer counts
+;;; it; GETEVENT never pumps. New arrivals cannot extend this pass.
+;;; Return true if this consumed a wake for the driver.
+(defun read-input-prefix (driver)
+  (let ((count (sdl-peep-events (cffi:null-pointer) 0 1 0 #xffff))
+	(woken-p nil))
+    (when (minusp count) (sdl-failure "SDL_PeepEvents"))
+    (cffi:with-foreign-object (event :uint8 +event-size+)
+      (loop repeat count until (driver-finished-p driver)
+	    do (case (sdl-peep-events event 1 2 0 #xffff)
+		 (1 (when (= (event-type event) (driver-wake-type driver))
+		      (setf woken-p t))
+		    (try-to-translate-event driver event))
+		 (0 (return))
+		 (otherwise (sdl-failure "SDL_PeepEvents")))))
+    woken-p))
+
+;;; RUN-COMMANDS has already taken its batch. A wake can be for a command
+;;; that arrived since then. Leave one for the next wait, not one per event.
+(defun drain-input-events (driver)
+  (when (and (read-input-prefix driver) (not (driver-finished-p driver)))
+    (wake driver)))
+
+(defun start-text-input (window kind)
+  (if (eq kind :hidden)
+      (start-hidden-text-input window)
+      (sdl-start-text-input window)))
+
+;;; SDL's Wayland driver has no ClearComposition. Stopping input disables
+;;; the protocol object (or resets the IME); restore the same kind of input.
+;;; That also forgets a dead key, so it is only done for a composition.
+(defun cancel-text-composition (window kind composing-p)
+  (cond ((equal (sdl-get-current-video-driver) "wayland")
+	 (when (and kind composing-p)
+	   (sdl-stop-text-input window)
+	   (start-text-input window kind)))
+	(t (sdl-clear-composition window))))
+
+(defun change-text-input (driver native kind area address cancel-p)
+  (when (or cancel-p (not (eq kind (native-window-text-kind native)))
+	    (not (eq address (native-window-text-address native))))
+    (drain-input-events driver))
+  ;; The drain may itself have closed this window.
   (when (native-window-alive-p native)
     (let ((window (native-window-pointer native)))
+      (setf (native-window-text-address native) address)
+      (when cancel-p
+	(return-from change-text-input
+	  (cancel-text-composition window (native-window-text-kind native)
+				   (shiftf (native-window-composing-p native) nil))))
       (unless (eq kind (native-window-text-kind native))
 	(unless (null (native-window-text-kind native))
 	  (sdl-stop-text-input window))
-	(setf (native-window-text-kind native) kind)
-	(case kind
-	  ((nil) nil)
-	  (:hidden (start-hidden-text-input window))
-	  (t (sdl-start-text-input window))))
+	(setf (native-window-text-kind native) kind
+	      (native-window-composing-p native) nil)
+	(when kind (start-text-input window kind)))
       (unless (null area)
 	(set-text-input-area window area)))))
-
-(defun forget-composition (native)
-  (when (native-window-alive-p native)
-    (sdl-clear-composition (native-window-pointer native))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

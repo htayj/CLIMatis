@@ -72,10 +72,10 @@
 ;;; run the event loop, in order to disconnect that window; see
 ;;; TAKE-EVENT.  Every other event for a window of another thread stays.
 ;;;
-;;; A request to close a window of the thread itself is reserved if
-;;; TAKE-P is true and the thread is in HANDLE-NEXT-EVENT: see
+;;; A request to close a window of the thread itself or of nobody is
+;;; reserved if TAKE-P is true and the thread is in HANDLE-NEXT-EVENT: see
 ;;; RESERVE-CLOSE.  Any request for a window that has a reserved one, or
-;;; whose request the thread is deciding, stays.
+;;; about which the handlers of a thread are being asked, stays.
 ;;; The event of a timer for such a window is also reserved if TAKE-P is
 ;;; true: see TAKE-FIRING.
 ;;;
@@ -90,35 +90,35 @@
 	(if (not (typep entry 'zone-entry))
 	    (if (and take-p (timer-event-p event)) :reserve :take)
 	    (let ((owner (owner entry)))
-	      (cond ((null owner)
-		     (if (and take-p (timer-event-p event)) :reserve :take))
-		    ;; Input for a window that is being connected waits.
-		    ((eq (entry-state entry) :provisional) :leave)
-		    ((eq owner thread)
-		     (cond ((timer-event-p event)
-			    (if take-p :reserve :take))
-			   ((not (close-event-p event)) :take)
-			   ((or (not (null (reserved-close entry)))
-				(member entry *deciding* :test #'eq))
-			    :leave)
-			   ;; Without a frame that settles it, the request is
-			   ;; an event like any other.
-			   ((or (not take-p) (null *close-frame*)) :take)
-			   (t (reserve-close entry event)
-			      :reserve)))
-		    ;; The event is the reason to disconnect the window.
-		    ;; To look changes nothing.
-		    ((not (bt:thread-alive-p owner)) :take)
-		    ;; The request has been put to the owner.
-		    ((eq event (reserved-close entry)) :leave)
-		    ;; The request is noted in the entry, where it stays
-		    ;; whatever becomes of the thread that takes the event.
-		    ((and (close-event-p event)
-			  (not (active-runner-p port owner)))
-		     (when take-p
-		       (setf (close-wanted-p entry) t))
-		     :take)
-		    (t :leave)))))))
+	      (flet ((claim-own ()
+		       (cond ((timer-event-p event)
+			      (if take-p :reserve :take))
+			     ((not (close-event-p event)) :take)
+			     ((or (not (null (reserved-close entry)))
+				  (not (null (asked entry))))
+			      :leave)
+			     ;; Without a frame that settles it, the request
+			     ;; is an event like any other.
+			     ((or (not take-p) (null *close-frame*)) :take)
+			     (t (reserve-close entry event)
+				:reserve))))
+		(cond ((null owner) (claim-own))
+		      ;; Input for a window that is being connected waits.
+		      ((eq (entry-state entry) :provisional) :leave)
+		      ((eq owner thread) (claim-own))
+		      ;; The event is the reason to disconnect the window.
+		      ;; To look changes nothing.
+		      ((not (bt:thread-alive-p owner)) :take)
+		      ;; The request has been put to the owner.
+		      ((eq event (reserved-close entry)) :leave)
+		      ;; The request is noted in the entry, where it stays
+		      ;; whatever becomes of the thread that takes the event.
+		      ((and (close-event-p event)
+			    (not (active-runner-p port owner)))
+		       (when take-p
+			 (setf (close-wanted-p entry) t))
+		       :take)
+		      (t :leave))))))))
 
 (defun claim-function (port &optional take-p)
   (let ((thread (bt:current-thread)))
@@ -508,6 +508,20 @@
 ;;; waiting for the mailbox to be empty could take forever.
 (defparameter *batch-seconds* 1/100)
 
+;;; Return true if ENTRY is a window of the current thread, or of nobody,
+;;; whose connection is lost and about which no thread is being asked.  A
+;;; handler that handles events itself is not asked again further in.
+(defun lost-entry-p (port entry)
+  (and (member entry (zone-entries port) :test #'eq)
+       (own-entry-p entry)
+       (lost-p entry)
+       (null (asked entry))))
+
+;;; Return a new list of such windows of PORT.
+(defun lost-entries (port)
+  (remove-if-not (lambda (entry) (lost-entry-p port entry))
+		 (zone-entries port)))
+
 ;;; The timers that are due give their events first, which are handled in
 ;;; their order with the other events.  At least one event is handled if
 ;;; there is one.
@@ -516,15 +530,16 @@
 (defun process-events-with-baton (port timeout)
   (let ((clim3:*port* port)
 	(count 0)
-	(lost-entry (find-if (lambda (entry)
-			       (and (own-entry-p entry) (lost-p entry)))
-			     (zone-entries port))))
+	(lost-entries (lost-entries port)))
     ;; The port can be destroyed whenever the thread is without the baton,
     ;; and marked at any time.  Then there is nothing to do.
     (when (clim3-ext:destroyed-p port)
       (return-from process-events-with-baton 0))
-    (unless (null lost-entry)
-      (handle-close-request lost-entry 'clim3:connection-lost))
+    ;; Each of them once in a turn: a handler that refuses for one does
+    ;; not keep the others from being asked.
+    (dolist (entry lost-entries)
+      (when (lost-entry-p port entry)
+	(handle-close-request entry 'clim3:connection-lost)))
     (disconnect-windows-of-dead-threads port)
     (update-entries port)
     (setf (last-poll port) (get-internal-real-time))

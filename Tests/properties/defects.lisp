@@ -6370,13 +6370,56 @@
 (define-planted-defect focus.the-text-of-a-sequence-is-never-repeated
     (:suite :clim3.properties.focus :function clim3-framebuffer::take-press-of-text)
   (lambda (entry text)
-    (multiple-value-bind (press repeat-p) (call-original entry text)
-      (values press (and press repeat-p)))))
+    (multiple-value-bind (press repeat-p field pending-p) (call-original entry text)
+      (values press (and press repeat-p) field pending-p))))
 
 (define-planted-defect focus.the-case-of-a-text-never-matters
     (:suite :clim3.properties.focus :function clim3-framebuffer::text-of-press-p)
   (lambda (text press)
     (string-equal text (string (first (clim3:event-keystroke press))))))
+
+(define-planted-defect sdl.text-input-changes-before-the-keys-are-read
+    (:suite :clim3.properties.sdl :function clim3-sdl::drain-input-events)
+  (constantly nil))
+
+(define-planted-defect sdl.an-early-key-waits-for-text
+    (:suite :clim3.properties.sdl :function clim3-sdl::text-follows-p)
+  (constantly t))
+
+(define-planted-defect sdl.the-new-focus-gets-the-commit
+    (:suite :clim3.properties.sdl :function clim3-framebuffer::deliver-late-text)
+  (lambda (entry field event)
+    (declare (ignore field))
+    (clim3-framebuffer::offer-text-event entry event)))
+
+(define-planted-defect sdl.the-key-forgets-its-field
+    (:suite :clim3.properties.sdl :function clim3-framebuffer::take-press-of-text)
+  (lambda (entry text)
+    (multiple-value-bind (press repeat-p field pending-p) (call-original entry text)
+      (declare (ignore field))
+      (values press repeat-p (clim3-framebuffer::focused-zone entry) pending-p))))
+
+(define-planted-defect sdl.the-drain-consumes-the-wake
+    (:suite :clim3.properties.sdl :function clim3-sdl::read-input-prefix)
+  (lambda (driver) (call-original driver) nil))
+
+(define-planted-defect sdl.a-composed-letter-forgets-its-field
+    (:suite :clim3.properties.sdl :function clim3-framebuffer::take-press-of-text)
+  (lambda (entry text)
+    (multiple-value-bind (press repeat-p field) (call-original entry text)
+      (values press repeat-p field (not (null press))))))
+
+(define-planted-defect sdl.wayland-keeps-composing
+    (:suite :clim3.properties.sdl :function clim3-sdl::cancel-text-composition)
+  (lambda (window kind composing-p)
+    (declare (ignore kind composing-p))
+    (clim3-sdl::sdl-clear-composition window)))
+
+(define-planted-defect sdl.wayland-forgets-a-dead-key
+    (:suite :clim3.properties.sdl :function clim3-sdl::cancel-text-composition)
+  (lambda (window kind composing-p)
+    (declare (ignore composing-p))
+    (call-original window kind t)))
 
 (define-planted-defect sdl.level-5-selects-no-character
     (:suite :clim3.properties.sdl :function clim3-sdl::level-modifiers)
@@ -6421,11 +6464,13 @@
     (:suite :clim3.properties.session
      :function clim3-framebuffer::claim-event)
   (lambda (port thread event token &optional take-p)
-    (if (and (not (null (second event)))
-             (member (clim3-framebuffer::event-entry port event)
-                     clim3-framebuffer::*deciding*))
-        :leave
-        (call-original port thread event token take-p))))
+    (let ((entry (if (null (second event))
+                     nil
+                     (clim3-framebuffer::event-entry port event))))
+      (if (and (typep entry 'clim3-framebuffer:zone-entry)
+               (not (null (clim3-framebuffer::asked entry))))
+          :leave
+          (call-original port thread event token take-p)))))
 
 ;;; What keeps a further request from being taken is the reservation of the
 ;;; one that is being decided.
@@ -6444,9 +6489,11 @@
               (not (clim3-framebuffer::close-event-p event))
               (not (eq (clim3-framebuffer::decider entry) thread)))
           (call-original port thread event token take-p)
-          (let ((clim3-framebuffer::*deciding* '()))
+          (let ((asked (clim3-framebuffer::asked entry)))
             (setf (clim3-framebuffer::reserved-close entry) nil)
+            (setf (clim3-framebuffer::asked entry) nil)
             (unwind-protect (call-original port thread event token take-p)
+              (setf (clim3-framebuffer::asked entry) asked)
               (when (null (clim3-framebuffer::reserved-close entry))
                 (setf (clim3-framebuffer::reserved-close entry) reserved))))))))
 
@@ -6764,8 +6811,8 @@
      :function clim3-framebuffer::call-deciding)
   (lambda (port entry function)
     (unwind-protect
-         (let ((clim3-framebuffer::*deciding*
-                 (cons entry clim3-framebuffer::*deciding*)))
+         (progn
+           (clim3-framebuffer::begin-deciding port entry)
            (funcall function))
       (clim3-framebuffer::end-deciding port entry))))
 
@@ -6855,6 +6902,14 @@
      :function clim3-presentation::plain-element-type-p)
   (constantly t))
 
+(define-planted-defect input-combinations.only-the-objects-count
+    (:suite :clim3.properties.input-combinations :function clim3-application::put-text-into-entry)
+  (lambda (entry text)
+    (call-original entry text)
+    (unless (stringp text)
+      (setf (clim3-application::entry-elements entry)
+            (map 'simple-vector #'third (clim3-edit:text-extents text))))))
+
 (define-planted-defect input-combinations.only-a-dialog-can-move-the-focus
     (:suite :clim3.properties.input-combinations
      :method (clim3-presentation::resume-input-context (clim3-application::dialog-request t)))
@@ -6916,3 +6971,170 @@
   (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
     (unless clim3-application::*typeouts-behind-modal-zones*
       (call-original window outer))))
+
+(define-planted-defect dialogs.equal-designators-offer-the-same-objects
+    (:suite :clim3.properties.dialogs :function clim3-application::type-for-entry)
+  (lambda (entry designator)
+    (if (and entry (equal designator (clim3-application::designator entry)))
+        (clim3-application::entry-type entry)
+        (call-original entry designator))))
+
+(define-planted-defect dialogs.keep-the-old-selection
+    (:suite :clim3.properties.dialogs :function clim3-application::current-selection)
+  (lambda (objects before after &optional text-p)
+    (declare (ignore before after text-p))
+    objects))
+
+(define-planted-defect options.only-the-objects-matter
+    (:suite :clim3.properties.options :function clim3-gadgets::offer-stands-p)
+  (lambda (layer)
+    (let ((pane (clim3-gadgets::pane layer)))
+      (or (and (eq (clim3-ext:root-zone pane) (clim3-gadgets::offer-window layer))
+               (equal (clim3-gadgets:items pane) (clim3-gadgets::offered-items layer)))
+          (call-original layer)))))
+
+(define-planted-defect command-dialogs.an-equivalent-offer-is-good-enough
+    (:suite :clim3.properties.command-dialogs :function clim3-application::take-offer)
+  (lambda (entry offer)
+    (if (or (null offer) (clim3-application::text-entry-p entry) (clim3-application::touched-p entry))
+        (call-original entry offer)
+        (setf (clim3-application::entry-objects entry) offer))))
+
+(define-planted-defect dialogs.a-fresh-designator-always-needs-reading
+    (:suite :clim3.properties.dialogs :function clim3-application::type-for-entry)
+  (lambda (entry designator)
+    (if (and entry (typep (clim3-application::entry-type entry) 'clim3:member-type)
+             (not (eq designator (clim3-application::designator entry))))
+        (clim3:ptype designator)
+        (call-original entry designator))))
+
+(define-planted-defect dialogs.fresh-objects-always-change-the-selection
+    (:suite :clim3.properties.dialogs :function clim3-application::same-selection-p)
+  (constantly nil))
+
+(define-planted-defect dialogs.a-typed-subset-follows-the-rows
+    (:suite :clim3.properties.dialogs :function clim3-application::current-selection)
+  (lambda (objects before after &optional text-p)
+    (declare (ignore text-p))
+    (call-original objects before after nil)))
+
+(define-planted-defect session.a-zone-that-is-rendered-is-listed-without-the-lock
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::call-with-temporary-connection)
+  (lambda (function zone port scale)
+    (let ((entry (make-instance 'clim3-framebuffer::zone-entry
+                                :port port :zone zone))
+          (clim3:*port* port))
+      (setf (clim3-framebuffer::window-scale entry) scale)
+      (push entry (clim3-framebuffer::zone-entries port))
+      (unwind-protect
+           (progn (setf (clim3-ext:parent zone) port)
+                  (funcall function))
+        (setf (clim3-framebuffer::zone-entries port)
+              (remove entry (clim3-framebuffer::zone-entries port)))
+        (setf (clim3-ext:parent zone) nil)))))
+
+(define-planted-defect session.a-window-that-is-gone-is-not-let-go-of
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::let-go-of-window)
+  (lambda (entry)
+    (declare (ignore entry))
+    nil))
+
+(define-planted-defect session.a-lost-connection-is-put-again-further-in
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::lost-entry-p)
+  (lambda (port entry)
+    (and (member entry (clim3-framebuffer::zone-entries port) :test #'eq)
+         (clim3-framebuffer::own-entry-p entry)
+         (clim3-framebuffer::lost-p entry))))
+
+(define-planted-defect session.a-lost-connection-is-put-to-a-second-thread-meanwhile
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::lost-entry-p)
+  (lambda (port entry)
+    (and (member entry (clim3-framebuffer::zone-entries port) :test #'eq)
+         (clim3-framebuffer::own-entry-p entry)
+         (clim3-framebuffer::lost-p entry)
+         (not (eq (clim3-framebuffer::asked entry) (bt:current-thread))))))
+
+(define-planted-defect session.only-the-first-lost-window-is-asked-about
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::lost-entries)
+  (lambda (port)
+    (let ((entries (call-original port)))
+      (if (null entries)
+          '()
+          (list (first entries))))))
+
+(define-planted-defect session.a-request-for-a-window-of-nobody-is-taken-while-it-is-decided
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::claim-event)
+  (lambda (port thread event token &optional take-p)
+    (let ((entry (if (null (second event))
+                     nil
+                     (clim3-framebuffer::event-entry port event))))
+      (if (and (typep entry 'clim3-framebuffer:zone-entry)
+               (null (clim3-framebuffer::owner entry))
+               (clim3-framebuffer::close-event-p event))
+          :take
+          (call-original port thread event token take-p)))))
+
+(define-planted-defect session.a-zone-that-is-rendered-is-told-where-the-thread-can-not-be-left
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::call-with-temporary-connection)
+  (lambda (function zone port scale)
+    (let ((entry (make-instance 'clim3-framebuffer::zone-entry
+                                :port port :zone zone))
+          (mailbox (clim3-ext:event-queue port))
+          (clim3:*port* port))
+      (setf (clim3-framebuffer::window-scale entry) scale)
+      (clim3-runtime:without-leaving
+        (unwind-protect
+             (progn
+               (clim3-port:with-mailbox-locked (mailbox)
+                 (push entry (clim3-framebuffer::zone-entries port)))
+               (setf (clim3-ext:parent zone) port)
+               (clim3-runtime:with-leaving-allowed
+                 (funcall function)))
+          (unwind-protect
+               (when (and (eq (clim3-ext:parent zone) port)
+                          (clim3-framebuffer::only-entry-of-its-zone-p
+                           port entry))
+                 (setf (clim3-ext:parent zone) nil))
+            (clim3-port:with-mailbox-locked (mailbox)
+              (setf (clim3-framebuffer::zone-entries port)
+                    (remove entry
+                            (clim3-framebuffer::zone-entries port))))))))))
+
+(define-planted-defect session.a-zone-that-was-rendered-loses-the-parent-it-got-meanwhile
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::call-with-temporary-connection)
+  (lambda (function zone port scale)
+    (let ((entry (make-instance 'clim3-framebuffer::zone-entry
+                                :port port :zone zone))
+          (mailbox (clim3-ext:event-queue port))
+          (clim3:*port* port))
+      (setf (clim3-framebuffer::window-scale entry) scale)
+      (clim3-runtime:without-leaving
+        (unwind-protect
+             (progn
+               (clim3-port:with-mailbox-locked (mailbox)
+                 (push entry (clim3-framebuffer::zone-entries port)))
+               (clim3-runtime:with-leaving-allowed
+                 (setf (clim3-ext:parent zone) port)
+                 (funcall function)))
+          (unwind-protect
+               (setf (clim3-ext:parent zone) nil)
+            (clim3-port:with-mailbox-locked (mailbox)
+              (setf (clim3-framebuffer::zone-entries port)
+                    (remove entry
+                            (clim3-framebuffer::zone-entries port))))))))))
+
+(define-planted-defect session.what-a-window-showed-is-forgotten-before-its-zones-are-done
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::give-up-hierarchy)
+  (lambda (entry)
+    (let ((skeleton (shiftf (clim3-framebuffer::hierarchy entry) nil)))
+      (unless (null skeleton)
+        (clim3-framebuffer::take-nodes skeleton)))))

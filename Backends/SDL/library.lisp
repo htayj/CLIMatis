@@ -139,6 +139,8 @@
 (define-sdl-function sdl-wait-event-timeout "SDL_WaitEventTimeout" sdl-bool
   (event :pointer) (milliseconds :int32))
 (define-sdl-function sdl-poll-event "SDL_PollEvent" sdl-bool (event :pointer))
+(define-sdl-function sdl-peep-events "SDL_PeepEvents" :int
+  (events :pointer) (count :int) (action :int) (first :uint32) (last :uint32))
 (define-sdl-function sdl-push-event "SDL_PushEvent" sdl-bool (event :pointer))
 (define-sdl-function sdl-get-mod-state "SDL_GetModState" :uint16)
 (define-sdl-function sdl-get-key-from-scancode "SDL_GetKeyFromScancode" :uint32

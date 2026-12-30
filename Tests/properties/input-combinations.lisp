@@ -21,14 +21,6 @@
 (define-regression input-combinations.a-mixed-argument-keeps-its-characters.last
   input-combinations.a-mixed-argument-keeps-its-characters 7 8)
 
-(define-planted-defect input-combinations.only-the-objects-count
-    (:suite :clim3.properties.input-combinations :function clim3-application::put-text-into-entry)
-  (lambda (entry text)
-    (call-original entry text)
-    (unless (stringp text)
-      (setf (clim3-application::entry-elements entry)
-            (map 'simple-vector #'third (clim3-edit:text-extents text))))))
-
 ;;; The outer dialog can still be seen in another window.
 (defproperty input-combinations.return-belongs-to-the-inner-dialog
     ((digit (gen-integer-in 2 9)) (return-p (gen-boolean)))
