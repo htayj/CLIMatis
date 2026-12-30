@@ -4,7 +4,8 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/run browser
+Usage: scripts/run --ccl demo  (Clozure CL, Wayland shared memory only)
+       scripts/run browser
        scripts/run calendar
        scripts/run clueless
        scripts/run demo
@@ -15,6 +16,9 @@ Loads the ASDF system SYSTEM from this checkout and evaluates FORM, which
 should run an event loop. Closing the window ends the program.
 USAGE
 }
+
+ccl=false
+if [ "${1:-}" = --ccl ]; then ccl=true; shift; fi
 
 case "$#:${1:-}" in
   1:-h | 1:--help) usage; exit 0 ;;
@@ -33,6 +37,18 @@ if [ "${CLIM3_DEVSHELL:-}" != 1 ]; then
 fi
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+if "$ccl"; then
+  if [ -z "${WAYLAND_DISPLAY:-}${WAYLAND_SOCKET:-}" ]; then
+    echo 'Clozure CL needs a Wayland display; X11 and the SDL renderer are not supported.' >&2
+    exit 2
+  fi
+  export CLIM3_DISPLAY_SERVER=sdl SDL_VIDEO_DRIVER=wayland CLIM3_SDL_PRESENTATION=shared-memory
+  exec nix develop "$root#ccl" -c ccl -n -b \
+    -e '(require :asdf)' \
+    -e "(asdf:initialize-source-registry '(:source-registry (:tree \"$root/\") :inherit-configuration))" \
+    -e "(asdf:load-system \"$system\")" -e "$form" -e '(ccl:quit 0)'
+fi
+
 exec sbcl --noinform --no-sysinit --no-userinit \
   --eval '(require :asdf)' \
   --eval "(asdf:initialize-source-registry '(:source-registry (:tree \"$root/\") :inherit-configuration))" \
