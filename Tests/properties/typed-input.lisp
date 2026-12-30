@@ -1928,3 +1928,19 @@ or a keyword that says how it was left."
 (defun occurrences (string text)
   (loop for start = (search string text) then (search string text :start2 (1+ start))
         while start count t))
+
+;;; A line for a command can be a form if the command table has EVALUATE-FORM.
+
+(defvar *evaluated* '())
+
+(defun evaluated (value)
+  (push value *evaluated*)
+  value)
+
+(clim3:define-command forms-name ((name string)) name)
+
+(clim3:define-command forms-keep ((form clim3:form) &key (other clim3:form))
+  (push (list form other) *evaluated*))
+
+(defparameter *form-table*
+  (clim3:make-command-table :commands '(forms-name forms-keep clim3:evaluate-form)))

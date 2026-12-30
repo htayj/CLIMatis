@@ -1501,6 +1501,15 @@
 (define-regression input-contexts.presenting-an-object.pin-1
   input-contexts.presenting-an-object integer 1)
 
+(define-regression input-contexts.characters-have-the-standard-type.standard
+  input-contexts.characters-have-the-standard-type #\x)
+(define-regression input-contexts.characters-have-the-standard-type.newline
+  input-contexts.characters-have-the-standard-type #\Newline)
+(define-regression input-contexts.characters-have-the-standard-type.base
+  input-contexts.characters-have-the-standard-type #\Tab)
+(define-regression input-contexts.characters-have-the-standard-type.wide
+  input-contexts.characters-have-the-standard-type #\λ)
+
 (define-regression input-contexts.translators-match-reference.registry-is-kept
   input-contexts.translators-match-reference
   ((creature creature :select 0 nil 5) (creature integer :select 1 t :action)

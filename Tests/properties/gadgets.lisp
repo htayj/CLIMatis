@@ -66,11 +66,6 @@
 (define-generator gen-requests () #'listp
   (gen-member '() '(clim3:command) '(integer clim3:command) '(integer)))
 
-(defun requests (types)
-  (loop for type in types
-        collect (make-instance 'clim3:input-context :type (clim3:ptype type)
-                                                    :tag :accept)))
-
 (defun command-wanted-p (types)
   (not (null (member 'clim3:command types))))
 

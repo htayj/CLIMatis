@@ -6898,6 +6898,14 @@
      :function clim3-presentation::plain-element-type-p)
   (constantly t))
 
+(define-planted-defect input-combinations.only-the-objects-count
+    (:suite :clim3.properties.input-combinations :function clim3-application::put-text-into-entry)
+  (lambda (entry text)
+    (call-original entry text)
+    (unless (stringp text)
+      (setf (clim3-application::entry-elements entry)
+            (map 'simple-vector #'third (clim3-edit:text-extents text))))))
+
 (define-planted-defect input-combinations.only-a-dialog-can-move-the-focus
     (:suite :clim3.properties.input-combinations
      :method (clim3-presentation::resume-input-context (clim3-application::dialog-request t)))

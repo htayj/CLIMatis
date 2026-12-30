@@ -7,27 +7,6 @@
 ;;; Descriptors: (:gem object zone), (:action command zone), (:brick w h zone),
 ;;; (:pile zones), (:empty).
 
-(defvar *highlighted*)
-
-(defclass highlight-recorder (clim3:wrap) ())
-
-(defclass gem-area (highlight-recorder clim3:presentation) ())
-
-(defclass action-area (highlight-recorder clim3:action) ())
-
-(defmethod clim3:action ((zone action-area))
-  (list (clim3:command-name zone)))
-
-(defmethod clim3:highlight ((zone highlight-recorder))
-  (when (member zone *highlighted*)
-    (error "~S was highlighted twice." zone))
-  (push zone *highlighted*))
-
-(defmethod clim3:unhighlight ((zone highlight-recorder))
-  (unless (member zone *highlighted*)
-    (error "~S was not highlighted." zone))
-  (setf *highlighted* (remove zone *highlighted*)))
-
 (defun sensitive-descriptor-p (descriptor)
   (and (consp descriptor)
        (destructuring-bind (kind &optional a b c) descriptor
