@@ -27,7 +27,7 @@
 
 (defstruct promise
   (lock (bt:make-lock "CLIM3 SDL promise"))
-  (condition (bt:make-condition-variable :name "CLIM3 SDL promise"))
+  (condition (clim3-runtime:make-waiting-place "CLIM3 SDL promise"))
   (done-p nil)
   (values '())
   (error nil))
@@ -123,7 +123,7 @@
     (setf (promise-values promise) values
 	  (promise-error promise) error
 	  (promise-done-p promise) t)
-    (bt:condition-notify (promise-condition promise))))
+    (clim3-runtime:wake-all (promise-condition promise))))
 
 ;;; The number of seconds to wait for the driver when the process ends.
 (defparameter *exit-timeout* 2)
@@ -142,9 +142,9 @@
     (bt:with-lock-held ((promise-lock promise))
       (loop until (promise-done-p promise)
 	    do (let ((start (get-internal-real-time)))
-		 (bt:condition-wait (promise-condition promise)
-				    (promise-lock promise)
-				    :timeout step)
+		 (clim3-runtime:wait-with-lock (promise-condition promise)
+					       (promise-lock promise)
+					       step)
 		 (incf waited
 		       (min step (/ (- (get-internal-real-time) start)
 				    internal-time-units-per-second))))

@@ -34,6 +34,42 @@
       (clim3-framebuffer:present port entry pattern)
       (assert (equalp pattern (clim3-sdl:read-window-pixels zone port))))))
 
+;;; Transfer control out of a client waiting for a frame. The cleanup of
+;;; the wait must own the promise lock even if interrupted while releasing it.
+(defvar *presenting* nil)
+
+(defun interrupt-presentations (zone port)
+  (let* ((entry (clim3-framebuffer:find-zone-entry port zone))
+         (pixels (clim3-framebuffer:pixel-array entry))
+         (ready (bt:make-semaphore)) (answered (bt:make-semaphore))
+         (stop nil) (left 0) (problem nil)
+         (client (bt:make-thread
+                  (lambda ()
+                    (handler-case
+                        (progn
+                          (clim3-framebuffer:present port entry pixels)
+                          (bt:signal-semaphore ready)
+                          (loop until stop do
+                            (catch 'leave
+                              (let ((*presenting* t))
+                                (loop until stop do (clim3-framebuffer:present port entry pixels))))))
+                      (error (condition) (setf problem condition)))))))
+    (unwind-protect
+         (progn
+           (assert (bt:wait-on-semaphore ready :timeout 3))
+           (loop repeat 1500 do
+             (ccl:process-interrupt client (lambda ()
+                                             (bt:signal-semaphore answered)
+                                             (when *presenting* (incf left) (throw 'leave nil))))
+             (assert (bt:wait-on-semaphore answered :timeout 2))
+             (sleep (/ (random 8) 4000))))
+      (setf stop t)
+      (bt:join-thread client)
+      (when problem (error problem)))
+    (assert (plusp left))
+    (assert (equalp pixels (clim3-sdl:read-window-pixels zone port)))
+    (format t "~&Interrupted ~D presentations.~%" left)))
+
 (let* ((port (clim3:make-port :sdl))
        (zone (make-instance 'probe :child (clim3:brick 96 64 (clim3:wrap))))
        (clim3:*port* port)
@@ -72,6 +108,7 @@
                                 (finish-output)
                                 (ccl:quit 4)))))
       (clim3:event-loop port)))
+  (interrupt-presentations zone port)
   (write-line "SDL-CCL-OK: quitting with an open window")
   (finish-output)
   (ccl:quit 0))
