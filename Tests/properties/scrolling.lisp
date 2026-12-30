@@ -579,19 +579,6 @@ along the track: its position in the track and its size."
 
 ;;; Scrolling a zone into view. The zones are cells of nested scroll zones.
 
-(defun rectangle-visible-p (zone root)
-  "True if all of ZONE is inside every scroll zone that contains it."
-  (loop with hpos = 0 and vpos = 0
-        with width = (clim3:width zone) and height = (clim3:height zone)
-        for child = zone then parent
-        for parent = (clim3-ext:parent child)
-        until (eq child root)
-        do (incf hpos (clim3:hpos child))
-           (incf vpos (clim3:vpos child))
-        always (or (not (typep parent 'clim3-ext:scroll-mixin))
-                   (and (<= 0 hpos (- (clim3:width parent) width))
-                        (<= 0 vpos (- (clim3:height parent) height))))))
-
 (defproperty scrolling.into-view
     ((inner-size (gen-integer-in 30 60))
      (outer-size (gen-integer-in 60 120))

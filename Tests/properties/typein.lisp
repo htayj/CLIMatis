@@ -125,9 +125,6 @@
              (2 (tuple :keyboard (gen-boolean)))
              (1 (tuple :focus (gen-boolean)))))
 
-(defun open-windows ()
-  (remove-if-not #'edge-entry *edge-windows*))
-
 (defun expected-typein-count ()
   "Questions that can be typed share a field, unless there is a modal zone between them."
   (loop with count = 0
@@ -414,16 +411,6 @@
   (clim3:disconnect window clim3:*port*)
   (settle))
 
-(defun use-edge-window (window)
-  "Have the keyboard and the pointer in WINDOW."
-  (dolist (other (open-windows))
-    (unless (eq other window)
-      (clim3-framebuffer::handle-pointer-leave (edge-entry other))
-      (clim3-framebuffer:handle-focus-out (edge-entry other))))
-  (clim3-framebuffer:handle-focus-in (edge-entry window))
-  (clim3-framebuffer:handle-pointer-position (edge-entry window) 5 5)
-  (settle))
-
 (defun add-edge-pane (window)
   "The first text field in WINDOW is still the one of the contents."
   (setf (clim3:child window) (clim3:vbox* (edge-content 2) (clim3:interactor-pane)))
@@ -513,21 +500,6 @@
         (holds (equal (first result) (parse-integer (concatenate 'string text "1")))))
       (settle)
       (holds (null (clim3-ext:layers first))))))
-
-(define-generator gen-prompt-place () #'symbolp
-  (gen-member nil :documentation :prompt :other-prompt))
-
-(defun prompt-place-panes (place)
-  "A list of the pane, if any, that can show the prompt."
-  (ecase place
-    ((nil) '())
-    (:documentation (list (clim3:pointer-documentation-pane)))
-    (:prompt (list (clim3:prompt-pane)))
-    (:other-prompt (let ((clim3:*application* (make-instance 'typing-application)))
-                     (list (clim3:prompt-pane))))))
-
-(defun shows-prompt-p (place)
-  (and (member place '(:documentation :prompt)) t))
 
 ;;; What can only be pointed at has a prompt, and that goes to another window, too. A pane
 ;;; for the documentation of the pointer, or for the prompt of the application, shows it as
@@ -902,10 +874,6 @@
              (3 (tuple :detach (gen-natural)))
              (2 (tuple :attach))
              (3 (tuple :point (gen-boolean)))))
-
-(defun occurrences (string text)
-  (loop for start = (search string text) then (search string text :start2 (1+ start))
-        while start count t))
 
 (defvar *open-questions*)
 

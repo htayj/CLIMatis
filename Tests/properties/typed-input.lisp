@@ -1896,3 +1896,35 @@ or a keyword that says how it was left."
 
 (defun press-key (&rest keystroke)
   (type-keystroke (edge-entry) keystroke))
+
+(defun open-windows ()
+  (remove-if-not #'edge-entry *edge-windows*))
+
+(defun use-edge-window (window)
+  "Have the keyboard and the pointer in WINDOW."
+  (dolist (other (open-windows))
+    (unless (eq other window)
+      (clim3-framebuffer::handle-pointer-leave (edge-entry other))
+      (clim3-framebuffer:handle-focus-out (edge-entry other))))
+  (clim3-framebuffer:handle-focus-in (edge-entry window))
+  (clim3-framebuffer:handle-pointer-position (edge-entry window) 5 5)
+  (settle))
+
+(define-generator gen-prompt-place () #'symbolp
+  (gen-member nil :documentation :prompt :other-prompt))
+
+(defun prompt-place-panes (place)
+  "A list of the pane, if any, that can show the prompt."
+  (ecase place
+    ((nil) '())
+    (:documentation (list (clim3:pointer-documentation-pane)))
+    (:prompt (list (clim3:prompt-pane)))
+    (:other-prompt (let ((clim3:*application* (make-instance 'typing-application)))
+                     (list (clim3:prompt-pane))))))
+
+(defun shows-prompt-p (place)
+  (and (member place '(:documentation :prompt)) t))
+
+(defun occurrences (string text)
+  (loop for start = (search string text) then (search string text :start2 (1+ start))
+        while start count t))
