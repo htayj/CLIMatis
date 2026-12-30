@@ -12,8 +12,30 @@
   (loop for name being the hash-keys of *resolvers*
         collect (find-symbol (format nil "*~A-POINTER*" name) :clim3-sdl)))
 
+;;; Even while the caller examines the failure, another thread must be
+;;; able to try again. Do not rely on the lock being non-recursive.
+(defun check-failed-load ()
+  (let ((*resolvers* (make-hash-table)) (free nil))
+    (setf (gethash 'missing *resolvers*)
+          (lambda () (error 'sdl-error :message "Missing test function")))
+    (handler-case
+        (handler-bind ((sdl-error
+                         (lambda (condition)
+                           (declare (ignore condition))
+                           (setf free
+                                 (bt:join-thread
+                                  (bt:make-thread
+                                   (lambda ()
+                                     (when (bt:acquire-lock *library-lock* nil)
+                                       (bt:release-lock *library-lock*)
+                                       t))))))))
+          (load-sdl-library))
+      (sdl-error () nil))
+    (assert (and free (null *library*)))))
+
 ;;; A display availability probe must wait for the very last resolution.
 (defun check-loading ()
+  (check-failed-load)
   (let ((started (bt:make-semaphore)) (resume (bt:make-semaphore))
         (probing (bt:make-semaphore)) (done (bt:make-semaphore))
         (resolver (first (alexandria:hash-table-keys *resolvers*))))
@@ -40,6 +62,8 @@
 (defun prepare-image ()
   (load-sdl-library)
   (assert (every #'symbol-value (image-pointers)))
+  ;; The thread saving the image could itself be inside the loader.
+  (assert (bt:acquire-lock *library-lock* nil))
   (setf *wayland-library* :old
         (gethash "old" *wayland-symbols*) :old
         (gethash 42 *event-functions*) :old))
@@ -92,6 +116,8 @@
                    (reused-p (check-old-entry driver)))
                (assert (and clear-p empty-p reused-p))))
         (setf (fdefinition 'ensure-driver) original)))
+    (assert (bt:acquire-lock *library-lock* nil))
+    (bt:release-lock *library-lock*)
     (load-sdl-library)
     (assert (every #'symbol-value (image-pointers)))
     (write-line "SDL-IMAGE-OK")

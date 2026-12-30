@@ -905,6 +905,7 @@
 	*latest-driver* nil
 	*broken-p* nil
 	*library* nil
+	*library-lock* (bt:make-lock "Loading SDL")
 	*wayland-library* nil)
   (loop for resolver being the hash-values of *resolvers*
 	do (funcall resolver t))

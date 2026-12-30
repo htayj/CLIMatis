@@ -52,8 +52,11 @@
 
 (defun load-sdl-library ()
   (or *library*
-      (bt:with-lock-held (*library-lock*)
-	(or *library* (setf *library* (open-sdl-library))))))
+      ;; Unwind the lock before the caller's handler or debugger runs.
+      (handler-case
+	  (bt:with-lock-held (*library-lock*)
+	    (or *library* (setf *library* (open-sdl-library))))
+	(error (condition) (error condition)))))
 
 (defun open-sdl-library ()
   (let ((library nil))
