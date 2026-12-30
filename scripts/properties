@@ -11,6 +11,10 @@ Compiles the clim3-properties system from this checkout and runs it under a
 headless Wayland compositor. Prints the PROPERTY-RUN line and exits nonzero on
 a load error, a warning in the property system or a failure.
 
+Set CLIM3_PROPERTY_DEFAULT_GC=1 to keep SBCL's default collection interval.
+Set CLIM3_CCL_FASL_CACHE to a trusted private directory to reuse clean CCL
+builds in the pinned shell (six keys, at most 500 MB). Unset by default.
+
   --deep          use the deep budget instead of the quick one
   --suite NAME    run one module, for example render
   --seed N        use this master seed instead of a random one
@@ -79,6 +83,9 @@ fi
 lisp=(sbcl --noinform --no-sysinit --no-userinit --non-interactive)
 if [ -n "${CLIM3_ICU_LIBRARY:-}" ]; then
   lisp=(ccl -n -b -l "$root/scripts/run-headless-properties.lisp")
+  if [ -n "${CLIM3_CCL_FASL_CACHE:-}" ] && [ -z "${ASDF_OUTPUT_TRANSLATIONS:-}" ]; then
+    lisp=("$root/scripts/ccl-fasl-cache" "${lisp[@]}")
+  fi
 else
   lisp+=(--load "$root/scripts/run-properties.lisp")
 fi

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Called by scripts/properties only on opt-in. Keep published fasls immutable:
+# ASDF may decide to recompile even on a hit. Never lock while running tests.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+cache=$CLIM3_CCL_FASL_CACHE/clim3-ccl-v1
+mkdir -p -m 700 "$cache"
+cache=$(cd "$cache" && pwd -P)
+work=$(mktemp -d "$cache/.run.XXXXXXXX")
+trap 'rm -rf -- "$work" "$work.log"' EXIT
+
+# Only the flake's immutable CCL installation (kernel and image) and source
+# paths have stable identities. A dirty checkout gets private outputs only.
+identity() (
+  cd "$root" || return 1
+  local ccl status
+  ccl=$(realpath "$(command -v ccl)") || return 1
+  [[ $ccl == /nix/store/* && ${CL_SOURCE_REGISTRY:-} =~ ^(/nix/store/[^:]+//:)+$ ]] || return 1
+  [[ -z ${CCL_DEFAULT_IMAGE:-}${CCL_DEFAULT_DIRECTORY:-} ]] || return 1
+  status=$(git status --porcelain --ignored --untracked-files=all) || return 1
+  [[ -z $status ]] || return 1
+  {
+    git rev-parse --verify HEAD || return 1
+    printf '%s\0' "$root" "$ccl" "$CL_SOURCE_REGISTRY" "$CLIM3_ICU_LIBRARY" \
+      "${CLIM3_FONT_PATH:-}" "${CLIM3_TEST_CJK_FONT:-}" "${LANG:-}" "${LC_ALL:-}"
+    git ls-files -z | xargs -0 sha256sum || return 1
+  } | sha256sum | cut -d' ' -f1
+)
+
+key=$(identity) || key=
+if [[ -n $key ]]; then
+  (
+    flock 9
+    if [[ -d $cache/$key ]]; then
+      cp -a "$cache/$key/." "$work/"
+      touch "$cache/$key"
+    fi
+  ) 9>"$cache/.lock"
+fi
+
+# Leave the caller's other caches alone. A test can exit with status zero
+# before the runner finishes; never publish its partial build.
+CLIM3_CCL_OUTPUT=$work/ "$@" | tee "$work.log"
+if [[ -n $key ]] && grep -qx RUN-ENDED "$work.log" && [[ $(identity) == "$key" ]]; then
+  (
+    flock 9
+    if [[ ! -d $cache/$key ]]; then mv -T "$work" "$cache/$key"; fi
+    cd "$cache"
+    count=0 bytes=0
+    while read -r _ dir; do
+      [[ $dir =~ ^[0-9a-f]{64}$ ]] || continue
+      size=$(du -sb "$dir" | cut -f1)
+      if (( count < 6 && bytes + size <= 500000000 )); then
+        count=$((count + 1)) bytes=$((bytes + size))
+      else
+        rm -rf -- "$dir"
+      fi
+    done < <(find . -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\n' | sort -rn)
+  ) 9>"$cache/.lock"
+fi
