@@ -1,5 +1,247 @@
 (cl:in-package #:clim3-properties)
 
+;;; A driver with an SDL queue but no display. Replace only the calls out
+;;; to SDL and the handoff to its thread. The real translator, mailbox,
+;;; focus and text handlers run on test windows.
+(defclass input-test-port (test-port clim3-sdl::sdl-port) ())
+(defclass input-test-entry (test-entry clim3-sdl::sdl-zone-entry) ())
+
+(defmethod clim3-framebuffer:present-damage
+    ((port input-test-port) (entry input-test-entry) pixels damage)
+  (declare (ignore damage))
+  (clim3-framebuffer:present port entry pixels))
+
+(defmethod clim3-framebuffer:make-zone-entry :around ((port input-test-port) zone)
+  (let* ((entry (change-class (call-next-method) 'input-test-entry))
+         (windows (clim3-sdl::driver-windows clim3-sdl::*driver*))
+         (id (1+ (hash-table-count windows))))
+    (setf (clim3-sdl::native entry)
+          (clim3-sdl::make-native-window :id id :entry entry
+                                         :mailbox (clim3-ext:event-queue port))
+          (gethash id windows) (clim3-sdl::native entry))
+    entry))
+
+(defun call-with-input-driver (function)
+  (let* ((driver (clim3-sdl::make-driver))
+         (clim3-sdl::*driver* driver)
+         (port (make-instance 'input-test-port))
+         (clim3:*port* port)
+         (clim3:*key-handler* clim3:*null-key-handler*)
+         (clim3:*button-handler* clim3:*null-button-handler*)
+         (active-p nil)
+         (pending '())
+         (wrapped '()))
+    (labels ((replace-call (name replacement)
+               (wrap-function name 'input-test
+                              (lambda (original &rest args)
+                                (if (eq clim3-sdl::*driver* driver)
+                                    (apply replacement args)
+                                    (apply original args))))
+               (push name wrapped))
+             (read-event (event count action first last)
+               (declare (ignore first last))
+               (cond ((and (= action 1) (zerop count)) (length pending))
+                     ((and (= action 1) pending) (funcall (first pending) event) 1)
+                     ((null pending) 0)
+                     (t (funcall (pop pending) event) 1)))
+             (enqueue (writer) (setf pending (append pending (list writer))))
+             (drain ()
+               (clim3-sdl::with-zeroed-event (event)
+                 (loop while (plusp (read-event event 1 2 0 65535))
+                       do (clim3-sdl::translate-event driver event)))))
+      (unwind-protect
+           (progn
+             (replace-call 'clim3-sdl::sdl-peep-events #'read-event)
+             (replace-call 'clim3-sdl::post-to-driver (lambda (f) (funcall f driver)))
+             (replace-call 'clim3-sdl::sdl-start-text-input
+                           (lambda (window) (declare (ignore window)) (setf active-p t)))
+             (replace-call 'clim3-sdl::sdl-stop-text-input
+                           (lambda (window) (declare (ignore window)) (setf active-p nil)))
+             (replace-call 'clim3-sdl::sdl-text-input-active
+                           (lambda (window) (declare (ignore window)) active-p))
+             (replace-call 'clim3-sdl::sdl-clear-composition (constantly t))
+             (replace-call 'clim3-sdl::sdl-get-current-video-driver (constantly "wayland"))
+             (replace-call 'clim3-sdl::sdl-get-key-from-scancode (constantly 97))
+             (funcall function port #'enqueue #'drain))
+        (unwind-protect (clim3:destroy-port port)
+          (dolist (name wrapped) (unwrap-function name 'input-test)))))))
+
+;;; PROCESS-EVENTS can stop part way through a batch.
+(defun finish-input (port)
+  (holds (loop repeat 20 thereis (zerop (clim3:process-events port)))))
+
+(defun input-event-writer (entry type &optional text repeat-p (modifiers 0))
+  (lambda (event)
+    (loop for i below clim3-sdl::+event-size+ do (setf (cffi:mem-aref event :uint8 i) 0))
+    (setf (cffi:mem-ref event :uint32 0) type
+          (cffi:mem-ref event :uint32 16)
+          (clim3-sdl::native-window-id (clim3-sdl::native entry)))
+    (if text
+        (setf (cffi:mem-ref event :pointer 24) text)
+        (setf (cffi:mem-ref event :int 24) 4
+              (cffi:mem-ref event :uint32 28) 97
+              (cffi:mem-ref event :uint16 32) modifiers
+              (cffi:mem-ref event :uint8 37) (if repeat-p 1 0)))))
+
+(defproperty sdl.a-press-keeps-the-state-in-which-it-was-pumped
+    ((way (gen-member :start :stop :repeat :modified :after)))
+    (:suite :clim3.properties.sdl)
+  (call-with-input-driver
+   (lambda (port enqueue drain)
+     (let ((field (clim3-gadgets:text-field)))
+       (clim3:connect field port)
+       (clim3:focus field)
+       (let ((entry (clim3-framebuffer:find-zone-entry port field)))
+         (cffi:with-foreign-string (a "a")
+           (when (member way '(:stop :after))
+             (clim3-sdl::post-text-input port field t nil nil))
+           (funcall enqueue (input-event-writer entry clim3-sdl::+event-key-down+))
+           (when (member way '(:stop :after))
+             (funcall enqueue (input-event-writer entry clim3-sdl::+event-text-input+ a)))
+           (clim3-sdl::post-text-input port field (not (eq way :stop)) nil nil)
+           (when (member way '(:repeat :modified))
+             (funcall enqueue (input-event-writer entry clim3-sdl::+event-key-down+ nil t)))
+           (when (eq way :modified)
+             (funcall enqueue (input-event-writer entry clim3-sdl::+event-text-input+ a)))
+           (funcall enqueue (input-event-writer entry clim3-sdl::+event-key-up+))
+           (funcall drain)
+           (finish-input port)
+           (holds (string= (clim3-gadgets:value field)
+                           (if (member way '(:repeat :modified)) "aa" "a")))))))))
+
+;;; Reading one event adds another. Only the original prefix may pass
+;;; through the translator, and no client code runs during the transition.
+(defproperty sdl.the-drain-is-bounded-by-the-pumped-prefix
+    ((count (gen-integer-in 1 6)))
+    (:suite :clim3.properties.sdl)
+  (call-with-input-driver
+   (lambda (port enqueue drain)
+     (let ((field (clim3-gadgets:text-field))
+           (seen '()))
+       (clim3:connect field port)
+       (clim3:focus field)
+       (let* ((entry (clim3-framebuffer:find-zone-entry port field))
+              (press (input-event-writer entry clim3-sdl::+event-key-down+)))
+         (loop for i below count
+               do (let ((n i))
+                    (funcall enqueue (lambda (event)
+                                       (push n seen)
+                                       (funcall enqueue (lambda (next)
+                                                          (push :later seen)
+                                                          (funcall press next)))
+                                       (funcall press event)))))
+         (clim3-sdl::post-text-input port field t nil nil)
+         (holds (equal seen (loop for i downfrom (1- count) to 0 collect i)))
+         (holds (string= "" (clim3-gadgets:value field)))
+         (funcall drain)
+         (finish-input port)
+         (holds (string= (make-string count :initial-element #\a)
+                         (clim3-gadgets:value field))))))))
+
+(defproperty sdl.a-commit-belongs-to-the-field-that-was-composing
+    ((way (gen-member :queued :pumped :read-only :removed :preedit :back)))
+    (:suite :clim3.properties.sdl)
+  (call-with-input-driver
+   (lambda (port enqueue drain)
+     (let* ((old (clim3-gadgets:text-field))
+            (new (clim3-gadgets:text-field :value "abc"))
+            (holder (clim3:wrap old))
+            (root (clim3:vbox* holder new))
+            (other (clim3-gadgets:text-field)))
+       (clim3:connect root port)
+       (clim3:connect other port)
+       (clim3:focus old)
+       (clim3:focus other)
+       (let ((entry (clim3-framebuffer:find-zone-entry port root))
+             (second (clim3-framebuffer:find-zone-entry port other)))
+         (cffi:with-foreign-string (text "日本" :encoding :utf-8)
+           (funcall enqueue (input-event-writer entry
+                              (if (member way '(:preedit :back))
+                                  clim3-sdl::+event-text-editing+
+                                  clim3-sdl::+event-text-input+) text))
+           (funcall enqueue (input-event-writer second clim3-sdl::+event-text-input+ text))
+           (unless (eq way :pumped) (funcall drain))
+           (clim3:focus new)
+           (type-keystroke entry (first (command-keystrokes :select-all)))
+           (holds (not (null (clim3-gadgets::selection new))))
+           (when (eq way :removed) (setf (clim3:children holder) nil))
+           (when (eq way :back) (clim3:focus old))
+           (when (eq way :read-only) (setf (clim3-gadgets::editable-p old) nil))
+           (let ((caret (clim3-gadgets::caret-position new))
+                 (selection (clim3-gadgets::selection new)))
+             (funcall drain)
+             (finish-input port)
+             (holds (eq (clim3:focused-zone root) (if (eq way :back) old new)))
+             (holds (equal caret (clim3-gadgets::caret-position new)))
+             (holds (equal selection (clim3-gadgets::selection new)))
+             (holds (string= "日本" (clim3-gadgets:value other)))
+             (holds (string= "abc" (clim3-gadgets:value new)))
+             (holds (null (clim3-gadgets::composition new)))
+             (holds (null (clim3-gadgets::composition old)))
+             (holds (string= (if (member way '(:queued :pumped)) "日本" "")
+                             (clim3-gadgets:value old))))))))))
+
+;;; A command on a letter moves focus, but does not insert that letter.
+(defclass input-command-field (clim3-gadgets:text-field) ())
+(defmethod clim3:handle-event ((field input-command-field) (event clim3:key-press-event))
+  (clim3:focus-next (clim3-ext:root-zone field))
+  t)
+
+(defproperty sdl.the-text-of-a-key-goes-where-the-key-went
+    ((way (gen-member :tab :click :between :both :command :removed)))
+    (:suite :clim3.properties.sdl)
+  (call-with-input-driver
+   (lambda (port enqueue drain)
+     (let* ((old (clim3-gadgets:text-field))
+            (new (clim3-gadgets:text-field))
+            (holder (clim3:wrap old))
+            (root (clim3:vbox* holder new))
+            (other (clim3-gadgets:text-field)))
+       (when (eq way :command) (change-class old 'input-command-field))
+       (clim3:connect root port)
+       (clim3:connect other port)
+       (clim3:focus old)
+       (clim3:focus other)
+       (let ((entry (clim3-framebuffer:find-zone-entry port root))
+             (second (clim3-framebuffer:find-zone-entry port other)))
+         (clim3-sdl::post-text-input port root t nil nil)
+         (cffi:with-foreign-string (a "a")
+           (flet ((press (modifiers)
+                    (funcall enqueue (input-event-writer entry clim3-sdl::+event-key-down+
+                                                         nil nil modifiers)))
+                  (text (whose)
+                    (funcall enqueue (input-event-writer whose clim3-sdl::+event-text-input+ a))))
+             (case way
+               (:both (press 0) (text entry))
+               ((:between :removed) (press 0))
+               (:command (press clim3-sdl::+mod-gui+)))
+             (funcall drain)
+             (unless (eq way :command)
+               (clim3-ext:post-event
+                port (list :call entry
+                           (lambda ()
+                             (case way
+                               (:click
+                                (multiple-value-bind (x y) (zone-origin new)
+                                  (clim3-framebuffer:handle-pointer-position entry (+ x 5) (+ y 5))
+                                  (clim3-framebuffer:handle-button-press entry 1 0)
+                                  (clim3-framebuffer:handle-button-release entry 1 0)))
+                               ((:between :removed)
+                                (clim3:focus new)
+                                (when (eq way :removed) (setf (clim3:children holder) nil)))
+                               (t (type-keystroke entry '(#\Tab))))))))
+             (when (member way '(:tab :click :both)) (press 0))
+             (text second)
+             (text entry)
+             (funcall drain)
+             (finish-input port)
+             (holds (eq (clim3:focused-zone root) new))
+             (holds (string= "a" (clim3-gadgets:value other)))
+             (holds (string= (if (member way '(:both :between)) "a" "")
+                             (clim3-gadgets:value old)))
+             (holds (string= (if (member way '(:tab :click :both)) "a" "")
+                             (clim3-gadgets:value new))))))))))
+
 ;;; Properties of the SDL backend with real windows. They need a display, so
 ;;; scripts/properties runs them under a headless compositor.
 

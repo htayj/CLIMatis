@@ -8,7 +8,10 @@
   ())
 
 (defclass sdl-zone-entry (clim3-framebuffer:zone-entry)
-  ((%native :initform nil :accessor native)))
+  ((%native :initform nil :accessor native)
+   ;; The field and whether its composition is still current. Only the
+   ;; event loop reads or changes the pair; the driver copies its identity.
+   (%text-address :initform nil :accessor text-address)))
 
 (defmethod clim3:make-port ((display-server (eql :sdl)))
   (ensure-driver)
@@ -155,21 +158,28 @@
   (declare (ignore window))
   (post-to-driver (lambda (driver) (show-cursor driver cursor))))
 
-;;; The driver needs no answer, so this thread does not wait for one.
-(defun post-for-window (port window function)
+;;; Capture the field here, never on the driver thread. A move of its
+;;; caret keeps the address. A cancellation starts another composition,
+;;; even if focus has come back to the same field before the driver runs.
+(defun post-text-input (port window kind area cancel-p)
   (let ((entry (clim3-framebuffer:find-zone-entry port window)))
     (unless (or (null entry) (null (native entry)))
-      (let ((native (native entry)))
-	(post-to-driver (lambda (driver)
-			  (declare (ignore driver))
-			  (funcall function native)))))))
+      (let ((native (native entry))
+	    (field (and (or kind cancel-p) (clim3-ext:focused-zone port window)))
+	    (old (text-address entry)))
+	(when (or cancel-p (not (eq (car old) field)))
+	  (when old (setf (cdr old) nil))
+	  (setf (text-address entry) (and field (cons field t))))
+	(let ((address (text-address entry)))
+	  (post-to-driver
+	   (lambda (driver)
+	     (change-text-input driver native kind area address cancel-p))))))))
 
 (defmethod clim3-ext:set-text-input ((port sdl-port) window kind area)
-  (post-for-window port window
-		   (lambda (native) (change-text-input native kind area))))
+  (post-text-input port window kind area nil))
 
 (defmethod clim3-ext:cancel-composition ((port sdl-port) window)
-  (post-for-window port window #'forget-composition))
+  (post-text-input port window nil nil t))
 
 (defmethod clim3-ext:standard-key-decoder
     ((port sdl-port) key-code modifiers)

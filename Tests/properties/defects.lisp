@@ -6370,13 +6370,33 @@
 (define-planted-defect focus.the-text-of-a-sequence-is-never-repeated
     (:suite :clim3.properties.focus :function clim3-framebuffer::take-press-of-text)
   (lambda (entry text)
-    (multiple-value-bind (press repeat-p) (call-original entry text)
-      (values press (and press repeat-p)))))
+    (multiple-value-bind (press repeat-p field) (call-original entry text)
+      (values press (and press repeat-p) field))))
 
 (define-planted-defect focus.the-case-of-a-text-never-matters
     (:suite :clim3.properties.focus :function clim3-framebuffer::text-of-press-p)
   (lambda (text press)
     (string-equal text (string (first (clim3:event-keystroke press))))))
+
+(define-planted-defect sdl.text-input-changes-before-the-keys-are-read
+    (:suite :clim3.properties.sdl :function clim3-sdl::drain-input-events)
+  (constantly nil))
+
+(define-planted-defect sdl.an-early-key-waits-for-text
+    (:suite :clim3.properties.sdl :function clim3-sdl::text-follows-p)
+  (constantly t))
+
+(define-planted-defect sdl.the-new-focus-gets-the-commit
+    (:suite :clim3.properties.sdl :function clim3-framebuffer::deliver-late-text)
+  (lambda (entry field event)
+    (declare (ignore field))
+    (clim3-framebuffer::offer-text-event entry event)))
+
+(define-planted-defect sdl.the-key-forgets-its-field
+    (:suite :clim3.properties.sdl :function clim3-framebuffer::take-press-of-text)
+  (lambda (entry text)
+    (multiple-value-bind (press repeat-p) (call-original entry text)
+      (values press repeat-p (clim3-framebuffer::focused-zone entry)))))
 
 (define-planted-defect sdl.level-5-selects-no-character
     (:suite :clim3.properties.sdl :function clim3-sdl::level-modifiers)

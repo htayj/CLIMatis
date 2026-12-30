@@ -158,6 +158,9 @@
 (defun lose-focus (entry)
   (let ((zone (shiftf (focused-zone entry) nil)))
     (unless (null zone)
+      ;; A different field may want exactly the same kind and area. Its
+      ;; backend must still learn that the address of the text has changed.
+      (when (first (text-input entry)) (setf (text-input entry) nil))
       (clim3-ext:with-scale-of (zone)
 	(clim3:focus-lost zone)))))
 
@@ -826,7 +829,9 @@
 		       key-code modifiers :repeat-p repeat-p key-data))
 	 (text-p (and text-follows-p
 		      (text-keystroke-p (clim3:event-keystroke event)))))
-    (setf (press-for-text entry) (if text-p event nil))
+    ;; The focus can change between this press and its text, or after
+    ;; SDL made both events but before we got to the press.
+    (setf (press-for-text entry) (when text-p (cons event (focused-zone entry))))
     (unless (or text-p (offer-key-event entry event))
       (clim3:handle-key-press clim3:*key-handler* key-code modifiers))))
 
@@ -861,9 +866,11 @@
 ;;; Return the event for the key press that gave TEXT, or NIL, and as a second
 ;;; value true if TEXT is from a key that is held down.  A key that ended a
 ;;; sequence of keys gives the text of the sequence again while it is held
-;;; down.  A press gives its text only once.
+;;; down. A press gives its text only once. The third value is the focus
+;;; at the press, meaningful only when the first value is not NIL.
 (defun take-press-of-text (entry text)
-  (let* ((latest (shiftf (press-for-text entry) nil))
+  (let* ((pending (shiftf (press-for-text entry) nil))
+	 (latest (car pending))
 	 (press (if (and (not (null latest)) (text-of-press-p text latest))
 		    latest
 		    nil))
@@ -875,7 +882,8 @@
     (values press
 	    (and (not (null latest))
 		 (clim3:event-repeat-p latest)
-		 (or same-p (not (null press)))))))
+		 (or same-p (not (null press))))
+	    (cdr pending))))
 
 ;;; Return the argument KEY-DATA of HANDLE-KEY-PRESS that gave EVENT.
 (defun key-data (event)
@@ -884,24 +892,48 @@
 	:shifted-key (clim3-ext:event-shifted-key event)
 	:held-modifiers (clim3-ext:event-held-modifiers event)))
 
+;;; An asynchronous backend can enclose text with its address:
+;;; ((field . current-p) . string). A late commit is still the user's
+;;; text, but it is not a keystroke for the new focus or for a hint.
+;;; A late preedit has no effect, even after a return to the same field.
+(defun current-text-p (entry address)
+  (and (cdr address) (eq (car address) (focused-zone entry))
+       (attached-p entry (car address))))
+
+(defun deliver-late-text (entry field event)
+  (when (and field (attached-p entry field) (clim3:accepts-text-p field))
+    (offer-event entry (list field) event)))
+
 ;;; The backend can be a little late to notice that text is no longer
 ;;; wanted.  If no zone accepts TEXT, then its characters are what the keys
 ;;; would have been.  A backend that calls this function uses the code of a
 ;;; character as its key code.
-(defun handle-text-input (entry text)
-  (multiple-value-bind (press repeat-p) (take-press-of-text entry text)
-    (unless (or (offer-text-to-hints (port entry) text)
-		(offer-text-event entry
-				  (make-instance 'clim3:text-input-event
-				    :window (zone entry) :text text
-				    :repeat-p repeat-p :key-press press)))
-      (loop with key-data = (if (null press) '() (key-data press))
-	    for char across text
-	    do (when (member entry (zone-entries (port entry)) :test #'eq)
-		 (handle-key-press entry (char-code char) 0
-				   :repeat-p repeat-p :key-data key-data))))))
+(defun handle-text-input (entry input)
+  (let* ((address (when (consp input) (car input)))
+	 (text (if address (cdr input) input)))
+    (multiple-value-bind (press repeat-p field) (take-press-of-text entry text)
+      (let ((event (make-instance 'clim3:text-input-event
+		     :window (zone entry) :text text
+		     :repeat-p repeat-p :key-press press)))
+	(cond ((and press (or (not (eq field (focused-zone entry)))
+			      (and field (not (attached-p entry field)))))
+	       (deliver-late-text entry field event))
+	      ((and (null press) address (not (current-text-p entry address)))
+	       (deliver-late-text entry (car address) event))
+	      ((or (offer-text-to-hints (port entry) text)
+		   (offer-text-event entry event)))
+	      (t
+	       (loop with key-data = (if (null press) '() (key-data press))
+		     for char across text
+		     do (when (member entry (zone-entries (port entry)) :test #'eq)
+			  (handle-key-press entry (char-code char) 0
+					    :repeat-p repeat-p :key-data key-data)))))))))
 
 (defun handle-composition (entry text cursor)
+  (when (consp text)
+    (unless (current-text-p entry (car text))
+      (return-from handle-composition))
+    (setf text (cdr text)))
   (setf (press-for-text entry) nil)
   (offer-text-event entry
 		    (make-instance 'clim3:composition-event

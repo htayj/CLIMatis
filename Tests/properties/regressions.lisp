@@ -484,6 +484,43 @@
 (define-regression sdl.hyper-of-a-real-keymap.text
   sdl.hyper-of-a-real-keymap "Hyper_L" "Mod2" t ((0 t) (0 nil) (2 t) (2 nil)))
 
+(define-regression sdl.drain-with-more-coming
+  sdl.the-drain-is-bounded-by-the-pumped-prefix 3)
+(define-regression sdl.press-before-start
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :start)
+(define-regression sdl.press-before-stop
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :stop)
+(define-regression sdl.press-after-start
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :after)
+(define-regression sdl.held-across-start
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :repeat)
+(define-regression sdl.held-across-start-with-text
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :modified)
+(define-regression sdl.commit-after-removal
+  sdl.a-commit-belongs-to-the-field-that-was-composing :removed)
+(define-regression sdl.letter-after-tab
+  sdl.the-text-of-a-key-goes-where-the-key-went :tab)
+(define-regression sdl.letter-after-click
+  sdl.the-text-of-a-key-goes-where-the-key-went :click)
+(define-regression sdl.focus-between-press-and-text
+  sdl.the-text-of-a-key-goes-where-the-key-went :between)
+(define-regression sdl.letter-tab-letter
+  sdl.the-text-of-a-key-goes-where-the-key-went :both)
+(define-regression sdl.command-moves-focus
+  sdl.the-text-of-a-key-goes-where-the-key-went :command)
+(define-regression sdl.press-before-removal
+  sdl.the-text-of-a-key-goes-where-the-key-went :removed)
+(define-regression sdl.commit-in-mailbox
+  sdl.a-commit-belongs-to-the-field-that-was-composing :queued)
+(define-regression sdl.commit-in-driver
+  sdl.a-commit-belongs-to-the-field-that-was-composing :pumped)
+(define-regression sdl.commit-no-longer-wanted
+  sdl.a-commit-belongs-to-the-field-that-was-composing :read-only)
+(define-regression sdl.late-preedit
+  sdl.a-commit-belongs-to-the-field-that-was-composing :preedit)
+(define-regression sdl.preedit-after-return
+  sdl.a-commit-belongs-to-the-field-that-was-composing :back)
+
 (define-regression sdl.keypad-of-a-real-keymap.text
   sdl.keypad-of-a-real-keymap t
   ((7 nil nil) (7 t nil) (7 nil t) (7 t t) (5 nil nil) (10 nil nil) (10 t nil)))
