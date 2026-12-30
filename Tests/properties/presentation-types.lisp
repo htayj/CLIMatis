@@ -184,7 +184,7 @@
         (symbol (pick *probe-symbols*))
         (keyword (pick '(:red :green :|a b|)))
         (boolean (pick '(nil t)))
-        (character (pick '(#\a #\Space #\( #\) #\, #\" #\| #\\ #\Newline #\é #\# #\Nul)))
+        (character (pick (list #\a #\Space #\( #\) #\, #\" #\| #\\ #\Newline #\é #\# (code-char 0))))
         (null (values nil t))
         (member (pick choices))
         (clim3:subset (values (loop for choice in choices

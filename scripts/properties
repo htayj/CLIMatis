@@ -59,6 +59,9 @@ if [ "$display" = 0 ] && [ -z "${CLIM3_PROPERTY_PLANTED:-}${CLIM3_PROPERTY_REPLA
     runtime|bidi|sprawl|children|mailbox|render|tables|text|edit|drawing|path|transformation|placement|timers|gestures|ports|session|typed-input|dialogs|command|focus|fields)
       headless=1
       export CLIM3_HEADLESS_SUITES="$CLIM3_PROPERTY_SUITE" ;;
+    input-contexts)
+      headless=1
+      export CLIM3_HEADLESS_SUITES="$CLIM3_PROPERTY_SUITE" ;;
   esac
 fi
 if [ -n "${CLIM3_ICU_LIBRARY:-}" ] && [ "$headless" != 1 ]; then

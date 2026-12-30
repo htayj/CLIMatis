@@ -38,6 +38,8 @@
    (:file "session")
    (:file "focus")
    (:file "command")
+   (:file "presentation-types")
+   (:file "input-contexts")
    (:file "fields")
    (:file "typed-input")
    (:file "dialogs")))
