@@ -7338,6 +7338,43 @@
 (define-regression input-combinations.a-picker-updates-the-object.order
   input-combinations.a-picker-updates-the-object t)
 
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.designator
+  dialogs.the-choice-belongs-to-the-last-evaluation nil nil :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.instance
+  dialogs.the-choice-belongs-to-the-last-evaluation nil t :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.open-designator
+  dialogs.the-choice-belongs-to-the-last-evaluation t nil :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.open-instance
+  dialogs.the-choice-belongs-to-the-last-evaluation t t :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.open-equal
+  dialogs.the-choice-belongs-to-the-last-evaluation t t :equal)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.program
+  dialogs.a-selection-belongs-to-the-current-choices :radio :eql :program)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.subset
+  dialogs.a-selection-belongs-to-the-current-choices :check :eql :default)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.match
+  dialogs.a-selection-belongs-to-the-current-choices :option :equal :changed)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.part
+  dialogs.a-selection-belongs-to-the-current-choices :check :eql :changed)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.none
+  dialogs.a-selection-belongs-to-the-current-choices :list :eql :empty)
+(define-regression options.only-the-current-offer-can-be-chosen.swap
+  options.only-the-current-offer-can-be-chosen :swap t)
+(define-regression options.only-the-current-offer-can-be-chosen.rename
+  options.only-the-current-offer-can-be-chosen :rename nil)
+(define-regression options.only-the-current-offer-can-be-chosen.removed
+  options.only-the-current-offer-can-be-chosen :remove t)
+(define-regression options.only-the-current-offer-can-be-chosen.zone
+  options.only-the-current-offer-can-be-chosen :zone nil)
+(define-regression options.only-the-current-offer-can-be-chosen.new-zone
+  options.only-the-current-offer-can-be-chosen :new-zone nil)
+(define-regression dialogs.the-program-can-give-an-equivalent-value.default
+  dialogs.the-program-can-give-an-equivalent-value t nil)
+(define-regression dialogs.the-program-can-give-an-equivalent-value.set
+  dialogs.the-program-can-give-an-equivalent-value nil t)
+(define-regression dialogs.equal-labels-do-not-merge-rows.second
+  dialogs.equal-labels-do-not-merge-rows t)
+
 (define-regression input-combinations.a-dialog-preserves-the-exit.no-move
   input-combinations.a-dialog-preserves-the-exit :parse :edge nil)
 (define-regression input-combinations.a-dialog-preserves-the-exit.place
@@ -7358,3 +7395,64 @@
   input-combinations.a-question-can-move-the-focus :modal-throw 7)
 (define-regression input-combinations.help-survives-a-modal-zone.command
   input-combinations.help-survives-a-modal-zone t :command)
+
+(define-regression dialogs.a-replaced-control-cannot-change-the-selection.radio
+  dialogs.a-replaced-control-cannot-change-the-selection :radio)
+
+(define-regression dialogs.wrapped-choices-are-current.sequence
+  dialogs.wrapped-choices-are-current :sequence)
+(define-regression dialogs.wrapped-choices-are-current.satisfying
+  dialogs.wrapped-choices-are-current :satisfying)
+(define-regression dialogs.an-unchanged-choice-needs-no-new-reading.other-field
+  dialogs.an-unchanged-choice-needs-no-new-reading 2)
+(define-regression dialogs.a-subset-follows-the-rows.order
+  dialogs.a-subset-follows-the-rows :check :order)
+(define-regression dialogs.a-subset-follows-the-rows.test
+  dialogs.a-subset-follows-the-rows :list :test)
+(define-regression dialogs.a-subset-follows-the-rows.default
+  dialogs.a-subset-follows-the-rows :list :default)
+(define-regression dialogs.a-subset-follows-the-rows.text
+  dialogs.a-subset-follows-the-rows :check :text)
+(define-regression dialogs.a-choice-in-text-is-an-item.default
+  dialogs.a-choice-in-text-is-an-item :default)
+(define-regression dialogs.a-choice-in-text-is-an-item.supply
+  dialogs.a-choice-in-text-is-an-item :supply)
+(define-regression dialogs.a-choice-in-text-is-an-item.style
+  dialogs.a-choice-in-text-is-an-item :style)
+(define-regression dialogs.an-unshowable-choice-is-not-silently-dropped.extra
+  dialogs.an-unshowable-choice-is-not-silently-dropped :radio)
+(define-regression options.capture-ends-before-the-offer-is-made.shrink
+  options.capture-ends-before-the-offer-is-made :shrink)
+(define-regression options.capture-ends-before-the-offer-is-made.grow
+  options.capture-ends-before-the-offer-is-made :grow)
+(define-regression options.capture-ends-before-the-offer-is-made.empty
+  options.capture-ends-before-the-offer-is-made :empty)
+(define-regression options.an-empty-offer-never-stands.no-items
+  options.an-empty-offer-never-stands t)
+(define-regression options.the-panel-and-the-pane-agree.before
+  options.the-panel-and-the-pane-agree :before)
+(define-regression options.the-panel-and-the-pane-agree.during
+  options.the-panel-and-the-pane-agree :during)
+(define-regression options.the-label-stays-with-the-captured-pane.held
+  options.the-label-stays-with-the-captured-pane t)
+(define-regression command-dialogs.a-choice-offers-the-item-itself.red
+  command-dialogs.a-choice-offers-the-item-itself 1)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.radio
+  dialogs.reading-a-selection-before-its-field-settles :radio nil)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.option
+  dialogs.reading-a-selection-before-its-field-settles :option nil)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.list
+  dialogs.reading-a-selection-before-its-field-settles :list nil)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.check
+  dialogs.reading-a-selection-before-its-field-settles :check t)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.several
+  dialogs.reading-a-selection-before-its-field-settles :list t)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.text
+  dialogs.reading-a-selection-before-its-field-settles :text nil)
+(define-regression dialogs.a-subset-keeps-the-order-of-the-text.twice
+  dialogs.a-subset-keeps-the-order-of-the-text t)
+(define-regression dialogs.a-control-must-show-the-former-text-value.radio
+  dialogs.a-control-must-show-the-former-text-value :radio)
+(define-regression dialogs.the-selection-follows-the-rows.text-to-list
+  dialogs.the-selection-follows-the-rows t
+  ((:style 2) (:value (2 0 0)) (:order 0 1) (:drop 4) (:where :after) (:style 1) (:nothing)))

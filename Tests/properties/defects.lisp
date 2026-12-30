@@ -6959,3 +6959,49 @@
   (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
     (unless clim3-application::*typeouts-behind-modal-zones*
       (call-original window outer))))
+
+(define-planted-defect dialogs.equal-designators-offer-the-same-objects
+    (:suite :clim3.properties.dialogs :function clim3-application::type-for-entry)
+  (lambda (entry designator)
+    (if (and entry (equal designator (clim3-application::designator entry)))
+        (clim3-application::entry-type entry)
+        (call-original entry designator))))
+
+(define-planted-defect dialogs.keep-the-old-selection
+    (:suite :clim3.properties.dialogs :function clim3-application::current-selection)
+  (lambda (objects before after &optional text-p)
+    (declare (ignore before after text-p))
+    objects))
+
+(define-planted-defect options.only-the-objects-matter
+    (:suite :clim3.properties.options :function clim3-gadgets::offer-stands-p)
+  (lambda (layer)
+    (let ((pane (clim3-gadgets::pane layer)))
+      (or (and (eq (clim3-ext:root-zone pane) (clim3-gadgets::offer-window layer))
+               (equal (clim3-gadgets:items pane) (clim3-gadgets::offered-items layer)))
+          (call-original layer)))))
+
+(define-planted-defect command-dialogs.an-equivalent-offer-is-good-enough
+    (:suite :clim3.properties.command-dialogs :function clim3-application::take-offer)
+  (lambda (entry offer)
+    (if (or (null offer) (clim3-application::text-entry-p entry) (clim3-application::touched-p entry))
+        (call-original entry offer)
+        (setf (clim3-application::entry-objects entry) offer))))
+
+(define-planted-defect dialogs.a-fresh-designator-always-needs-reading
+    (:suite :clim3.properties.dialogs :function clim3-application::type-for-entry)
+  (lambda (entry designator)
+    (if (and entry (typep (clim3-application::entry-type entry) 'clim3:member-type)
+             (not (eq designator (clim3-application::designator entry))))
+        (clim3:ptype designator)
+        (call-original entry designator))))
+
+(define-planted-defect dialogs.fresh-objects-always-change-the-selection
+    (:suite :clim3.properties.dialogs :function clim3-application::same-selection-p)
+  (constantly nil))
+
+(define-planted-defect dialogs.a-typed-subset-follows-the-rows
+    (:suite :clim3.properties.dialogs :function clim3-application::current-selection)
+  (lambda (objects before after &optional text-p)
+    (declare (ignore text-p))
+    (call-original objects before after nil)))
