@@ -1,0 +1,137 @@
+(cl:in-package #:clim3-properties)
+
+(defparameter *gadget-key-codes*
+  (append (loop for (name scancode)
+                  in '((:home #x4a) (:page-up #x4b) (:end #x4d) (:page-down #x4e)
+                       (:right #x4f) (:left #x50) (:down #x51) (:up #x52)
+                       (:f4 #x3d))
+                collect (cons name (logior (ash 1 30) scancode)))
+          '((:space . 32) (:tab . 9) (:escape . 27))))
+
+(defun gadget-modifiers (names)
+  (loop for name in names
+        sum (ecase name (:shift 1) (:control 64))))
+
+(defun type-gadget-key (entry name &optional modifiers)
+  (clim3-framebuffer:handle-key-press
+   entry (cdr (assoc name *gadget-key-codes*)) (gadget-modifiers modifiers)))
+
+(defun click-zone (entry zone &optional modifiers)
+  (multiple-value-bind (hpos vpos) (zone-origin zone)
+    (clim3-framebuffer:handle-pointer-position
+     entry (+ hpos (floor (clim3:width zone) 2))
+     (+ vpos (floor (clim3:height zone) 2))))
+  (clim3-framebuffer:handle-button-press entry 1 (gadget-modifiers modifiers))
+  (clim3-framebuffer:handle-button-release entry 1 (gadget-modifiers modifiers)))
+
+(defun copy-pixels (entry)
+  (alexandria:copy-array (clim3-framebuffer:pixel-array entry)))
+
+(defun handle-posted-events (port)
+  (loop while (clim3-framebuffer:call-posted-function port)))
+
+(defun zones-in (class zone)
+  (let ((zones '()))
+    (labels ((walk (zone)
+               (when (typep zone class)
+                 (push zone zones))
+               (clim3-ext:map-over-children #'walk zone)))
+      (walk zone))
+    (nreverse zones)))
+
+(defun scaled-origin (zone)
+  "The exact position of ZONE in the window, in pixels."
+  (loop with hpos = 0 with vpos = 0
+        for parent = (clim3-ext:parent zone)
+        while (clim3:zone-p parent)
+        do (let ((scale (clim3-ext:child-scale parent)))
+             (setf hpos (* scale (+ hpos (clim3:hpos zone)))
+                   vpos (* scale (+ vpos (clim3:vpos zone)))
+                   zone parent))
+        finally (return (list hpos vpos))))
+
+(defun shown-text (zone)
+  (format nil "~{~A~}" (mapcar #'clim3-text::chars (zones-in 'clim3-text:text zone))))
+
+(defun area-of (zone)
+  (multiple-value-bind (hpos vpos) (zone-origin zone)
+    (list hpos vpos (clim3:width zone) (clim3:height zone))))
+
+(defun areas-overlap-p (a b)
+  (flet ((overlap-p (start size other-start other-size)
+           (and (plusp size) (plusp other-size)
+                (< start (+ other-start other-size))
+                (< other-start (+ start size)))))
+    (and (overlap-p (first a) (third a) (first b) (third b))
+         (overlap-p (second a) (fourth a) (second b) (fourth b)))))
+
+;;; What a Wayland compositor can ask for, up to 4, and what users choose.
+(define-generator gen-display-scale ()
+    (lambda (value)
+      (and (typep value '(rational 1 4)) (integerp (* 120 value))))
+  (frequency
+   (3 (gen-member 1 5/4 3/2 2))
+   (1 (map (lambda (n) (/ n 120)) (gen-integer-in 120 480)))))
+
+(defun size-in-pixels (points scale)
+  "The size that the protocol for fractional scales prescribes."
+  (floor (+ (* points scale) 1/2)))
+
+(defparameter *text-style* (clim3:make-text-style nil nil nil))
+
+(defun line-positions (port string)
+  (clim3:text-positions port *text-style* string))
+
+(defun margin-cells (left right)
+  (if (= 0 left right) '() (list (list :margins left right))))
+
+(defun brick-size (zone)
+  (list (clim3-sprawl:size (clim3:hsprawl zone))
+        (clim3-sprawl:size (clim3:vsprawl zone))))
+
+(defun cells-of-row (row)
+  (append (let ((format (clim3-text::line-format row)))
+            (margin-cells (clim3-text::left-margin format)
+                          (clim3-text::right-margin format)))
+          (let ((fill-width (clim3-text::wrap-width (clim3-text::line-format row))))
+            (if fill-width (list (list :fill fill-width)) '()))
+          (item-cells row)))
+
+(defun zone-cells (zone)
+  "A list of the cell for a zone in a line."
+  (list (etypecase zone
+          (clim3:standard-presentation
+           (list :framed (clim3:gem zone)
+                 (first (zone-cells (find-if-not (lambda (child) (typep child 'clim3:wrap))
+                                                 (clim3:children zone))))))
+          (clim3:wrap (list :inside (transcript-cells (clim3:child zone))))
+          (clim3:transcript (list :inside (transcript-cells zone)))
+          (clim3-ext:presented-line (list :presented (clim3:gem zone) (cells-of-row zone)))
+          (clim3-text::row (list :row (cells-of-row zone)))
+          (clim3:brick (list* :zone (brick-size zone))))))
+
+(defun item-cells (row)
+  (loop for item across (clim3-text::items row)
+        append (etypecase item
+                 (clim3-text::run
+                  (loop for char across (clim3-text:chars item)
+                        collect (list char (clim3-text:style item)
+                                      (clim3-text::color item))))
+                 (integer (list (list :tab item)))
+                 (clim3:zone (zone-cells item)))))
+
+(defun line-cells (line)
+  (etypecase line
+    (clim3-text::row (cells-of-row line))
+    (clim3-text::indented (append (margin-cells (clim3-text::left line)
+                                                (clim3-text::right line))
+                                  (line-cells (clim3:child line))))
+    (clim3:wrap (list (list :inside-block (transcript-cells (clim3:child line)))))
+    (clim3:brick (list (list* :block (brick-size line))))))
+
+(defun transcript-lines (transcript)
+  (loop for i below (clim3:zone-count transcript)
+        collect (clim3:find-zone transcript i)))
+
+(defun transcript-cells (transcript)
+  (mapcar #'line-cells (transcript-lines transcript)))

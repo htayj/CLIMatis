@@ -128,8 +128,6 @@
   (with-window (entry (make-instance 'field-reference :painter painter) width height)
     (copy-pixels entry)))
 
-(defparameter *text-style* (clim3:make-text-style nil nil nil))
-
 (defun text-line-painter (string selection caret offset width height
                           &key underlined wrong end-selected-p limit
                             (color (clim3:make-color 0 0 0)))
