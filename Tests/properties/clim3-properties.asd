@@ -78,7 +78,12 @@
    (:file "sensitivity")
    (:file "cursors")
    (:file "pointer-documentation")
-   (:file "pointing")))
+   (:file "pointing")
+   (:file "choices")
+   (:file "menus")
+   (:file "options")
+   (:file "presentation-menus")
+   (:file "modal")))
 
 (defsystem "clim3-properties"
   :depends-on ("clim3-framebuffer" "clim3-sdl" "clim3-clx-framebuffer"
