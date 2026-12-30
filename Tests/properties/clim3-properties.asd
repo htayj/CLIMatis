@@ -55,7 +55,21 @@
    (:file "typein-edges")
    (:file "command-dialogs")
    (:file "dialogs")
-   (:file "input-combinations")))
+   (:file "input-combinations")
+   (:file "keys")
+   (:file "pixels")
+   (:file "stroke")
+   (:file "borders")
+   (:file "syntax")
+   (:file "tracking")
+   (:file "splits")
+   (:file "clipboard")
+   (:file "windows")
+   (:file "layers")
+   (:file "text-objects")
+   (:file "input-history")
+   (:file "typed-fields")
+   (:file "keep-line")))
 
 (defsystem "clim3-properties"
   :depends-on ("clim3-framebuffer" "clim3-sdl" "clim3-clx-framebuffer"
