@@ -201,3 +201,8 @@
   "Call FUNCTION, and forget the applications that a defect keeps in the list."
   (unwind-protect (funcall function)
     (setf clim3-application::*entries* '())))
+
+(defun open-panels (entry)
+  "The open panels, innermost first."
+  (let ((layer (first (clim3-ext:layers (clim3-framebuffer:zone entry)))))
+    (if layer (clim3-gadgets::panels layer) '())))
