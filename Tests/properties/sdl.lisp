@@ -1610,9 +1610,9 @@ return all events, oldest first."
   (5am:is (< (position 'clim3-fonts::stop-questions sb-ext:*exit-hooks*)
              (position 'clim3-sdl::stop-driver-at-exit sb-ext:*exit-hooks*))))
 
-(defun lisp-ends-p (form ready &optional (seconds 8))
-  "Have another Lisp process evaluate FORM, send it SIGTERM as soon as it prints
-READY, and return true if it then ends within SECONDS, and what it printed."
+(defun lisp-ends-p (form ready &optional (seconds 8) (send-term-p t))
+  "Have another Lisp evaluate FORM. After READY, optionally send SIGTERM and
+return whether it ends within SECONDS, what it printed and its exit status."
   (uiop:with-temporary-file (:pathname output)
     (let ((process
             (uiop:launch-program
@@ -1631,11 +1631,12 @@ READY, and return true if it then ends within SECONDS, and what it printed."
              (progn
                (unless (wait-until (lambda () (search ready (printed))) 30)
                  (error "The other Lisp did not get ready: ~A" (printed)))
-               (sb-posix:kill (uiop:process-info-pid process) sb-posix:sigterm)
+               (when send-term-p
+                 (sb-posix:kill (uiop:process-info-pid process) sb-posix:sigterm))
                (let ((ended-p (wait-until
                                (lambda () (not (uiop:process-alive-p process)))
                                seconds)))
-                 (values ended-p (printed))))
+                 (values ended-p (printed) (when ended-p (uiop:wait-process process)))))
           (when (uiop:process-alive-p process)
             (sb-posix:kill (uiop:process-info-pid process) sb-posix:sigkill))
           (uiop:wait-process process))))))
@@ -1646,6 +1647,42 @@ READY, and return true if it then ends within SECONDS, and what it printed."
 
 (defun ends-after-p (form &optional (seconds 8))
   (lisp-ends-p (format nil "(progn ~A ~A)" *open-a-window* form) "READY" seconds))
+
+(5am:def-test sdl.exit-from-the-driver-keeps-its-status (:suite :clim3.properties.sdl)
+  (if (sdl-skip-reason)
+      (5am:skip (sdl-skip-reason))
+      (dolist (mode '(:idle :waiting #+linux :signal))
+        ;; One client is idle in the event loop. The other cannot accept
+        ;; an interruption until the driver answers the command.
+        (multiple-value-bind (ended-p output status)
+            (lisp-ends-p
+             (format nil "(progn ~A
+  (let ((port (show)))
+    (flet ((leave-driver (driver)
+             (declare (ignore driver))
+             (ready)
+             (write-string \"EXIT-FROM-DRIVER\")
+             ~A))
+      (unwind-protect
+           ~A
+        (write-line \"MAIN-UNWOUND\") (finish-output))))
+  (sb-ext:exit :code 33))"
+                     *open-a-window*
+                     (if (eq mode :signal)
+                         "(cffi:foreign-funcall \"tgkill\" :int (cffi:foreign-funcall \"getpid\" :int)
+                            :int (sb-thread:thread-os-tid sb-thread:*current-thread*)
+                            :int sb-unix:sigterm :int)"
+                         "(sb-ext:exit :code 17)")
+                     (if (eq mode :idle)
+                         "(progn (clim3:call-in-event-loop port
+                                   (lambda () (clim3-sdl::post-to-driver #'leave-driver)))
+                                 (clim3:event-loop port))"
+                         "(clim3-runtime:without-leaving (clim3-sdl::call-in-driver #'leave-driver))"))
+             "READY" 4 nil)
+          (5am:is (and ended-p (eql status (if (eq mode :signal) 0 17))
+                       (search "EXIT-FROM-DRIVER" output)
+                       (not (search "attempt to join the current thread" output)))
+                  "~S, status ~S: ~A" mode status output)))))
 
 (5am:def-test sdl.lisp-ends-when-it-is-told-to
     (:suite :clim3.properties.sdl)
