@@ -5817,3 +5817,38 @@ handle went with it."
              (join-thread-quietly helper 5))
            (end-session-runner port sleeper)
            (clim3:destroy-port port)))))))
+
+;;; What waited for the merge.
+
+;;; A zone without a window that is rendered is in the list of the port
+;;; meanwhile.  The list is written with the lock and where the thread can
+;;; not be left, as everywhere.
+(defproperty session.a-zone-that-is-rendered-is-listed-with-the-lock
+    ((size (gen-integer-in 1 20)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (writes '()))
+    (unwind-protect
+         (call-recording-locks
+          (lambda (violations held)
+            (declare (ignore violations))
+            (let ((*entries-hook*
+                    (lambda ()
+                      (push (list (not (null (funcall held)))
+                                  (clim3-runtime:leaving-allowed-p))
+                            writes))))
+              (clim3:zone-pixels zone :port port :width size :height size))
+            (holds (= (length writes) 2)
+                   "The list is written ~d times." (length writes))
+            (holds (every #'first writes)
+                   "Of each time the list is written, whether a lock is ~
+                    held and whether the thread can be left: ~s"
+                   writes)
+            (holds (notany #'second writes)
+                   "Of each time the list is written, whether a lock is ~
+                    held and whether the thread can be left: ~s"
+                   writes)
+            (holds (null (clim3-framebuffer::zone-entries port)))
+            (holds (null (clim3-ext:parent zone)))))
+      (clim3:destroy-port port))))

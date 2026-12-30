@@ -6817,3 +6817,19 @@
     (let ((next (cdr cell)))
       (call-original mailbox previous cell)
       (setf (cdr cell) next))))
+
+(define-planted-defect session.a-zone-that-is-rendered-is-listed-without-the-lock
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::call-with-temporary-connection)
+  (lambda (function zone port scale)
+    (let ((entry (make-instance 'clim3-framebuffer::zone-entry
+                                :port port :zone zone))
+          (clim3:*port* port))
+      (setf (clim3-framebuffer::window-scale entry) scale)
+      (push entry (clim3-framebuffer::zone-entries port))
+      (unwind-protect
+           (progn (setf (clim3-ext:parent zone) port)
+                  (funcall function))
+        (setf (clim3-framebuffer::zone-entries port)
+              (remove entry (clim3-framebuffer::zone-entries port)))
+        (setf (clim3-ext:parent zone) nil)))))

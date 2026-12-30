@@ -28,6 +28,16 @@
    ;; NIL.  If it returns :DROP, the event is dropped.
    (decode-hook :initform nil :accessor test-port-decode-hook)))
 
+;;; A function that is called before the list of the windows of a test
+;;; port is written, or NIL.
+(defvar *entries-hook* nil)
+
+(defmethod (setf clim3-framebuffer::zone-entries) :before
+    (entries (port test-port))
+  (declare (ignore entries))
+  (unless (null *entries-hook*)
+    (funcall *entries-hook*)))
+
 (define-condition native-failure (error) ())
 
 (defun test-port-windows (port)

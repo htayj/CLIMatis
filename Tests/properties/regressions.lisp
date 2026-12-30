@@ -7177,3 +7177,6 @@
 (define-regression mailbox.what-is-taken-out-refers-to-nothing.behind-a-dropped-event
   mailbox.what-is-taken-out-refers-to-nothing
   ((:push :motion 1 0) (:push :call 0 0) (:push :motion 1 1) (:pop) (:pop)))
+
+(define-regression session.a-zone-that-is-rendered-is-listed-with-the-lock.small
+  session.a-zone-that-is-rendered-is-listed-with-the-lock 3)
