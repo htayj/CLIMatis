@@ -562,7 +562,7 @@
   ((%dialog :initarg :dialog :reader dialog)
    (%field :initarg :field :reader field)))
 
-(defun set-dialog-requests (dialog field part-requests)
+(defun set-dialog-requests (dialog field part-requests &optional (notify-p t))
   (setf clim3-ext:*input-context*
 	(append part-requests
 		(list (make-instance 'dialog-request
@@ -575,7 +575,8 @@
 				    (entry-prompt (entry field)))
 			:tag nil))
 		(outer-requests dialog)))
-  (clim3-presentation::note-input-context (first clim3-ext:*input-context*)))
+  (when notify-p
+    (clim3-presentation::note-input-context (first clim3-ext:*input-context*))))
 
 ;;; The label of the field is the prompt.
 (defmethod labeled-zone ((context dialog-request))
@@ -980,22 +981,24 @@
       (multiple-value-bind (elements indices caret) (contents field)
 	(let ((known (clim3-presentation::elements reading)))
 	  (when (and (= (length elements) (length known)) (every #'eql elements known))
-	    (part-requests field (clim3-presentation::parts-at reading caret) indices)))))))
+	    (part-requests field (clim3-presentation::parts-at reading caret) indices t)))))))
 
 ;;; Even without an edit, the focus or the caret may have moved while
-;;; the inner dialog was open.  Ask for what is there now.
+;;; the inner question was open.  Ask for what is there now.
 (defun resume-dialog (dialog returned-p)
-  (when returned-p
-    (refresh dialog))
   (let* ((entry (focused-entry dialog))
 	 (field (and entry (text-entry-p entry) (control entry))))
-    (cond ((null field)
-	   (leave-fields dialog))
-	  (t
-	   (setf (last-entry dialog) entry)
-	   (if returned-p
-	       (show-contents field)
-	       (set-dialog-requests dialog field (known-part-requests field)))))))
+    (when field
+      (setf (last-entry dialog) entry))
+    (cond ((not returned-p)
+	   (set-dialog-requests dialog field (and field (known-part-requests field)) nil))
+	  ((null field) (leave-fields dialog))
+	  (t (show-contents field)))))
+
+(defmethod clim3-presentation::resume-input-context ((request dialog-request) returned-p)
+  (let ((dialog (dialog request)))
+    (when (current-dialog-p dialog)
+      (resume-dialog dialog returned-p))))
 
 ;;; Ask for the values of the fields that BODY describes.  Return a property
 ;;; list of the ids and the objects of those that have a value, in their
@@ -1039,6 +1042,8 @@
 				       initial-focus))
 		 returned-p t))
       (when (and outer (current-dialog-p outer))
+	(when returned-p
+	  (refresh outer))
 	(resume-dialog outer returned-p)))
     (if (null answer)
 	(values nil nil)

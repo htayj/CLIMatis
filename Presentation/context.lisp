@@ -60,6 +60,13 @@
 (defun requests-for-inner-one ()
   (remove-if #'clim3-ext:part-request-p clim3-ext:*input-context*))
 
+;;; A suspended request can belong to a field that no longer has the
+;;; focus.  On a non-local exit only restore the destinations, silently.
+(defgeneric resume-input-context (context returned-p))
+
+(defmethod resume-input-context (context returned-p)
+  (declare (ignore context returned-p)))
+
 (defun clim3-ext:call-with-input-context
     (thunk type &key prompt default override (history t))
   (let* ((outer (if override '() (requests-for-inner-one)))
@@ -67,15 +74,22 @@
 	 (context (make-instance 'clim3:input-context
 		    :type (clim3:ptype type) :prompt prompt
 		    :default default :history history :tag tag)))
-    (block nil
-      (multiple-value-bind (object label gesture)
-	  (catch tag
-	    (return
-	      (let ((*supply-source* nil)
-		    (clim3-ext:*input-context* (cons context outer)))
-		(note-input-context context)
-		(funcall thunk))))
-	(values object (or label (clim3:ptype-of object)) gesture)))))
+    (let ((previous (clim3-ext:current-request))
+	  (returned-p nil))
+      (unwind-protect
+	   (multiple-value-prog1
+	       (block nil
+		 (multiple-value-bind (object label gesture)
+		     (catch tag
+		       (return
+			 (let ((*supply-source* nil)
+			       (clim3-ext:*input-context* (cons context outer)))
+			   (note-input-context context)
+			   (funcall thunk))))
+		   (values object (or label (clim3:ptype-of object)) gesture)))
+	     (setf returned-p t))
+	(when previous
+	  (resume-input-context previous returned-p))))))
 
 ;;; This function is called in the dynamic extent of the innermost request
 ;;; when there is nothing to do but to wait for its answer.  A method can

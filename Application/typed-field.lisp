@@ -119,12 +119,23 @@
 	    (element-index (clim3-gadgets:caret-index field)
 			   indices))))
 
-(defun part-requests (field parts indices)
+(defun part-prompt (type)
+  (format nil "Choose ~a" (clim3-presentation:type-description type)))
+
+;;; DESCRIBE-TYPE can be a client's method.  When restoring a request
+;;; during an unwind, leave it to the first reader of the prompt.
+(defclass restored-part-request (part-request) ())
+
+(defmethod clim3:input-context-prompt ((request restored-part-request))
+  (or (call-next-method)
+      (setf (slot-value request 'clim3-presentation::%prompt)
+	    (part-prompt (clim3:input-context-type request)))))
+
+(defun part-requests (field parts indices &optional defer-p)
   (loop for (type start end) in parts
-	collect (make-instance 'part-request
+	collect (make-instance (if defer-p 'restored-part-request 'part-request)
 		  :type type
-		  :prompt (format nil "Choose ~a"
-				  (clim3-presentation:type-description type))
+		  :prompt (unless defer-p (part-prompt type))
 		  :tag nil
 		  :field field
 		  :range (cons (aref indices start) (aref indices end)))))

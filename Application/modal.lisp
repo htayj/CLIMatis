@@ -10,8 +10,15 @@
 ;;; for something itself, and then the modal zone is where the answer
 ;;; comes from.
 
+;;; Keep the help of a suspended question until the question itself is
+;;; over.  These requests are for NOTE-REQUEST-OVER, never for SUPPLY.
+(defvar *requests-behind-modal-zones* '())
+
 (defun call-with-modal-zone (thunk zone &key window title on-return)
-  (let ((window (clim3-gadgets:transient-window window))
+  (let ((*requests-behind-modal-zones*
+	  (acons (current-application) clim3-ext:*input-context*
+		 *requests-behind-modal-zones*))
+	(window (clim3-gadgets:transient-window window))
 	(layer (make-instance 'clim3-gadgets:transient-layer
 		 :press-dismisses-p nil :on-return on-return)))
     (clim3-gadgets:call-with-transient-layer

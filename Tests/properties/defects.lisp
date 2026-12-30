@@ -6837,3 +6837,37 @@
 (define-planted-defect measuring.the-length-of-remembered-words-does-not-count
     (:suite :clim3.properties.measuring :function clim3-fonts::word-size)
   (constantly 1))
+
+(define-planted-defect input-combinations.only-a-dialog-can-move-the-focus
+    (:suite :clim3.properties.input-combinations
+     :method (clim3-presentation::resume-input-context (clim3-application::dialog-request t)))
+  (lambda (request returned-p) (declare (ignore request returned-p)) nil))
+
+(define-planted-defect input-combinations.display-during-an-unwind
+    (:suite :clim3.properties.input-combinations :function clim3-application::set-dialog-requests)
+  (lambda (dialog field parts &optional notify-p)
+    (declare (ignore notify-p))
+    (call-original dialog field parts t)))
+
+(define-planted-defect input-combinations.describe-during-an-unwind
+    (:suite :clim3.properties.input-combinations :function clim3-application::part-requests)
+  (lambda (field parts indices &optional defer-p)
+    (declare (ignore defer-p))
+    (call-original field parts indices nil)))
+
+(define-planted-defect input-combinations.look-up-the-picker-too-late
+    (:suite :clim3.properties.input-combinations :function clim3-application::supply-source)
+  #'identity)
+
+(define-planted-defect input-combinations.choices-are-only-labels
+    (:suite :clim3.properties.input-combinations :function clim3-application::same-picker-type-p)
+  (lambda (a b)
+    (if (and (typep a 'clim3:member-type) (typep b 'clim3:member-type))
+        (equal (clim3:choices a) (clim3:choices b))
+        (call-original a b))))
+
+(define-planted-defect input-combinations.forget-the-suspended-help
+    (:suite :clim3.properties.input-combinations :function clim3-application::note-request-over)
+  (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
+    (let ((clim3-application::*requests-behind-modal-zones* nil))
+      (call-original window outer))))

@@ -94,8 +94,15 @@
     (labels ((same-slot-p (a b name)
 	       (if (slot-boundp a name)
 		   (and (slot-boundp b name)
-			(same (slot-value a name) (slot-value b name)))
+			;; Identical labels need not mean identical choices.
+			(if (eq name 'clim3-presentation::%choices)
+			    (same-choices-p (slot-value a name) (slot-value b name))
+			    (same (slot-value a name) (slot-value b name))))
 		   (not (slot-boundp b name))))
+	     (same-choices-p (a b)
+	       (or (eq a b)
+		   (and (plusp (decf left)) (consp a) (consp b)
+			(eql (car a) (car b)) (same-choices-p (cdr a) (cdr b)))))
 	     (same (a b)
 	       (cond ((eql a b) t)
 		     ((minusp (decf left)) nil)
@@ -178,20 +185,35 @@
 		     (picker-possible-p field))
 	    (picker-requests picker))))))
 
+;;; The callback can dismiss or replace the picker before supplying an
+;;; object.  Keep its private destination and never fall back to the
+;;; requests of the window.  SUPPLY-TO checks that it is still current.
+(defun supply-source (zone)
+  (let ((floating (inside-picker-p zone)))
+    (if floating
+	(or (first (clim3-presentation::requests-for-zone zone)) floating)
+	zone)))
+
+(defmethod clim3-presentation::requests-for-zone ((request picker-request))
+  (list request))
+
+(defmethod clim3-presentation::requests-for-zone ((zone picker-zone))
+  nil)
+
 ;;; A gadget can supply an object in its event handler or in a callback
 ;;; such as the one at the end of a drag.
 (defmethod clim3:handle-event :around ((zone clim3:zone) event)
-  (let ((clim3-presentation::*supply-source* zone))
+  (let ((clim3-presentation::*supply-source* (supply-source zone)))
     (call-next-method)))
 
 (defmethod clim3-gadgets:value-changed :around
     ((gadget clim3-gadgets:value-gadget) value)
-  (let ((clim3-presentation::*supply-source* gadget))
+  (let ((clim3-presentation::*supply-source* (supply-source gadget)))
     (call-next-method)))
 
 (defmethod clim3-gadgets:value-dragged :around
     ((gadget clim3-gadgets:value-gadget) value)
-  (let ((clim3-presentation::*supply-source* gadget))
+  (let ((clim3-presentation::*supply-source* (supply-source gadget)))
     (call-next-method)))
 
 (defmethod clim3-presentation::supply-to

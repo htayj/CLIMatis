@@ -7210,3 +7210,24 @@
 
 (define-regression measuring.remembered-words-are-limited.the-same-word
   measuring.remembered-words-are-limited ("ab" "ab" "b" "ab") 0 12 60)
+
+(define-regression input-combinations.a-question-can-move-the-focus.return
+  input-combinations.a-question-can-move-the-focus :return 7)
+(define-regression input-combinations.a-question-can-move-the-focus.throw
+  input-combinations.a-question-can-move-the-focus :throw 7)
+(define-regression input-combinations.a-dialog-preserves-the-exit.display
+  input-combinations.a-dialog-preserves-the-exit :display)
+(define-regression input-combinations.a-dialog-preserves-the-exit.describe
+  input-combinations.a-dialog-preserves-the-exit :describe)
+(define-regression input-combinations.a-detached-picker-cannot-answer.change
+  input-combinations.a-detached-picker-cannot-answer 7 nil)
+(define-regression input-combinations.a-choice-is-an-object.string
+  input-combinations.a-choice-is-an-object nil)
+(define-regression input-combinations.help-survives-a-modal-zone.other
+  input-combinations.help-survives-a-modal-zone t :dialog)
+(define-regression input-combinations.help-survives-a-modal-zone.answer
+  input-combinations.help-survives-a-modal-zone nil :accept)
+(define-regression input-combinations.help-survives-a-modal-zone.throw
+  input-combinations.help-survives-a-modal-zone t :throw)
+(define-regression input-combinations.a-picker-updates-the-object.order
+  input-combinations.a-picker-updates-the-object t)
