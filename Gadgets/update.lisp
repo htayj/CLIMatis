@@ -85,7 +85,7 @@
   '((%deck :derived) (%open-layer :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone option-label))
-  '((%item :object) (%label-string :invisible) (%index :derived)))
+  '((%item :object) (%index :derived)))
 
 ;;; Two items can be EQUAL and still not be the same, so an item can not be
 ;;; the key of its zone.

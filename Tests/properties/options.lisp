@@ -201,3 +201,88 @@
               (progn (holds (= 1 (length told)))
                      (holds (eq (first told) (if second-p (second items) (first items)))))
               (holds (null told))))))))
+
+(defclass option-capture (clim3:wrap)
+  ((%on-lost :initarg :on-lost :reader on-option-capture-lost)))
+
+(defmethod clim3:handle-event ((zone option-capture) (event clim3:capture-lost-event))
+  (funcall (on-option-capture-lost zone))
+  t)
+
+(defproperty options.capture-ends-before-the-offer-is-made
+    ((change (gen-member :shrink :empty :grow)))
+    (:suite :clim3.properties.options :cost :stateful)
+  (let* ((pane (if (eq change :grow)
+                   (clim3-gadgets:option-pane '(:a))
+                   (clim3-gadgets:option-pane '(:a :b :c) :value :c)))
+         (watcher (make-instance 'option-capture
+                    :child (clim3:brick 10 10)
+                    :on-lost (lambda ()
+                               (setf (clim3-gadgets:items pane)
+                                     (ecase change (:shrink '(:a)) (:empty nil) (:grow '(:a :b)))))))
+         (root (clim3:window (clim3:hbox* pane watcher)))
+         (opened-p nil))
+    (with-window (entry root 300 200)
+      (let ((*twin-with-menu*
+              (lambda ()
+                (setf opened-p t)
+                (if (eq change :grow)
+                    (progn (type-menu-key entry :end)
+                           (setf (clim3-gadgets:items pane) '(:a))
+                           (type-menu-key entry :return))
+                    (type-menu-key entry :escape)))))
+        (clim3:focus pane)
+        (clim3-ext:capture-pointer (clim3-framebuffer:port entry) watcher watcher)
+        (type-menu-key entry :space))
+      (holds (eq opened-p (not (eq change :empty))))
+      (holds (null (clim3-gadgets:value pane))))))
+
+(defproperty options.an-empty-offer-never-stands
+    ((empty-p (gen-boolean)))
+    (:suite :clim3.properties.options)
+  (let* ((items (unless empty-p '(:a :b)))
+         (pane (clim3-gadgets:option-pane items))
+         (root (clim3:window pane))
+         (layer (make-instance 'clim3-gadgets::option-layer
+                  :window root :pane pane :offered-items items)))
+    (holds (not (clim3-gadgets::offer-stands-p layer)))))
+
+(defproperty options.the-panel-and-the-pane-agree
+    ((when-changed (gen-member :before :during)))
+    (:suite :clim3.properties.options :cost :stateful)
+  (let* ((label "Alice")
+         (pane (clim3-gadgets:option-pane '(:a) :label (lambda (item) (declare (ignore item)) label)))
+         (holder (clim3:wrap pane)) (root (clim3:window holder)) (stayed-p nil))
+    (with-window (entry root 300 200)
+      (when (eq when-changed :before)
+        (setf label "Alicia"
+              (clim3-gadgets:items pane) '(:a)))
+      (let ((*twin-with-menu*
+              (lambda ()
+                (when (eq when-changed :during)
+                  (clim3:update holder (clim3-gadgets:option-pane '(:a) :label (constantly "Alicia"))))
+                (clim3-framebuffer:update-entry entry)
+                (handle-posted-events (clim3-framebuffer:port entry))
+                (setf stayed-p (not (null (open-panels entry))))
+                (type-menu-key entry :escape))))
+        (clim3:focus pane)
+        (type-menu-key entry :space))
+      (holds (eq stayed-p (eq when-changed :before))))))
+
+(defproperty options.the-label-stays-with-the-captured-pane
+    ((capture-p (gen-boolean)))
+    (:suite :clim3.properties.options :cost :stateful)
+  (flet ((describe-pane (label)
+           (make-instance 'option-capture :on-lost (constantly nil)
+             :child (clim3-gadgets:option-pane '(:a) :label (constantly label)))))
+    (let* ((watcher (describe-pane "one")) (pane (clim3:child watcher))
+           (holder (clim3:wrap watcher)) (root (clim3:window holder)))
+      (with-window (entry root 300 200)
+        (let ((port (clim3-framebuffer:port entry)))
+          (when capture-p (clim3-ext:capture-pointer port watcher watcher))
+          (unwind-protect
+               (progn
+                 (clim3:update holder (describe-pane "two"))
+                 (let ((zone (aref (clim3-gadgets::item-zones pane) 0)))
+                   (holds (string= (clim3-gadgets::label-string zone) (clim3-text::text-in-zone zone)))))
+            (clim3:release-capture port)))))))

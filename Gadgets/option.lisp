@@ -134,16 +134,18 @@
 ;;; The menu.
 
 (defun option-items (pane)
-  (loop for item in (items pane)
+  (loop for zone across (item-zones pane)
 	for index from 0
-	collect (make-menu-item (funcall (label-function pane) item)
+	;; Only a zone needs a new instance for the menu.
+	collect (make-menu-item (or (label-string zone)
+				    (funcall (label-function pane) (item zone)))
 				:value index)))
 
 ;;; The menu is closed when what it offers is not there any more.  A change
 ;;; that leaves the labels in the same order does not disturb the user.
 (defclass option-layer (menu-layer)
   ((%pane :initarg :pane :reader pane)
-   (%offered-items :initarg :offered-items :reader offered-items)
+   (%offered-items :initform '() :initarg :offered-items :accessor offered-items)
    (%offer :initform '() :accessor offer)
    ;; The layer is already detached when RUN-MENU returns.
    (%window :initarg :window :reader offer-window)
@@ -154,7 +156,8 @@
 	 (items (items pane))
 	 (offered (offered-items layer)))
     (and (eq (clim3-ext:root-zone pane) (offer-window layer))
-	 (= (length items) (length offered))
+	 (not (null offered))
+	 (= (length items) (length offered) (length (offer layer)))
 	 ;; Like labels can stand for different objects.  The user chooses
 	 ;; a row of the current pane, not the old object behind that row.
 	 (loop for zone across (item-zones pane)
@@ -177,16 +180,17 @@
 ;;; open.
 (defun choose-option (pane)
   (let* ((window (transient-window pane))
-	 (layer (make-instance 'option-layer
-		  :window window :pane pane :offered-items (items pane)))
-	 (selected (selected-index pane)))
+	 (layer (make-instance 'option-layer :window window :pane pane)))
     (multiple-value-bind (index chosen-p)
 	(unwind-protect
 	     (run-menu window layer
 		       (lambda (layer)
+			 ;; Releasing capture can change the pane's items.
+			 (when (null (items pane)) (dismiss layer))
 			 (setf (open-layer pane) layer
-			       (offer layer) (option-items pane))
-			 (let ((panel (open-panel layer (offer layer)
+			       (offered-items layer) (items pane))
+			 (let ((selected (selected-index pane))
+			       (panel (open-panel layer (setf (offer layer) (option-items pane))
 						  :anchor pane :side :below)))
 			   (unless (null selected)
 			     (clim3-ext:ensure-layout-valid panel)

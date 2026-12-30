@@ -393,3 +393,22 @@
                                        (5am:is (equal "1" (offered-value 'number)))
                                        (clim3:finish-dialog))))))
     (5am:is (equal '(asked-form (evaluated 1) clim3:?) (first result)))))
+
+(clim3:define-command asked-color
+    ((a integer) (b (member :choices ("red" "blue") :test equal)
+                    :default (copy-seq (if (oddp a) "red" "blue"))))
+  (record-call 'asked-color a b))
+
+(defproperty command-dialogs.a-choice-offers-the-item-itself
+    ((number (gen-integer-in 1 9)))
+    (:suite :clim3.properties.command-dialogs :cost :stateful)
+  (let ((*asked-table* (clim3:make-command-table :commands '(asked-color))) (item nil))
+    (flet ((choose ()
+             (let* ((entry (clim3-application::find-dialog-entry (current-dialog) 'b))
+                    (choices (clim3:choices (clim3-application::entry-type entry))))
+               (setf item (if (oddp number) (first choices) (second choices)))
+               (holds (eq item (offered-value 'b))))
+             (clim3:finish-dialog)))
+      (let ((result (ask-for-line (format nil "asked-color ~D" number) (list #'choose))))
+        (holds item)
+        (holds (eq item (third (call-of-action (first result)))))))))

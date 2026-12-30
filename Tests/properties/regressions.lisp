@@ -7325,3 +7325,56 @@
 
 (define-regression dialogs.a-replaced-control-cannot-change-the-selection.radio
   dialogs.a-replaced-control-cannot-change-the-selection :radio)
+
+(define-regression dialogs.wrapped-choices-are-current.sequence
+  dialogs.wrapped-choices-are-current :sequence)
+(define-regression dialogs.wrapped-choices-are-current.satisfying
+  dialogs.wrapped-choices-are-current :satisfying)
+(define-regression dialogs.an-unchanged-choice-needs-no-new-reading.other-field
+  dialogs.an-unchanged-choice-needs-no-new-reading 2)
+(define-regression dialogs.a-subset-follows-the-rows.order
+  dialogs.a-subset-follows-the-rows :check :order)
+(define-regression dialogs.a-subset-follows-the-rows.test
+  dialogs.a-subset-follows-the-rows :list :test)
+(define-regression dialogs.a-subset-follows-the-rows.default
+  dialogs.a-subset-follows-the-rows :list :default)
+(define-regression dialogs.a-subset-follows-the-rows.text
+  dialogs.a-subset-follows-the-rows :check :text)
+(define-regression dialogs.a-choice-in-text-is-an-item.default
+  dialogs.a-choice-in-text-is-an-item :default)
+(define-regression dialogs.a-choice-in-text-is-an-item.supply
+  dialogs.a-choice-in-text-is-an-item :supply)
+(define-regression dialogs.a-choice-in-text-is-an-item.style
+  dialogs.a-choice-in-text-is-an-item :style)
+(define-regression dialogs.an-unshowable-choice-is-not-silently-dropped.extra
+  dialogs.an-unshowable-choice-is-not-silently-dropped :radio)
+(define-regression options.capture-ends-before-the-offer-is-made.shrink
+  options.capture-ends-before-the-offer-is-made :shrink)
+(define-regression options.capture-ends-before-the-offer-is-made.grow
+  options.capture-ends-before-the-offer-is-made :grow)
+(define-regression options.capture-ends-before-the-offer-is-made.empty
+  options.capture-ends-before-the-offer-is-made :empty)
+(define-regression options.an-empty-offer-never-stands.no-items
+  options.an-empty-offer-never-stands t)
+(define-regression options.the-panel-and-the-pane-agree.before
+  options.the-panel-and-the-pane-agree :before)
+(define-regression options.the-panel-and-the-pane-agree.during
+  options.the-panel-and-the-pane-agree :during)
+(define-regression options.the-label-stays-with-the-captured-pane.held
+  options.the-label-stays-with-the-captured-pane t)
+(define-regression command-dialogs.a-choice-offers-the-item-itself.red
+  command-dialogs.a-choice-offers-the-item-itself 1)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.radio
+  dialogs.reading-a-selection-before-its-field-settles :radio nil)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.option
+  dialogs.reading-a-selection-before-its-field-settles :option nil)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.list
+  dialogs.reading-a-selection-before-its-field-settles :list nil)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.check
+  dialogs.reading-a-selection-before-its-field-settles :check t)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.several
+  dialogs.reading-a-selection-before-its-field-settles :list t)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.text
+  dialogs.reading-a-selection-before-its-field-settles :text nil)
+(define-regression dialogs.a-subset-keeps-the-order-of-the-text.twice
+  dialogs.a-subset-keeps-the-order-of-the-text t)
