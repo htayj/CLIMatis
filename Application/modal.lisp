@@ -10,16 +10,32 @@
 ;;; for something itself, and then the modal zone is where the answer
 ;;; comes from.
 
+;;; These typeouts belong to a suspended question.  When a question in
+;;; the modal zone ends, only its own help should go away.
+(defvar *typeouts-behind-modal-zones* '())
+
 (defun call-with-modal-zone (thunk zone &key window title on-return)
-  (let ((window (clim3-gadgets:transient-window window))
+  (let ((*typeouts-behind-modal-zones*
+	  (if (and clim3:*port* (some #'argument-context-p clim3-ext:*input-context*))
+	      (append (shown-typeouts clim3:*port*) *typeouts-behind-modal-zones*)
+	      *typeouts-behind-modal-zones*))
+	(previous (clim3-ext:current-request))
+	(returned-p nil)
+	(window (clim3-gadgets:transient-window window))
 	(layer (make-instance 'clim3-gadgets:transient-layer
 		 :press-dismisses-p nil :on-return on-return)))
-    (clim3-gadgets:call-with-transient-layer
-     (clim3-ext:parent window) window layer
-     (lambda ()
-       (clim3-gadgets:show-transient-zone
-	layer (if (null title) zone (titled-zone title zone)) :side :center)
-       (funcall thunk)))))
+    (unwind-protect
+	 (multiple-value-prog1
+	     (clim3-gadgets:call-with-transient-layer
+	      (clim3-ext:parent window) window layer
+	      (lambda ()
+		(clim3-gadgets:show-transient-zone
+		 layer (if (null title) zone (titled-zone title zone)) :side :center)
+		(funcall thunk)))
+	   (setf returned-p t))
+      ;; A non-local exit skips the display that follows layer removal.
+      (when (and previous (not returned-p))
+	(clim3-presentation::resume-input-context previous nil)))))
 
 ;;; A column is a VBOX that wants to be as wide as the widest one of its
 ;;; children.  The buttons below a message do not make it narrower.

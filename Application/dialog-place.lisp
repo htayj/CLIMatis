@@ -168,6 +168,11 @@
 	   (place-if-lost question)
 	   (funcall thunk))
       (pop *questions*)
-      (remove-dialog question place)
-      (arrange-typeins)
-      (give-focus-back question))))
+      ;; Let ACCEPT-VALUES resume an outer dialog.  Giving its field
+      ;; the focus here must not run the parser during an unwind.
+      (let ((clim3-ext:*input-context*
+	      (unless (typep (clim3-ext:current-request) 'dialog-request)
+		clim3-ext:*input-context*)))
+	(remove-dialog question place)
+	(arrange-typeins)
+	(give-focus-back question)))))
