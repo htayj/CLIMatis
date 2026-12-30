@@ -4,6 +4,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 unset WAYLAND_SOCKET DISPLAY WAYLAND_DISPLAY SWAYSOCK
 export SDL_VIDEO_DRIVER=wayland
-output=$(scripts/headless nix develop .#ccl -c timeout -k 3 60 ccl -n -b -l scripts/check-sdl-ccl.lisp)
+run_window() {
+  scripts/headless nix develop .#ccl -c timeout -k 3 60 ccl -n -b -l scripts/check-sdl-ccl.lisp
+}
+unset CLIM3_TEST_QUIT_THREAD
+output=$(run_window)
 printf '%s\n' "$output"
 grep -q '^SDL-CCL-OK:' <<< "$output"
+status=0
+export CLIM3_TEST_QUIT_THREAD=1
+output=$(run_window) || status=$?
+printf '%s\n' "$output"
+[ "$status" = 4 ]
+grep -q '^SDL-CCL-QUIT:' <<< "$output"
+if grep -q '^UNEXPECTED-CONNECTION-LOSS' <<< "$output"; then exit 1; fi

@@ -728,9 +728,12 @@
 		   (native-window-alive-p native) nil))
     (loop for (nil . promise) in commands
 	  do (fulfill-with-loss promise))
-    (loop for native in windows
-	  do (mailbox-push (native-window-mailbox native)
-			   (list :lost (native-window-entry native))))
+    ;; A still-running event loop must not treat process exit as a lost
+    ;; connection and return, possibly replacing the requested exit status.
+    (unless (driver-stop-p driver)
+      (loop for native in windows
+	    do (mailbox-push (native-window-mailbox native)
+			     (list :lost (native-window-entry native)))))
     (unless *broken-p*
       (loop for native in windows
 	    do (abandon-output (native-window-output native))))))
