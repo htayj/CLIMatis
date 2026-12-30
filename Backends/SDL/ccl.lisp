@@ -35,7 +35,3 @@
                (return (end-of-thread thread (/ (- end (get-internal-real-time))
                                                 internal-time-units-per-second)))
           do (sleep 1/100))))
-
-;;; Until CLIM3-RUNTIME provides ON-EXIT.
-(defun on-exit (function)
-  (pushnew function ccl:*lisp-cleanup-functions*))

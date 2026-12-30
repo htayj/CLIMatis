@@ -1605,6 +1605,11 @@ return all events, oldest first."
 ;;; exit of C, which needs locks that the driver may have at that time. Another
 ;;; Lisp process is told to end, as when a user logs out.
 
+(5am:def-test sdl.font-programs-stop-before-the-driver (:suite :clim3.properties.sdl)
+  ;; The last hook may abort the process instead of returning.
+  (5am:is (< (position 'clim3-fonts::stop-questions sb-ext:*exit-hooks*)
+             (position 'clim3-sdl::stop-driver-at-exit sb-ext:*exit-hooks*))))
+
 (defun lisp-ends-p (form ready &optional (seconds 8))
   "Have another Lisp process evaluate FORM, send it SIGTERM as soon as it prints
 READY, and return true if it then ends within SECONDS, and what it printed."

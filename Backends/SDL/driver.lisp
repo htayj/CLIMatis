@@ -927,7 +927,8 @@
 		 (wake driver))))
 	(stop-at-exit (driver-thread driver) (driver-lock driver) #'stop *exit-timeout*)))))
 
-(on-exit 'stop-driver-at-exit)
+#+sbcl (on-exit 'stop-driver-at-exit)
+#+ccl (clim3-runtime:on-exit 'stop-driver-at-exit)
 
 (defun driver-statistics ()
   (if (null *driver*)
