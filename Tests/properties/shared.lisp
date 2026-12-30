@@ -148,3 +148,29 @@
         always (or (not (typep parent 'clim3-ext:scroll-mixin))
                    (and (<= 0 hpos (- (clim3:width parent) width))
                         (<= 0 vpos (- (clim3:height parent) height))))))
+
+(defun requests (types)
+  (loop for type in types
+        collect (make-instance 'clim3:input-context :type (clim3:ptype type)
+                                                    :tag :accept)))
+
+(defvar *highlighted*)
+
+(defclass highlight-recorder (clim3:wrap) ())
+
+(defclass gem-area (highlight-recorder clim3:presentation) ())
+
+(defclass action-area (highlight-recorder clim3:action) ())
+
+(defmethod clim3:action ((zone action-area))
+  (list (clim3:command-name zone)))
+
+(defmethod clim3:highlight ((zone highlight-recorder))
+  (when (member zone *highlighted*)
+    (error "~S was highlighted twice." zone))
+  (push zone *highlighted*))
+
+(defmethod clim3:unhighlight ((zone highlight-recorder))
+  (unless (member zone *highlighted*)
+    (error "~S was not highlighted." zone))
+  (setf *highlighted* (remove zone *highlighted*)))
