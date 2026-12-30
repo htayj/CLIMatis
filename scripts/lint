@@ -41,7 +41,11 @@ awk 'FILENAME == ARGV[1] { if ($0 !~ /^#/) native[$0] = 1; next }
 # The regression loader skips unloaded properties. Compare actual registrations
 # in fresh images, including the names of pins and ordinary FiveAM tests.
 if [ "$all" = yes ]; then
-  mapfile -t suites < <(awk '/^    [a-z0-9|-]+\)$/ { sub(/\)$/, ""); gsub(/\|/, "\n"); print $0 }' scripts/properties | awk 'NF {print $1}')
+  mapfile -t suites < <(awk '
+    /case .*CLIM3_PROPERTY_SUITE/ { listing = 1 }
+    /esac/ { listing = 0 }
+    listing && /\)$/ { sub(/\)$/, ""); gsub(/\|/, "\n", $1); print $1 }
+  ' scripts/properties)
   [ "${#suites[@]}" -gt 0 ] || { echo 'No headless suites found' >&2; exit 1; }
   names=(sbcl --noinform --no-sysinit --no-userinit --script scripts/property-names.lisp)
   unset CLIM3_HEADLESS_SUITES
