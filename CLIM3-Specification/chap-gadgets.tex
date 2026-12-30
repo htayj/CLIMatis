@@ -514,8 +514,11 @@ returns to the pane.  Only then does the choice change the value, and
 only if the pane is still active.
 
 Removing the pane from its window or changing the items dismisses the
-menu without a choice.  If the new items match the old ones in order
-according to \code{test}, the menu stays open with its original labels.
+menu without a choice.  If the new items have the same string labels in
+the same order, the menu stays open and chooses from the new items.
+When the labels of an option pane are zones rather than strings, the
+pane compares the items in order by its own test, not the zones, to
+decide whether an open menu still offers the same choices.
 
 \subsection{Slider}
 
