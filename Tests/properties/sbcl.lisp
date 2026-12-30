@@ -113,3 +113,39 @@ so on a line and ends, instead of waiting for a terminal that it never gets."
                    (sb-thread:abort-thread))
                   ((not (null outer))
                    (funcall outer condition hook)))))))
+
+(defun make-program-executable (namestring)
+  (sb-posix:chmod namestring #o700))
+
+(defun process-number-alive-p (process-number)
+  (handler-case (progn (sb-posix:kill process-number 0) t)
+    (sb-posix:syscall-error () nil)))
+
+(defun kill-process-number (process-number)
+  (ignore-errors (sb-posix:kill process-number 9)))
+
+(defun kill-only-program (process)
+  (when (sb-ext:process-alive-p process)
+    (ignore-errors (sb-ext:process-kill process 9))
+    nil))
+
+(defun other-lisp-command (forms)
+  (list* (namestring sb-ext:*runtime-pathname*)
+         "--noinform" "--no-sysinit" "--no-userinit" "--non-interactive"
+         (loop for form in forms append (list "--eval" form))))
+
+(defun exit-lisp-form ()
+  "(sb-ext:exit)")
+
+(defun save-lisp-form (core body-form)
+  (format nil "(sb-ext:save-lisp-and-die ~S :toplevel (lambda () ~A (sb-ext:exit)))"
+          (namestring core) body-form))
+
+(defun saved-lisp-command (core)
+  (list (namestring sb-ext:*runtime-pathname*) "--core" (namestring core) "--noinform"))
+
+(defun missing-character-library-environment ()
+  nil)
+
+(defun registered-on-restart-p (function)
+  (not (null (member function sb-ext:*init-hooks*))))

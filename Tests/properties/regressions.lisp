@@ -7210,3 +7210,27 @@
 
 (define-regression measuring.remembered-words-are-limited.the-same-word
   measuring.remembered-words-are-limited ("ab" "ab" "b" "ab") 0 12 60)
+
+(define-regression fallback.questions-end-cleanly.answers
+  fallback.questions-end-cleanly :answers nil)
+
+(define-regression fallback.questions-end-cleanly.hangs
+  fallback.questions-end-cleanly :hangs nil)
+
+(define-regression fallback.questions-end-cleanly.child-hangs
+  fallback.questions-end-cleanly :child-hangs nil)
+
+(define-regression fallback.questions-end-cleanly.endless
+  fallback.questions-end-cleanly :endless nil)
+
+(define-regression fallback.questions-end-cleanly.missing
+  fallback.questions-end-cleanly :missing nil)
+
+(define-regression fallback.questions-end-cleanly.forgotten-at-once
+  fallback.questions-end-cleanly :child-hangs 0)
+
+(define-regression fallback.questions-end-cleanly.endless-forgotten-at-once
+  fallback.questions-end-cleanly :endless 0)
+
+(define-regression fallback.questions-end-cleanly.forgotten-while-running
+  fallback.questions-end-cleanly :child-hangs 10)

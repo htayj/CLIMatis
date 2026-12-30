@@ -125,3 +125,49 @@
 (defmacro with-debugger-entry-hook ((function) &body body)
   `(let ((sb-ext:*invoke-debugger-hook* ,function))
      ,@body))
+
+;;; Call FUNCTION before an image is saved.
+(defun on-save (function)
+  (pushnew function sb-ext:*save-hooks*))
+
+;;; Call FUNCTION when Lisp exits normally.
+(defun on-exit (function)
+  (pushnew function sb-ext:*exit-hooks*))
+
+;;; Start PROGRAM, searched for in PATH, in a process group of its own with
+;;; ARGUMENTS, no input, no error output, and an output that READ-OCTETS
+;;; reads from PROGRAM-OUTPUT.
+(defun start-program (program arguments)
+  (sb-ext:run-program program arguments
+		      :search t :wait nil :input nil :error nil
+		      :output :stream))
+
+(defun program-output (process)
+  (sb-ext:process-output process))
+
+;;; Fill BUFFER, a simple array of (UNSIGNED-BYTE 8), from OUTPUT until
+;;; BUFFER is full or end of file is reached, and return the number of
+;;; octets read.  Signal an error if SECONDS, a positive real number,
+;;; elapses first.
+(defun read-octets (buffer output seconds)
+  (sb-sys:with-deadline (:seconds seconds)
+    (read-sequence buffer output)))
+
+;;; End PROCESS and its process group at once if it is still running, so
+;;; that a thread waiting in READ-OCTETS sees the end of its output.
+(defun kill-program (process)
+  (when (sb-ext:process-alive-p process)
+    ;; What the program has started must not remain either.
+    ;; mallet:disable no-ignore-errors -- the process can have ended
+    (ignore-errors (sb-ext:process-kill process 9 :process-group))
+    (ignore-errors (sb-ext:process-kill process 9))
+    ;; mallet:enable no-ignore-errors
+    nil))
+
+;;; End PROCESS and its process group if it is still running, wait until it
+;;; has been reaped, and close PROGRAM-OUTPUT.
+(defun end-program (process)
+  (when (sb-ext:process-alive-p process)
+    (kill-program process)
+    (sb-ext:process-wait process))
+  (close (sb-ext:process-output process) :abort t))

@@ -34,7 +34,7 @@
 
 (5am:def-test fallback.replacing-a-font-file (:suite :clim3.properties.fallback)
   (with-fonts ()
-    (let ((clim3-fonts::*font-loaders* (make-hash-table :test #'equal :synchronized t))
+    (let ((clim3-fonts::*font-loaders* (clim3-runtime:make-shared-table #'equal))
           (clim3-fonts::*font-generation* 0)
           (style (clim3:make-text-style "Replacement" :roman 12)))
       (uiop:with-temporary-file (:pathname file :type "ttf")
@@ -169,12 +169,12 @@ fonts in the order of the list. The other registered families are the last resor
   (alexandria:with-gensyms (calls)
     `(let ((,calls 0))
        (flet ((,count () ,calls))
-         (sb-int:encapsulate ',function 'counting-calls
-                             (lambda (function &rest arguments)
-                               (incf ,calls)
-                               (apply function arguments)))
+         (wrap-function ',function 'counting-calls
+                        (lambda (function &rest arguments)
+                          (incf ,calls)
+                          (apply function arguments)))
          (unwind-protect (progn ,@body)
-           (sb-int:unencapsulate ',function 'counting-calls))))))
+           (unwrap-function ',function 'counting-calls))))))
 
 (defproperty fallback.looked-for-once
     ((text (gen-mixed-text)) (sizes (list (gen-integer-in 6 9) :min-length 1 :max-length 4)))
@@ -226,13 +226,12 @@ function that returns the numbers of the processes that did so."
     (uiop:with-temporary-file (:pathname pathname :stream stream)
       (format stream "#!/bin/sh~%LOG=~A~%echo $$ >> $LOG~%~A~%" (namestring log) commands)
       :close-stream
-      (sb-posix:chmod (namestring pathname) #o700)
+      (make-program-executable (namestring pathname))
       (funcall function (namestring pathname)
                (lambda () (mapcar #'parse-integer (uiop:read-file-lines log)))))))
 
 (defun alive-p (process-number)
-  (handler-case (progn (sb-posix:kill process-number 0) t)
-    (sb-posix:syscall-error () nil)))
+  (process-number-alive-p process-number))
 
 (defun call-with-font-programs (function match-program &key (list-program "/no/such/program")
                                                          (short-wait 1) (long-wait 60))
@@ -314,9 +313,9 @@ or remains."
    (lambda (program processes)
      (call-with-font-programs
       (lambda ()
-        (let ((before (sb-ext:get-bytes-consed)))
+        (let ((before (allocated-bytes)))
           (holds (null (clim3-fonts::ask-fontconfig (list program) t)))
-          (holds (< (- (sb-ext:get-bytes-consed) before) (expt 2 26)))
+          (holds (< (- (allocated-bytes) before) (expt 2 26)))
           (holds (notany #'alive-p (funcall processes)))))
       program :short-wait 20 :long-wait 20))
    commands))
@@ -335,6 +334,70 @@ or remains."
           (holds (every (lambda (line) (string= line name)) lines))))
       program :short-wait 20 :long-wait 20))
    (format nil "yes '~A' | head -n ~D" name count)))
+
+(defun fontconfig-threads ()
+  (remove-if-not (lambda (thread)
+                   (and (bt:thread-alive-p thread)
+                        (let ((name (bt:thread-name thread)))
+                          (or (equal name "Fontconfig")
+                              (eql 0 (search "Monitor thread for external process" name))))))
+                 (bt:all-threads)))
+
+(defproperty fallback.questions-end-cleanly
+    ((kind (gen-member :answers :hangs :child-hangs :endless :missing))
+     (when-forgotten (gen-member nil 0 1 10)))
+    (:suite :clim3.properties.fallback :cost :window)
+  "A program that answers, hangs, starts a child and hangs, writes without end,
+or is missing leaves neither a running or unreaped process nor a thread, also
+when the questions are forgotten right away; without Fontconfig the registered
+families still work."
+  (with-font-octets (font (first *test-fonts*))
+    (let ((expected-known (with-fonts () (mixed-look "Wave" (aref *text-styles* 0)))))
+      (flet ((check (program processes)
+               (unwind-protect
+                    (call-with-font-programs
+                     (lambda ()
+                       (let ((start (get-internal-real-time))
+                             (style (aref *text-styles* 0)))
+                         (if (null when-forgotten)
+                             (progn
+                               (if (eq kind :answers)
+                                   (holds (not (missing-glyph-p style #x6f22)))
+                                   (progn
+                                     (holds (missing-glyph-p style #x4e8c))
+                                     (holds (equalp expected-known
+                                                    (mixed-look "Wave" style)))))
+                               (holds (< (seconds-since start) 10))
+                               (holds (wait-for-all-answers 10))
+                               (clim3-fonts::forget-questions))
+                             (let ((late-calls 0))
+                               (let ((clim3-fonts:*late-answer-functions*
+                                       (cons (lambda () (incf late-calls))
+                                             clim3-fonts:*late-answer-functions*))
+                                     (clim3-fonts::*short-wait* 0))
+                                 (clim3-fonts::ask-fontconfig (list program) nil)
+                                 (when (plusp when-forgotten)
+                                   (sleep (/ when-forgotten 10000)))
+                                 (clim3-fonts::forget-questions))
+                               (when (member kind '(:hangs :child-hangs))
+                                 (holds (zerop late-calls)))
+                               (holds (< (seconds-since start) 10))))
+                         (holds (null (fontconfig-threads)))
+                         (holds (notany #'alive-p (funcall processes)))))
+                     program :short-wait (if (eq kind :answers) 5 1/5) :long-wait 3/5)
+                 (mapc #'kill-process-number (funcall processes)))))
+        (if (eq kind :missing)
+            (check "/no/such/program" (constantly '()))
+            (call-with-program
+             #'check
+             (ecase kind
+               (:answers
+                (format nil "echo '~A|0|TrueType|True|False|~(~{~X~^ ~}~)'"
+                        (namestring font)
+                        (sort (mapcar #'first *foreign-glyphs*) #'<)))
+               (:hangs "sleep 20")
+               (:child-hangs (format nil "sleep 20 &~%echo $! >> $LOG~%wait"))
+               (:endless "yes x"))))))))
 
 ;;; Answers that come late
 
@@ -403,7 +466,9 @@ window is then what it would have been if the answer had been there."
              (sleep (+ answer 1/10))
              (when (eq meanwhile :update)
                (clim3-framebuffer:update-entry entry)))
-           (let ((first-look (copy-pixels entry)) (looked (seconds-since start)))
+           (let ((first-look (alexandria:copy-array
+                              (clim3-framebuffer:pixel-array entry)))
+                 (looked (seconds-since start)))
              (classify (list meanwhile (if (< looked answer) :before :after)))
              (if (< looked answer)
                  (loop while (equalp first-look (shown-pixels entry))
@@ -454,19 +519,48 @@ have failed before."
 
 ;;; Lisp ends, or is saved, while a program is running.
 
+(defun run-limited-command (command &key (seconds 60))
+  "Run COMMAND in a process group of its own with standard input on /dev/null
+and error output merged into standard output, return what it wrote within
+SECONDS, and always end and reap its whole process group."
+  (let ((process nil))
+    (unwind-protect
+         (progn
+           (clim3-runtime:without-leaving
+             (setf process
+                   (clim3-runtime:start-program
+                    "/bin/sh" (list* "-c" "exec \"$@\" 2>&1" "sh" command))))
+           (let ((end (+ (get-internal-real-time)
+                         (round (* seconds internal-time-units-per-second))))
+                 (stream (clim3-runtime:program-output process))
+                 (total 0))
+             (loop for left = (/ (- end (get-internal-real-time))
+                                 internal-time-units-per-second)
+                   for buffer = (make-array 65536 :element-type '(unsigned-byte 8))
+                   for count = (if (plusp left)
+                                   (clim3-runtime:read-octets buffer stream left)
+                                   (error "The program ~S did not end within ~A s."
+                                          command seconds))
+                   collect (subseq buffer 0 count) into buffers
+                   do (incf total count)
+                   until (< count (length buffer))
+                   finally (return (clim3-fonts::decode-utf-8
+                                    (clim3-fonts::join-buffers buffers total))))))
+      (clim3-runtime:without-deadline
+        (unless (null process)
+          (clim3-runtime:end-program process))))))
+
 (defun other-lisp-output (&rest forms)
   "Have another Lisp process evaluate FORMS, and return what it printed."
-  (uiop:run-program
-   (list* sb-ext:*runtime-pathname* "--noinform" "--no-sysinit" "--no-userinit"
-          "--non-interactive" "--eval" "(require :asdf)"
-          (loop for form
-                  in (list* (format nil "(asdf:initialize-source-registry '(:source-registry (:tree ~S) :inherit-configuration))"
-                                    (namestring (asdf:system-relative-pathname
-                                                 "clim3-properties" "../../")))
-                            "(let ((*standard-output* (make-broadcast-stream)) (*error-output* (make-broadcast-stream))) (handler-bind ((warning #'muffle-warning)) (asdf:load-system \"clim3-framebuffer\")))"
-                            forms)
-                append (list "--eval" form)))
-   :output :string :error-output :output :ignore-error-status t))
+  (run-limited-command
+   (other-lisp-command
+    (list* "(require :asdf)"
+           (format nil "(asdf:initialize-source-registry '(:source-registry (:tree ~S) :inherit-configuration))"
+                   (namestring (asdf:system-relative-pathname
+                                "clim3-properties" "../../")))
+           "(let ((*standard-output* (make-broadcast-stream)) (*error-output* (make-broadcast-stream))) (handler-bind ((warning #'muffle-warning)) (asdf:load-system \"clim3-framebuffer\")))"
+           forms))
+   :seconds 120))
 
 (defun ask-in-other-lisp (program)
   "Forms that show a character for which PROGRAM is asked."
@@ -477,33 +571,46 @@ have failed before."
 (5am:def-test fallback.no-program-outlives-lisp (:suite :clim3.properties.fallback)
   (call-with-program
    (lambda (program processes)
-     (let* ((start (get-internal-real-time)) ; mallet:suppress needless-let* -- the order matters
-            (output (apply #'other-lisp-output
-                           (append (ask-in-other-lisp program) (list "(sb-ext:exit)")))))
-       (5am:is (search ":WIDTH" output) "~A" output)
-       (5am:is (< (seconds-since start) 25))
-       (5am:is (= 2 (length (funcall processes))))
-       (5am:is (notany #'alive-p (funcall processes)))))
+     (unwind-protect
+          (let* ((start (get-internal-real-time)) ; mallet:suppress needless-let* -- the order matters
+                 (output (apply #'other-lisp-output
+                                (append (ask-in-other-lisp program)
+                                        (list (exit-lisp-form))))))
+            (5am:is (search ":WIDTH" output) "~A" output)
+            (5am:is (< (seconds-since start) 25))
+            (5am:is (= 2 (length (funcall processes))))
+            (5am:is (notany #'alive-p (funcall processes))))
+       (mapc #'kill-process-number (funcall processes))))
    (format nil "sleep 40 &~%echo $! >> $LOG~%wait")))
 
 (5am:def-test fallback.image-can-be-saved-meanwhile (:suite :clim3.properties.fallback)
   (call-with-late-font
    (lambda (processes)
-     (uiop:with-temporary-file (:pathname core :type "core")
-       (let ((output (apply #'other-lisp-output
-                            (append (ask-in-other-lisp clim3-fonts::*match-program*)
-                                    (list (format nil "(sb-ext:save-lisp-and-die ~S :toplevel (lambda () (setf clim3-fonts::*short-wait* 30) (show) (sb-ext:exit)))"
-                                                  (namestring core)))))))
-         (5am:is (search ":WIDTH" output) "~A" output)
-         (5am:is (not (search "(:WIDTH 100)" output)) "~A" output)
-         (5am:is (= 1 (length (funcall processes))))
-         (5am:is (notany #'alive-p (funcall processes)))
-         (let ((output (uiop:run-program (list sb-ext:*runtime-pathname* "--core"
-                                               (namestring core) "--noinform")
-                                         :output :string :error-output :output
-                                         :ignore-error-status t)))
-           (5am:is (search "(:WIDTH 100)" output) "~A" output)
-           (5am:is (= 2 (length (funcall processes))))))))
+     (unwind-protect
+          (uiop:with-temporary-file (:pathname core :type "core")
+            (let ((output (apply #'other-lisp-output
+                                 (append (ask-in-other-lisp clim3-fonts::*match-program*)
+                                         (list "(defvar *restarted-category* nil)"
+                                               "(clim3-runtime:on-restart (lambda () (setf *restarted-category* (clim3-characters:general-category (code-char #x6f22)))))"
+                                               (save-lisp-form
+                                                core
+                                                "(print (list :category *restarted-category*)) (setf clim3-fonts::*short-wait* 30) (show)"))))))
+              (5am:is (search ":WIDTH" output) "~A" output)
+              (5am:is (not (search "(:WIDTH 100)" output)) "~A" output)
+              (5am:is (= 1 (length (funcall processes))))
+              (5am:is (notany #'alive-p (funcall processes)))
+              (let ((output (run-limited-command (saved-lisp-command core) :seconds 30)))
+                (5am:is (search "(:CATEGORY :LO)" output) "~A" output)
+                (5am:is (search "(:WIDTH 100)" output) "~A" output)
+                (5am:is (= 2 (length (funcall processes)))))
+              (let ((environment (missing-character-library-environment)))
+                (unless (null environment)
+                  (let ((output (run-limited-command
+                                 (list* "env" (append environment (saved-lisp-command core)))
+                                 :seconds 30)))
+                    (5am:is (search "/no/such/libicuuc.so" output) "~A" output)
+                    (5am:is (not (search "(:WIDTH 100)" output)) "~A" output))))))
+       (mapc #'kill-process-number (funcall processes))))
    3))
 
 (defproperty fallback.found-again-after-a-restart
@@ -521,7 +628,7 @@ have failed before."
           (holds (missing-glyph-p style code))))
       (clim3-fonts::forget-installed-fonts)
       (holds (equalp look (mixed-look text style))))
-    (holds (member 'clim3-fonts::forget-installed-fonts sb-ext:*init-hooks*))))
+    (holds (registered-on-restart-p 'clim3-fonts::forget-installed-fonts))))
 
 ;;; Combining characters
 

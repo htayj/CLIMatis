@@ -6837,3 +6837,13 @@
 (define-planted-defect measuring.the-length-of-remembered-words-does-not-count
     (:suite :clim3.properties.measuring :function clim3-fonts::word-size)
   (constantly 1))
+
+(define-planted-defect fallback.forgotten-questions-keep-running
+    (:suite :clim3.properties.fallback :function clim3-fonts::forget-questions)
+  (lambda ()
+    (bt:with-lock-held (clim3-fonts::*questions-lock*)
+      (clrhash clim3-fonts::*questions*))))
+
+(define-planted-defect fallback.children-of-a-program-go-on
+    (:suite :clim3.properties.fallback :function clim3-runtime:kill-program)
+  #'kill-only-program)
