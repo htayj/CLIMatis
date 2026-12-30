@@ -42,6 +42,10 @@
    (:file "input-contexts")
    (:file "fields")
    (:file "typed-input")
+   (:file "typein")
+   (:file "pickers")
+   (:file "damage-window")
+   (:file "typein-edges")
    (:file "dialogs")))
 
 (defsystem "clim3-properties"
