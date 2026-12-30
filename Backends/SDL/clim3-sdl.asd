@@ -9,10 +9,12 @@
 
 (defsystem "clim3-sdl"
   :depends-on ("climatis-packages" "clim3-framebuffer" "alexandria" "cffi" "bordeaux-threads"
-               "clim3-sdl/keys")
+               "clim3-runtime" "clim3-sdl/keys")
   :serial t
   :components
-  ((:file "library")
+  ((:file "sbcl" :if-feature :sbcl)
+   (:file "ccl" :if-feature :ccl)
+   (:file "library")
    (:file "copy")
    (:file "outputs")
    (:file "wayland")

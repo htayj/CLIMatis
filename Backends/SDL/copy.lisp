@@ -7,7 +7,7 @@
 ;;; it.  That is a waste of time if so much is copied that the target is not in
 ;;; the cache.  MOVNTDQ writes past the cache.  Every x86-64 processor has it.
 ;;; TO is the address of a line of 64 bytes, and COUNT is not 0.
-#+x86-64
+#+(and sbcl x86-64)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (sb-c:defknown copy-lines-past-cache
       ((unsigned-byte 64) (unsigned-byte 64) (unsigned-byte 64)) (values) ()
@@ -43,7 +43,7 @@
       (sb-assem:inst sub count 1)
       (sb-assem:inst jmp :nz LOOP))))
 
-#+x86-64
+#+(and sbcl x86-64)
 (defun copy-past-cache (to from size)
   (declare (type (unsigned-byte 48) size))
   (let ((to-address (cffi:pointer-address to))
@@ -61,13 +61,14 @@
 		     (- size end)))))
   to)
 
-#-x86-64
+#-(and sbcl x86-64)
 (defun copy-past-cache (to from size)
   (copy-memory to from size))
 
 ;;; What was written past the cache can be seen by others only after this.
 (defun finish-copies ()
-  (sb-thread:barrier (:memory)))
+  #+sbcl (sb-thread:barrier (:memory))
+  #-sbcl nil)
 
 ;;; With fewer pixels than this the target is likely to be in the cache.
 (defparameter *past-cache-size* (expt 2 21))
