@@ -5888,36 +5888,265 @@ handle went with it."
            (holds (null (clim3-framebuffer::environment entry))))
       (clim3:destroy-port port))))
 
-;;; The connection of a window is lost, and a handler of CONNECTION-LOST
-;;; handles events itself, with the same handler in force further in.  The
-;;; loss is put to the thread once, as a request to close is.
-(defproperty session.a-lost-connection-is-put-to-a-thread-once
-    ((levels (gen-integer-in 1 5)))
+;;; A request to close a window, or the loss of its connection, is put to
+;;; a thread whose handler handles events itself, with the same handler in
+;;; force further in.  It is put once, however it comes: the loss as a
+;;; state of the window alone, or with its event as the backends send it,
+;;; and a request as an event, with another that arrives each time the
+;;; handler is asked.  That holds for a window of the thread and for one of
+;;; nobody.
+(defproperty session.a-request-to-close-is-put-once-to-a-handler-that-handles-events
+    ((kind (gen-member :flag :lost :close :closed))
+     (owner-p (gen-boolean))
+     (levels (gen-integer-in 1 5)))
     (:suite :clim3.properties.session)
   (let ((port (clim3:make-port :test))
         (zone (clim3:wrap))
+        (entry nil)
         (asks 0)
         (depth 0))
     (unwind-protect
-         (labels ((run ()
+         (labels ((send ()
+                    (unless (eq kind :flag)
+                      (clim3-ext:post-event port (list kind entry))))
+                  (run ()
                     (handler-bind
-                        ((clim3:connection-lost
+                        ((clim3:close-requested
                            (lambda (condition)
                              (declare (ignore condition))
                              (incf asks)
                              (when (< depth levels)
                                (incf depth)
+                               (send)
                                (run)))))
                       (with-simple-restart (abort "Back.")
-                        (clim3:process-events port)))))
-           (clim3:connect zone port)
-           (setf (test-port-lost-p port) t)
-           (run)
+                        (clim3:process-events port))))
+                  (work ()
+                    (clim3:connect zone port)
+                    (setf entry (clim3-framebuffer::find-zone-entry port zone))
+                    (holds (eq (not (null (clim3-framebuffer::owner entry)))
+                               owner-p)
+                           "The window belongs to ~s."
+                           (clim3-framebuffer::owner entry))
+                    (when (member kind '(:flag :lost))
+                      (setf (test-port-lost-p port) t))
+                    (send)
+                    (run)))
+           (if owner-p
+               (let ((clim3-port:*several-runners-p* t))
+                 (clim3-port:call-as-runner port #'work))
+               (work))
            (holds (= asks 1)
-                  "The loss of one connection is put to the thread ~d ~
-                   times, with ~d levels."
+                  "The thread is asked ~d times, with ~d levels."
                   asks levels)
            (holds (= depth 1))
            (holds (null (clim3-framebuffer::find-zone-entry port zone))
-                  "A window whose connection is lost stays."))
+                  "A window that nobody keeps stays.")
+           (holds (zerop (clim3-port::mailbox-count
+                          (clim3-ext:event-queue port)))))
       (clim3:destroy-port port))))
+
+;;; A window of nobody, and two threads that handle events of the port by
+;;; themselves.  While the handler of one is asked about the window and has
+;;; given its turn, the other is not asked about it.
+(defproperty session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time
+    ((kind (gen-member :flag :lost :close :closed)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (entry nil)
+        (inside (bt:make-semaphore))
+        (release (bt:make-semaphore))
+        (first-asks 0)
+        (second-asks 0)
+        (first nil)
+        (second nil))
+    (flet ((send ()
+             (unless (eq kind :flag)
+               (clim3-ext:post-event port (list kind entry)))))
+      (unwind-protect
+           (progn
+             (clim3:connect zone port)
+             (setf entry (clim3-framebuffer::find-zone-entry port zone))
+             (holds (null (clim3-framebuffer::owner entry)))
+             (when (member kind '(:flag :lost))
+               (setf (test-port-lost-p port) t))
+             (send)
+             (setf first
+                   (bt:make-thread
+                    (lambda ()
+                      (handler-bind
+                          ((clim3:close-requested
+                             (lambda (condition)
+                               (incf first-asks)
+                               (clim3:with-baton-released (port)
+                                 (bt:signal-semaphore inside)
+                                 (bt:wait-on-semaphore release :timeout 20))
+                               (continue condition))))
+                        (clim3:process-events port)))
+                    :name "first"))
+             (holds (bt:wait-on-semaphore inside :timeout 20))
+             (send)
+             (setf second
+                   (bt:make-thread
+                    (lambda ()
+                      (handler-bind
+                          ((clim3:close-requested
+                             (lambda (condition)
+                               (incf second-asks)
+                               (continue condition))))
+                        (clim3:process-events port)))
+                    :name "second"))
+             (join-thread-quietly second 20)
+             (holds (not (bt:thread-alive-p second)))
+             (holds (zerop second-asks)
+                    "A second thread is asked ~d times while the first ~
+                     decides."
+                    second-asks)
+             (bt:signal-semaphore release)
+             (join-thread-quietly first 20)
+             (holds (= first-asks 1)
+                    "The first thread is asked ~d times." first-asks))
+        (bt:signal-semaphore release)
+        (unless (null first)
+          (join-thread-quietly first 20))
+        (unless (null second)
+          (join-thread-quietly second 20))
+        (setf (test-port-lost-p port) nil)
+        (clim3:destroy-port port)))))
+
+;;; The connections of several windows are lost, and the handler keeps
+;;; each window.  In every turn the thread is asked about each of them
+;;; once.
+(defproperty session.every-lost-window-is-asked-about-in-a-turn
+    ((windows (gen-integer-in 2 4)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zones (loop repeat windows collect (clim3:wrap)))
+        (asked '()))
+    (unwind-protect
+         (flet ((turn ()
+                  (handler-bind
+                      ((clim3:connection-lost
+                         (lambda (condition)
+                           (push (clim3:zone condition) asked)
+                           (continue condition))))
+                    (clim3:process-events port))))
+           (dolist (zone zones)
+             (clim3:connect zone port))
+           (setf (test-port-lost-p port) t)
+           (turn)
+           (holds (= (length asked) windows)
+                  "In a turn the thread is asked ~d times about ~d windows."
+                  (length asked) windows)
+           (holds (null (set-difference zones asked)))
+           (turn)
+           (holds (= (length asked) (* 2 windows))
+                  "In two turns the thread is asked ~d times about ~d ~
+                   windows."
+                  (length asked) windows))
+      (setf (test-port-lost-p port) nil)
+      (clim3:destroy-port port))))
+
+(defclass session-told-zone (clim3:opaque) ())
+
+;;; A function that is called with the new parent when a zone of that class
+;;; gets one, or NIL.
+(defvar *session-told-hook* nil)
+
+(defmethod (setf clim3-ext:parent) :after (parent (zone session-told-zone))
+  (unless (null *session-told-hook*)
+    (funcall *session-told-hook* parent)))
+
+;;; A zone without a window is rendered.  A method that is called when the
+;;; zone gets the port for its parent runs where the thread can be left,
+;;; and is left.  Nothing of the rendering stays; and if the method has
+;;; connected the zone to another port, the zone keeps that parent.
+(defproperty session.a-zone-that-is-rendered-is-told-where-the-thread-can-be-left
+    ((way (gen-member :throw :elsewhere)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (other (clim3:make-port :test))
+        (zone (make-instance 'session-told-zone
+                             :color (aref *zone-colors* 0)))
+        (allowed-p :not-told))
+    (unwind-protect
+         (progn
+           (let ((*session-told-hook*
+                   (lambda (parent)
+                     (when (and (eq parent port) (eq allowed-p :not-told))
+                       (setf allowed-p (clim3-runtime:leaving-allowed-p))
+                       (when (eq way :elsewhere)
+                         (clim3:disconnect zone port)
+                         (clim3:connect zone other))
+                       (throw 'left nil)))))
+             (catch 'left
+               (clim3:zone-pixels zone :port port :width 5 :height 5)))
+           (holds (null (clim3-framebuffer::zone-entries port))
+                  "The zone stays in the list of the port.")
+           (ecase way
+             (:throw
+              (holds (null (clim3-ext:parent zone))))
+             (:elsewhere
+              (holds (eq (clim3-ext:parent zone) other)
+                     "The zone has the parent ~s." (clim3-ext:parent zone))
+              (holds (not (null (clim3-framebuffer::find-zone-entry
+                                 other zone))))))
+           (holds (eq allowed-p t)
+                  "When the zone is told its parent, the thread can be ~
+                   left: ~s."
+                  allowed-p))
+      (clim3:destroy-port other)
+      (clim3:destroy-port port))))
+
+;;; What a window showed is given up, by itself or because the window is
+;;; disconnected.  The thread can not be left between the zones and the
+;;; window, so afterwards no zone leads to what was shown.
+(defproperty session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up
+    ((caller (gen-member :direct :disconnect)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (child (make-instance 'session-printed-zone
+                               :color (aref *zone-colors* 0)))
+         (root (clim3:brick 300 200 child))
+         (entry nil)
+         (seen '())
+         (left-p nil))
+    (flet ((leads-p (zone)
+             (and (clim3-framebuffer::has-marks-p zone)
+                  (not (null (clim3-framebuffer::node zone))))))
+      (unwind-protect
+           (progn
+             (clim3:connect root port)
+             (clim3:process-events port)
+             (setf entry (clim3-framebuffer::find-zone-entry port root))
+             (holds (and (leads-p child)
+                         (not (null (clim3-framebuffer::hierarchy entry))))
+                    "Nothing is on display, so nothing is tried.")
+             (call-recording
+              'clim3-framebuffer::take-nodes
+              (lambda (original skeleton)
+                (let ((allowed-p (clim3-runtime:leaving-allowed-p)))
+                  (push allowed-p seen)
+                  (when (and allowed-p (not left-p))
+                    (setf left-p t)
+                    (throw 'left nil)))
+                (funcall original skeleton))
+              (lambda ()
+                (catch 'left
+                  (ecase caller
+                    (:direct (clim3-framebuffer::give-up-hierarchy entry))
+                    (:disconnect (clim3:disconnect root port))))
+                ;; What a cleanup form does that comes afterwards.
+                (when (eq caller :direct)
+                  (clim3-framebuffer::give-up-hierarchy entry))))
+             (holds (not (null seen))
+                    "The zones were not gone through.")
+             (holds (not (leads-p child))
+                    "A zone leads to what a window showed.")
+             (holds (not (leads-p root)))
+             (holds (null (clim3-framebuffer::hierarchy entry)))
+             (holds (not left-p)
+                    "The zones are gone through where the thread can be ~
+                     left."))
+        (clim3:destroy-port port)))))

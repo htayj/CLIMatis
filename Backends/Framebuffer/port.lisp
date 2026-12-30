@@ -39,6 +39,9 @@
    ;; mailbox until it is settled: see RESERVE-CLOSE.
    (%reserved-close :initform nil :accessor reserved-close)
    (%decider :initform nil :accessor decider)
+   ;; The thread whose handlers are being asked whether the window is to
+   ;; be closed, or NIL.  It changes with the lock of the mailbox.
+   (%asked :initform nil :accessor asked)
    ;; The size of the window as last reported by the window system.
    (%width :initform 0 :accessor width)
    (%height :initform 0 :accessor height)
@@ -352,11 +355,15 @@
 		((not (null damage))
 		 (present-damage port entry pixel-array damage))))))))
 
-;;; The next update of ENTRY does not believe anything.
+;;; The next update of ENTRY does not believe anything.  The zones are done
+;;; before the entry forgets what was on display, and the thread can not
+;;; be interrupted in between, so no zone is left that leads there.
 (defun give-up-hierarchy (entry)
-  (let ((skeleton (shiftf (hierarchy entry) nil)))
-    (unless (null skeleton)
-      (take-nodes skeleton))))
+  (clim3-runtime:without-leaving
+    (let ((skeleton (hierarchy entry)))
+      (unless (null skeleton)
+	(take-nodes skeleton)
+	(setf (hierarchy entry) nil)))))
 
 ;;; Some fonts can have been found only after the texts of ENTRY were
 ;;; measured.  A window that is as large as its zone wants to be stays so.
@@ -1210,8 +1217,12 @@
 ;;; runs are part of the one that is being decided; one that arrives later
 ;;; is a new request.
 
-;;; The entries whose request to close the current thread is deciding.
-(defvar *deciding* '())
+;;; In one step: the handlers of the current thread are being asked about
+;;; ENTRY.  Until END-DECIDING no thread is asked about it, neither for a
+;;; request in the mailbox nor because its connection is lost.
+(defun begin-deciding (port entry)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (setf (asked entry) (bt:current-thread))))
 
 ;;; While the current thread takes an event in HANDLE-NEXT-EVENT, a list
 ;;; of the port and the entries whose request to close the thread has
@@ -1257,15 +1268,17 @@
        (clim3-ext:event-queue port)
        (lambda (event)
 	 (and (not (eq event reserved))
-	      (close-of-entry-p port entry event)))))))
+	      (close-of-entry-p port entry event)))))
+    (setf (asked entry) nil)))
 
 ;;; Call FUNCTION, which asks the handlers of the current thread whether
 ;;; the window of ENTRY is to be closed.
 (defun call-deciding (port entry function)
   (clim3-runtime:without-leaving
     (unwind-protect
-	 (clim3-runtime:with-leaving-allowed
-	   (let ((*deciding* (cons entry *deciding*)))
+	 (progn
+	   (begin-deciding port entry)
+	   (clim3-runtime:with-leaving-allowed
 	     (funcall function)))
       (end-deciding port entry))))
 
@@ -1390,8 +1403,8 @@
 	  (unwind-protect (unhighlight entry)
 	    (unwind-protect (set-focus entry nil)
 	      (setf (suspended-focuses entry) '())
-	      (unwind-protect (clim3-ext:note-disconnected zone port)
-		(let-go-of-window entry))))))))
+	      ;; CLOSE-ZONE-ENTRY lets go of the window afterwards.
+	      (clim3-ext:note-disconnected zone port)))))))
   zone)
 
 ;;; The handlers of CLOSE-REQUESTED have returned.  One of them may have
