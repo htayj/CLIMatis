@@ -484,6 +484,79 @@
 (define-regression sdl.hyper-of-a-real-keymap.text
   sdl.hyper-of-a-real-keymap "Hyper_L" "Mod2" t ((0 t) (0 nil) (2 t) (2 nil)))
 
+(define-regression sdl.commands-arrive-during-a-batch
+  sdl.a-drain-leaves-one-wake-for-the-next-batch 3)
+(define-regression sdl.wayland-cancels
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :open)
+(define-regression sdl.wayland-commit-then-empty-preedit
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :ended)
+(define-regression sdl.wayland-preedit-before-commit
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :preedit-commit)
+(define-regression sdl.wayland-preedit-after-commit
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :commit-preedit)
+(define-regression sdl.wayland-keeps-a-dead-key
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil nil)
+(define-regression sdl.wayland-cancels-hidden
+  sdl.a-cancellation-reaches-the-input-method "wayland" t :open)
+(define-regression sdl.x11-cancels
+  sdl.a-cancellation-reaches-the-input-method "x11" nil :open)
+(define-regression sdl.wake-before-text-in-sdl
+  sdl.the-real-queue-skips-wakes-but-not-keys nil)
+(define-regression sdl.key-before-text-in-sdl
+  sdl.the-real-queue-skips-wakes-but-not-keys t)
+(define-regression sdl.removed-address-in-sdl
+  sdl.the-port-releases-an-inactive-address "abc")
+(define-regression sdl.wake-inside-a-repeat
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :wake)
+(define-regression sdl.removed-address
+  sdl.a-removed-read-only-field-is-forgotten "abc")
+(define-regression sdl.commit-on-read-only
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :read-only)
+(define-regression sdl.no-focus-then-focus
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :new-focus)
+(define-regression sdl.no-focus-at-all
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :no-focus)
+(define-regression sdl.dead-key-after-tab
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :accent)
+(define-regression sdl.compose-after-tab
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :compose)
+(define-regression sdl.drain-with-more-coming
+  sdl.the-drain-is-bounded-by-the-pumped-prefix 3)
+(define-regression sdl.press-before-start
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :start)
+(define-regression sdl.press-before-stop
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :stop)
+(define-regression sdl.press-after-start
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :after)
+(define-regression sdl.held-across-start
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :repeat)
+(define-regression sdl.held-across-start-with-text
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :modified)
+(define-regression sdl.commit-after-removal
+  sdl.a-commit-belongs-to-the-field-that-was-composing :removed)
+(define-regression sdl.letter-after-tab
+  sdl.the-text-of-a-key-goes-where-the-key-went :tab)
+(define-regression sdl.letter-after-click
+  sdl.the-text-of-a-key-goes-where-the-key-went :click)
+(define-regression sdl.focus-between-press-and-text
+  sdl.the-text-of-a-key-goes-where-the-key-went :between)
+(define-regression sdl.letter-tab-letter
+  sdl.the-text-of-a-key-goes-where-the-key-went :both)
+(define-regression sdl.command-moves-focus
+  sdl.the-text-of-a-key-goes-where-the-key-went :command)
+(define-regression sdl.press-before-removal
+  sdl.the-text-of-a-key-goes-where-the-key-went :removed)
+(define-regression sdl.commit-in-mailbox
+  sdl.a-commit-belongs-to-the-field-that-was-composing :queued)
+(define-regression sdl.commit-in-driver
+  sdl.a-commit-belongs-to-the-field-that-was-composing :pumped)
+(define-regression sdl.commit-no-longer-wanted
+  sdl.a-commit-belongs-to-the-field-that-was-composing :read-only)
+(define-regression sdl.late-preedit
+  sdl.a-commit-belongs-to-the-field-that-was-composing :preedit)
+(define-regression sdl.preedit-after-return
+  sdl.a-commit-belongs-to-the-field-that-was-composing :back)
+
 (define-regression sdl.keypad-of-a-real-keymap.text
   sdl.keypad-of-a-real-keymap t
   ((7 nil nil) (7 t nil) (7 nil t) (7 t t) (5 nil nil) (10 nil nil) (10 t nil)))
