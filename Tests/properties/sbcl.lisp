@@ -1,5 +1,7 @@
 (cl:in-package #:clim3-properties)
 
+(defparameter *wrong-command-argument* ":WRONG is not the name")
+
 (defun utf-8 (string)
   (sb-ext:string-to-octets string :external-format :utf-8))
 

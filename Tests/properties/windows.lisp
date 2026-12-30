@@ -59,9 +59,6 @@
       (make-array (list size size) :element-type '(unsigned-byte 32)
                                    :initial-element (+ #xff000000 size))))
 
-(defun handle-posted-events (port)
-  (loop while (clim3-framebuffer:call-posted-function port)))
-
 (defun check-windows (port)
   (clim3-framebuffer:update-entries port)
   (let ((entries (clim3-framebuffer:zone-entries port)))

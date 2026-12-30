@@ -362,10 +362,39 @@
   (declare (ignore type object))
   nil)
 
+;;; Classes of presentation types that have no parts and whose secrecy
+;;; can not depend on the object.  Checked by exact class with EQ, so a
+;;; client subclass is never included.
+(defparameter *plain-element-types*
+  (mapcar #'find-class
+	  '(clim3:empty-type
+	    clim3:command-name-type
+	    clim3:blank-area-type
+	    clim3:real-type
+	    clim3:rational-type
+	    clim3:integer-type
+	    clim3:float-type
+	    clim3:character-type
+	    clim3:string-type
+	    clim3:path-type
+	    clim3:symbol-type
+	    clim3:keyword-type
+	    clim3:null-type
+	    clim3:boolean-type)))
+
+(defun plain-element-type-p (type)
+  (and (member (class-of type) *plain-element-types* :test #'eq) t))
+
 (defmethod secret-type ((type clim3:sequence-type) object)
   (when (or (vectorp object) (proper-list-p object))
     (let ((element-type (clim3:element-type type)))
-      (some (lambda (element) (secret-type element-type element)) object))))
+      (cond ((not (plain-element-type-p element-type))
+	     (some (lambda (element) (secret-type element-type element)) object))
+	    ((listp object)
+	     (when (consp object)
+	       (secret-type element-type (first object))))
+	    ((plusp (length object))
+	     (secret-type element-type (aref object 0)))))))
 
 (defmethod secret-type ((type clim3:satisfying-type) object)
   (secret-type (leading-type type) object))

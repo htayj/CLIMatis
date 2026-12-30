@@ -2,18 +2,6 @@
 
 ;;; Properties of windows on displays that have a scale.
 
-;;; What a Wayland compositor can ask for, up to 4, and what users choose.
-(define-generator gen-display-scale ()
-    (lambda (value)
-      (and (typep value '(rational 1 4)) (integerp (* 120 value))))
-  (frequency
-   (3 (gen-member 1 5/4 3/2 2))
-   (1 (map (lambda (n) (/ n 120)) (gen-integer-in 120 480)))))
-
-(defun size-in-pixels (points scale)
-  "The size that the protocol for fractional scales prescribes."
-  (floor (+ (* points scale) 1/2)))
-
 (defproperty displays.scale-is-found-in-spite-of-rounding
     ((scale (gen-display-scale)) (width (gen-integer-in 1 4000))
      (height (gen-integer-in 1 4000)))

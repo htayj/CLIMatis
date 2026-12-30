@@ -138,9 +138,6 @@
     (:presented (reduce #'+ (third cell) :key #'cell-columns))
     (t 1)))
 
-(defun margin-cells (left right)
-  (if (= 0 left right) '() (list (list :margins left right))))
-
 (defstruct (output (:copier nil))
   (lines '())
   (open-p nil))
@@ -241,57 +238,6 @@
 
 (defun output-cells (output)
   (mapcar #'reverse (reverse (output-lines output))))
-
-(defun brick-size (zone)
-  (list (clim3-sprawl:size (clim3:hsprawl zone))
-        (clim3-sprawl:size (clim3:vsprawl zone))))
-
-(defun cells-of-row (row)
-  (append (let ((format (clim3-text::line-format row)))
-            (margin-cells (clim3-text::left-margin format)
-                          (clim3-text::right-margin format)))
-          (let ((fill-width (clim3-text::wrap-width (clim3-text::line-format row))))
-            (if fill-width (list (list :fill fill-width)) '()))
-          (item-cells row)))
-
-(defun zone-cells (zone)
-  "A list of the cell for a zone in a line."
-  (list (etypecase zone
-          (clim3:standard-presentation
-           (list :framed (clim3:gem zone)
-                 (first (zone-cells (find-if-not (lambda (child) (typep child 'clim3:wrap))
-                                                 (clim3:children zone))))))
-          (clim3:wrap (list :inside (transcript-cells (clim3:child zone))))
-          (clim3:transcript (list :inside (transcript-cells zone)))
-          (clim3-ext:presented-line (list :presented (clim3:gem zone) (cells-of-row zone)))
-          (clim3-text::row (list :row (cells-of-row zone)))
-          (clim3:brick (list* :zone (brick-size zone))))))
-
-(defun item-cells (row)
-  (loop for item across (clim3-text::items row)
-        append (etypecase item
-                 (clim3-text::run
-                  (loop for char across (clim3-text:chars item)
-                        collect (list char (clim3-text:style item)
-                                      (clim3-text::color item))))
-                 (integer (list (list :tab item)))
-                 (clim3:zone (zone-cells item)))))
-
-(defun line-cells (line)
-  (etypecase line
-    (clim3-text::row (cells-of-row line))
-    (clim3-text::indented (append (margin-cells (clim3-text::left line)
-                                                (clim3-text::right line))
-                                  (line-cells (clim3:child line))))
-    (clim3:wrap (list (list :inside-block (transcript-cells (clim3:child line)))))
-    (clim3:brick (list (list* :block (brick-size line))))))
-
-(defun transcript-lines (transcript)
-  (loop for i below (clim3:zone-count transcript)
-        collect (clim3:find-zone transcript i)))
-
-(defun transcript-cells (transcript)
-  (mapcar #'line-cells (transcript-lines transcript)))
 
 (defmacro with-transcript ((transcript stream) &body body)
   `(let* ((,transcript (clim3:transcript :style (aref *text-styles* 0)
