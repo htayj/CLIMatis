@@ -1,17 +1,62 @@
 (cl:in-package #:clim3-characters)
 
 ;;; The entry points of ICU have the major version of the library as a suffix.
-(defvar *library-name* (or (uiop:getenvp "CLIM3_ICU_LIBRARY")
-			   (error "Set CLIM3_ICU_LIBRARY to the versioned libicuuc.so file.")))
-(defvar *library* (cffi:load-foreign-library *library-name*))
+(defvar *library-name* nil)
+(defvar *library* nil)
+(defvar *entry-points* '())
 
 (defun entry-point (name)
+  (when (null *library*)
+    (error "The ICU library ~A is not loaded."
+	   (or *library-name* "libicuuc.so")))
   (let ((symbol (format nil "~A_~A" name (pathname-type *library-name*))))
     (or (cffi:foreign-symbol-pointer symbol :library *library*)
 	(error "No entry point ~A in ~A." symbol *library-name*))))
 
+(defun ensure-entry-point (name)
+  (or (rassoc name *entry-points* :test #'string=)
+      (let ((cell (cons (if (null *library*) nil (entry-point name)) name)))
+	(push cell *entry-points*)
+	cell)))
+
+(defun register-icu-hooks ()
+  (pushnew 'clear-icu ccl:*save-exit-functions*)
+  (setf ccl:*restore-lisp-functions*
+	(cons 'load-icu (remove 'load-icu ccl:*restore-lisp-functions*))))
+
+(defun clear-icu ()
+  (dolist (cell *entry-points*)
+    (setf (car cell) nil))
+  (setf *library* nil)
+  (register-icu-hooks))
+
+(defun load-icu ()
+  (clear-icu)
+  (let ((name (or (uiop:getenvp "CLIM3_ICU_LIBRARY")
+		  *library-name*
+		  (error "Set CLIM3_ICU_LIBRARY to the versioned libicuuc.so file."))))
+    (setf *library-name* name)
+    (let ((library (handler-case (cffi:load-foreign-library name)
+		     (error (condition)
+		       (error "Could not load the ICU library ~A: ~A"
+			      name condition)))))
+      (setf *library* library)
+      (dolist (cell *entry-points*)
+	(setf (car cell) (entry-point (cdr cell)))))))
+
+(load-icu)
+(register-icu-hooks)
+
+(defun missing-entry-point (cell)
+  (error "The ICU library ~A is not loaded (needed for ~A)."
+	 (or *library-name* "libicuuc.so") (cdr cell)))
+
 (defmacro call-icu (name &rest arguments)
-  `(cffi:foreign-funcall-pointer (load-time-value (entry-point ,name)) () ,@arguments))
+  (let ((cell (gensym "CELL")))
+    `(let ((,cell (load-time-value (ensure-entry-point ,name))))
+       (cffi:foreign-funcall-pointer
+	(or (car ,cell) (missing-entry-point ,cell))
+	() ,@arguments))))
 
 (defun property (char number)
   (call-icu "u_getIntPropertyValue" :int32 (char-code char) :int number :int))
