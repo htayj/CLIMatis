@@ -16,7 +16,7 @@
 
 (defun call-with-modal-zone (thunk zone &key window title on-return)
   (let ((*typeouts-behind-modal-zones*
-	  (if (and clim3:*port* (object-asked-for-p))
+	  (if (and clim3:*port* (some #'argument-context-p clim3-ext:*input-context*))
 	      (append (shown-typeouts clim3:*port*) *typeouts-behind-modal-zones*)
 	      *typeouts-behind-modal-zones*))
 	(previous (clim3-ext:current-request))

@@ -650,7 +650,7 @@
                                                    (list (list b 0 nil))))))))
 
 (defproperty input-combinations.help-survives-a-modal-zone
-    ((other-p (gen-boolean)) (kind (gen-member :dialog :accept :throw)))
+    ((other-p (gen-boolean)) (kind (gen-member :dialog :accept :throw :command)))
     (:suite :clim3.properties.input-combinations :cost :stateful)
   (with-edges (:width 600 :height 450 :window-count 2)
     (let ((window (if other-p (second *edge-windows*) (edge-window))))
@@ -658,17 +658,19 @@
                (clim3:with-typeout (stream :window window) (write-line "Help" stream))
                (let ((output (shown-typeout window)))
                  (holds output)
-                 (catch 'leave-modal
-                   (clim3:with-modal-zone ((clim3:hbrick 10) :window (edge-window))
-                     (holds (not (clim3:supply 17)))
-                     (if (eq kind :dialog)
-                         (clim3:accepting-values (:window (edge-window))
-                           (clim3:field :name 'string))
-                         (clim3:accept 'string))))
+                 (flet ((dialog ()
+                          (clim3:accepting-values (:window (edge-window))
+                            (clim3:field :name 'string))))
+                   (if (eq kind :command)
+                       (clim3:with-input-context ('clim3:command) (dialog))
+                       (catch 'leave-modal
+                         (clim3:with-modal-zone ((clim3:hbrick 10) :window (edge-window))
+                           (holds (not (clim3:supply 17)))
+                           (if (eq kind :dialog) (dialog) (clim3:accept 'string))))))
                  (holds (eq output (shown-typeout window))))
                (clim3:supply 5)))
         (holds (eql 5 (first (run-script (list #'ask (ecase kind
-                                                       (:dialog #'clim3:cancel-dialog)
+                                                       ((:dialog :command) #'clim3:cancel-dialog)
                                                        (:accept (supply "Ada"))
                                                        (:throw (lambda () (throw 'leave-modal nil)))))
                                          (lambda () (clim3:accept 'integer))))))

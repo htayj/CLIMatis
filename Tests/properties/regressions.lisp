@@ -7250,3 +7250,5 @@
   input-combinations.a-parser-can-bind-a-request 5)
 (define-regression input-combinations.a-question-can-move-the-focus.modal
   input-combinations.a-question-can-move-the-focus :modal-throw 7)
+(define-regression input-combinations.help-survives-a-modal-zone.command
+  input-combinations.help-survives-a-modal-zone t :command)
