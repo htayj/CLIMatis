@@ -27,6 +27,24 @@
 (defun copy-pixels (entry)
   (alexandria:copy-array (clim3-framebuffer:pixel-array entry)))
 
+(defun close-pixels-p (a b &optional (tolerance 1))
+  (loop for shift in '(0 8 16)
+        always (<= (abs (- (ldb (byte 8 shift) a) (ldb (byte 8 shift) b)))
+                   tolerance)))
+
+(defun random-image (width height)
+  "An image with pixels taken from *RANDOM-STATE*, which a trial fixes."
+  (let ((pixels (make-array (list height width) :element-type '(unsigned-byte 32))))
+    (dotimes (i (* width height) pixels)
+      (setf (row-major-aref pixels i)
+            (logior (ash (case (random 3) (0 0) (1 255) (t (random 256))) 24)
+                    (random (expt 2 24)))))))
+
+(defun argb-inks (pixels)
+  (let ((inks (make-array (array-dimensions pixels))))
+    (dotimes (i (array-total-size pixels) inks)
+      (setf (row-major-aref inks i) (clim3:argb-ink (row-major-aref pixels i))))))
+
 (defun handle-posted-events (port)
   (loop while (clim3-framebuffer:call-posted-function port)))
 

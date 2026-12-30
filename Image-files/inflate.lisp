@@ -102,7 +102,7 @@
 	     (type (unsigned-byte 48) bits)
 	     (type (integer 0 48) bit-count)
 	     (optimize speed (safety 1))
-	     (sb-ext:muffle-conditions sb-ext:compiler-note))
+	     #+sbcl (sb-ext:muffle-conditions sb-ext:compiler-note))
     (labels ((fill-bits (count)
 	       (declare (type (integer 0 16) count))
 	       (loop while (< bit-count count)

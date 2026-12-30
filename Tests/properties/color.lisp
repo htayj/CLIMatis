@@ -18,11 +18,6 @@
 (defun descriptor-ink (descriptor)
   (clim3:make-pixel (descriptor-color descriptor) (/ (fourth descriptor) 5)))
 
-(defun close-pixels-p (a b &optional (tolerance 1))
-  (loop for shift in '(0 8 16)
-        always (<= (abs (- (ldb (byte 8 shift) a) (ldb (byte 8 shift) b)))
-                   tolerance)))
-
 (5am:def-test color.resampling-shrinks-the-long-axis-first (:suite :clim3.properties.color)
   (let* ((pixels (make-array '(512 1) :element-type '(unsigned-byte 32)
                                        :initial-element #xff336699))
@@ -148,19 +143,6 @@
          (logior (ash alpha 24) (ash red 16) (ash green 8) blue))
        (frequency (1 (gen-member 0 255)) (2 (gen-integer-in 0 255)))
        (gen-integer-in 0 255) (gen-integer-in 0 255) (gen-integer-in 0 255)))
-
-(defun random-image (width height)
-  "An image with pixels taken from *RANDOM-STATE*, which a trial fixes."
-  (let ((pixels (make-array (list height width) :element-type '(unsigned-byte 32))))
-    (dotimes (i (* width height) pixels)
-      (setf (row-major-aref pixels i)
-            (logior (ash (case (random 3) (0 0) (1 255) (t (random 256))) 24)
-                    (random (expt 2 24)))))))
-
-(defun argb-inks (pixels)
-  (let ((inks (make-array (array-dimensions pixels))))
-    (dotimes (i (array-total-size pixels) inks)
-      (setf (row-major-aref inks i) (clim3:argb-ink (row-major-aref pixels i))))))
 
 (defproperty color.words-and-inks-are-the-same ((argb (gen-argb)))
     (:suite :clim3.properties.color)
