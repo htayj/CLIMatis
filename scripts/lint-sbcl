@@ -10,7 +10,6 @@ Backends/SDL/library.lisp
 Backends/SDL/outputs.lisp
 Backends/SDL/port.lisp
 Backends/SDL/wayland.lisp
-Fonts/fontconfig.lisp
 Image-files/inflate.lisp
 Image-files/jpeg.lisp
 Runtime/sbcl.lisp
@@ -23,7 +22,6 @@ Tests/properties/covers.lisp
 Tests/properties/damage.lisp
 Tests/properties/defects.lisp
 Tests/properties/editors.lisp
-Tests/properties/fallback.lisp
 Tests/properties/forms.lisp
 Tests/properties/gadgets.lisp
 Tests/properties/image-files.lisp
