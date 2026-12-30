@@ -133,7 +133,7 @@
         (out-fd nil)
         (read-fd nil)
         (write-fd nil)
-        (pid nil))
+        (handle (make-running-program)))
     (ccl:without-interrupts
       (unwind-protect
            (progn
@@ -142,12 +142,12 @@
              (when (or (< in-fd 0) (< out-fd 0))
                (error "Could not open /dev/null."))
              (multiple-value-setq (read-fd write-fd) (ccl::pipe))
-             (ccl::fd-set-flag read-fd +nonblocking-flag+)
-             (ccl:external-call "fcntl"
-                                :int read-fd
-                                :int +set-descriptor-flags+
-                                :int +close-on-exec+
-                                :int)
+             (when (minusp (ccl::fd-set-flag read-fd +nonblocking-flag+))
+               (error "Could not make the program pipe nonblocking."))
+             (dolist (fd (list read-fd write-fd))
+               (when (minusp (ccl:external-call "fcntl" :int fd :int +set-descriptor-flags+
+                                                :int +close-on-exec+ :int))
+                 (error "Could not set close-on-exec on the program pipe.")))
              (ccl::with-string-vector (argv strings encoding)
                (let ((child (ccl:external-call "fork" :int)))
                  (cond ((zerop child)
@@ -155,14 +155,16 @@
                          in-fd write-fd out-fd argv))
                        ((> child 0)
                         (ccl:external-call "setpgid" :int child :int child :int)
-                        (setf pid child))
+                        (setf (running-program-pid handle) child
+                              (running-program-fd handle) read-fd))
                        (t
                         (error "Could not start ~A." program)))))
-             (make-running-program :pid pid :fd read-fd))
+             handle)
         (when (and in-fd (>= in-fd 0)) (ccl::fd-close in-fd))
         (when (and out-fd (>= out-fd 0)) (ccl::fd-close out-fd))
         (when write-fd (ccl::fd-close write-fd))
-        (when (and (null pid) read-fd) (ccl::fd-close read-fd))))))
+        (when (and (null (running-program-pid handle)) read-fd)
+          (ccl::fd-close read-fd))))))
 
 (defun program-output (program)
   program)
@@ -175,8 +177,11 @@
         (end (+ (get-internal-real-time)
                 (ceiling (* seconds internal-time-units-per-second)))))
     (ccl::%stack-block ((chunk 4096))
-      (loop while (< position limit)
-            for count = (ccl::fd-read fd chunk (min 4096 (- limit position)))
+      (loop while (and (< position limit) (not (running-program-killed-p output)))
+            for left = (- end (get-internal-real-time))
+            for count = (if (plusp left)
+                            (ccl::fd-read fd chunk (min 4096 (- limit position)))
+                            (error "There was no answer in time."))
             do (cond ((plusp count)
                       (ccl::%copy-ptr-to-ivector chunk 0 buffer position count)
                       (incf position count))
@@ -184,13 +189,8 @@
                       (return position))
                      ((or (= count (- +error-try-again+))
                           (= count (- +error-interrupted+)))
-                      (when (running-program-killed-p output)
-                        (return position))
-                      (let ((left (ceiling (* 1000 (- end (get-internal-real-time)))
-                                           internal-time-units-per-second)))
-                        (unless (plusp left)
-                          (error "There was no answer in time."))
-                        (ccl::fd-input-available-p fd (min 100 left))))
+                      (ccl::fd-input-available-p
+                       fd (min 100 (ceiling (* 1000 left) internal-time-units-per-second))))
                      (t
                       (error "Could not read from program output (~D)." (- count))))
             finally (return position)))))

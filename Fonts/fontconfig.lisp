@@ -46,6 +46,7 @@
 (defvar *questions* (make-hash-table :test #'equal))
 
 (defvar *questions-lock* (bt:make-lock "questions"))
+(defvar *questions-closed-p* nil)
 
 ;;; Functions without parameters.  They are called in an arbitrary thread
 ;;; when there is an answer that somebody has not waited for.
@@ -57,78 +58,8 @@
 (defun seconds-until (time)
   (max 0 (/ (- time (get-internal-real-time)) internal-time-units-per-second)))
 
-(defun continuation-octet-p (octet)
-  (<= #x80 octet #xbf))
-
-(defun next-utf-8-char (octets index end)
-  (declare (type (simple-array (unsigned-byte 8) (*)) octets)
-	   (type fixnum index end))
-  (let ((b0 (aref octets index)))
-    (cond ((< b0 #x80)
-	   (values (code-char b0) (1+ index)))
-	  ((< b0 #xc2)
-	   (values #\? (1+ index)))
-	  ((< b0 #xe0)
-	   (if (and (< (1+ index) end)
-		    (continuation-octet-p (aref octets (1+ index))))
-	       (values (code-char (logior (ash (logand b0 #x1f) 6)
-					  (logand (aref octets (1+ index)) #x3f)))
-		       (+ index 2))
-	       (values #\? (1+ index))))
-	  ((< b0 #xf0)
-	   (if (and (< (1+ index) end)
-		    (let ((b1 (aref octets (1+ index))))
-		      (cond ((= b0 #xe0) (<= #xa0 b1 #xbf))
-			    ((= b0 #xed) (<= #x80 b1 #x9f))
-			    (t (continuation-octet-p b1)))))
-	       (if (and (< (+ index 2) end)
-			(continuation-octet-p (aref octets (+ index 2))))
-		   (values (code-char
-			    (logior (ash (logand b0 #x0f) 12)
-				    (ash (logand (aref octets (1+ index)) #x3f) 6)
-				    (logand (aref octets (+ index 2)) #x3f)))
-			   (+ index 3))
-		   (values #\? (+ index 2)))
-	       (values #\? (1+ index))))
-	  ((<= b0 #xf4)
-	   (if (and (< (1+ index) end)
-		    (let ((b1 (aref octets (1+ index))))
-		      (cond ((= b0 #xf0) (<= #x90 b1 #xbf))
-			    ((= b0 #xf4) (<= #x80 b1 #x8f))
-			    (t (continuation-octet-p b1)))))
-	       (if (and (< (+ index 2) end)
-			(continuation-octet-p (aref octets (+ index 2))))
-		   (if (and (< (+ index 3) end)
-			    (continuation-octet-p (aref octets (+ index 3))))
-		       (values (code-char
-				(logior (ash (logand b0 #x07) 18)
-					(ash (logand (aref octets (1+ index)) #x3f) 12)
-					(ash (logand (aref octets (+ index 2)) #x3f) 6)
-					(logand (aref octets (+ index 3)) #x3f)))
-			       (+ index 4))
-		       (values #\? (+ index 3)))
-		   (values #\? (+ index 2)))
-	       (values #\? (1+ index))))
-	  (t
-	   (values #\? (1+ index))))))
-
 (defun decode-utf-8 (octets)
-  (declare (type (simple-array (unsigned-byte 8) (*)) octets))
-  (let ((end (length octets))
-	(count 0))
-    (declare (type fixnum end count))
-    (loop with index of-type fixnum = 0
-	  while (< index end)
-	  do (setf index (nth-value 1 (next-utf-8-char octets index end)))
-	     (incf count))
-    (let ((result (make-string count)))
-      (loop with index of-type fixnum = 0
-	    for position of-type fixnum below count
-	    do (multiple-value-bind (char next)
-		   (next-utf-8-char octets index end)
-		 (setf (schar result position) char
-		       index next)))
-      result)))
+  (babel:octets-to-string octets :encoding :utf-8 :errorp nil))
 
 (defun join-buffers (buffers total)
   (let ((octets (make-array total :element-type '(unsigned-byte 8)))
@@ -160,14 +91,14 @@
     (unwind-protect
 	 (progn
 	   (clim3-runtime:without-leaving
+	     ;; A display that asks for the answer must not wait for startup.
+	     (setf process (clim3-runtime:start-program
+			    (first (question-command question))
+			    (rest (question-command question))))
 	     (bt:with-lock-held ((question-lock question))
 	       (when (question-cancelled-p question)
 		 (return-from read-lines '()))
-	       (setf process
-		     (clim3-runtime:start-program
-		      (first (question-command question))
-		      (rest (question-command question)))
-		     (question-process question) process)))
+	       (setf (question-process question) process)))
 	   (let ((answer (read-answer (clim3-runtime:program-output process)
 				      (+ (question-start question)
 					 (internal-seconds
@@ -177,11 +108,11 @@
 		 '()
 		 (remove "" (uiop:split-string answer :separator '(#\Newline))
 			 :test #'string=))))
-      (clim3-runtime:without-deadline
+      (clim3-runtime:without-leaving
 	(unless (null process)
+	  (end-process process)
 	  (bt:with-lock-held ((question-lock question))
-	    (setf (question-process question) nil))
-	  (end-process process))))))
+	    (setf (question-process question) nil)))))))
 
 (defun note-done (question)
   (let ((awaited-p (bt:with-lock-held ((question-lock question))
@@ -203,6 +134,8 @@
 
 (defun ensure-question (command)
   (bt:with-lock-held (*questions-lock*)
+    (when *questions-closed-p*
+      (return-from ensure-question nil))
     (or (gethash command *questions*)
 	(clim3-runtime:without-leaving
 	  (let ((question (%make-question :command command)))
@@ -245,7 +178,8 @@
 ;;; no answer yet, the second value is true.
 (defun ask-fontconfig (command patient-p)
   (let ((question (ensure-question command)))
-    (cond ((or (question-done-p question)
+    (cond ((null question) (values '() nil))
+	  ((or (question-done-p question)
 	       (wait-for-answer question (if patient-p
 					     (long-wait question)
 					     (short-wait))))
@@ -280,9 +214,10 @@
       (wait-for-answer question (long-wait question)))
     (not (null questions))))
 
-;;; Forget all questions, and end the programs that are still running.
-(defun forget-questions ()
+;;; Exit must not wait for a callback that may need a lock we hold.
+(defun cancel-questions (exiting-p)
   (let ((questions (bt:with-lock-held (*questions-lock*)
+		     (when exiting-p (setf *questions-closed-p* t))
 		     (prog1 (loop for question being the hash-values of *questions*
 				  collect question)
 		       (clrhash *questions*)))))
@@ -292,16 +227,25 @@
 	(let ((process (question-process question)))
 	  (unless (null process)
 	    (clim3-runtime:kill-program process)))))
+    questions))
+
+(defun stop-questions ()
+  (cancel-questions t))
+
+(defun reopen-questions ()
+  (setf *questions-closed-p* nil))
+
+;;; For saving an image the threads must have ended, even on a Lisp where
+;;; joining a thread returns before it disappears from the list of threads.
+(defun forget-questions ()
+  (let ((questions (cancel-questions nil))
+	(end (+ (get-internal-real-time) (internal-seconds 5))))
     (dolist (question questions)
       (let ((thread (question-thread question)))
-	(unless (null thread)
-	  (bt:join-thread thread)
-	  ;; On Clozure CL JOIN-PROCESS returns just before the thread is
-	  ;; exhausted and removed from ALL-PROCESSES.
-	  (loop while (bt:thread-alive-p thread)
-		do (bt:thread-yield)))))))
+	(unless (eq thread (bt:current-thread))
+	  (loop while (and (bt:thread-alive-p thread) (plusp (seconds-until end)))
+		do (sleep 1/200)))))))
 
-;;; An image can only be saved when there are no other threads, and no
-;;; program may outlive Lisp.
 (clim3-runtime:on-save 'forget-questions)
-(clim3-runtime:on-exit 'forget-questions)
+(clim3-runtime:on-exit 'stop-questions)
+(clim3-runtime:on-restart 'reopen-questions)

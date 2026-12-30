@@ -164,8 +164,9 @@
     ;; mallet:enable no-ignore-errors
     nil))
 
-;;; End PROCESS and its process group if it is still running, wait until it
-;;; has been reaped, and close PROGRAM-OUTPUT.
+;;; End PROCESS, reap it and close PROGRAM-OUTPUT. Its group is stopped
+;;; only while PROCESS itself is still running: once reaped, its numeric
+;;; ID can be in use again.
 (defun end-program (process)
   (when (sb-ext:process-alive-p process)
     (kill-program process)

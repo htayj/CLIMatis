@@ -7309,3 +7309,12 @@
   input-combinations.a-question-can-move-the-focus :modal-throw 7)
 (define-regression input-combinations.help-survives-a-modal-zone.command
   input-combinations.help-survives-a-modal-zone t :command)
+
+(define-regression fallback.bad-octets-do-not-hide-the-next-line.starter
+  fallback.bad-octets-do-not-hide-the-next-line :starter)
+(define-regression fallback.bad-octets-do-not-hide-the-next-line.tail
+  fallback.bad-octets-do-not-hide-the-next-line :tail)
+(define-regression fallback.bad-octets-do-not-hide-the-next-line.replacement
+  fallback.bad-octets-do-not-hide-the-next-line :replacement)
+(define-regression fallback.bad-octets-do-not-hide-the-next-line.supplementary
+  fallback.bad-octets-do-not-hide-the-next-line :supplementary)

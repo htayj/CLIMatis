@@ -6926,3 +6926,8 @@
   (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
     (unless clim3-application::*typeouts-behind-modal-zones*
       (call-original window outer))))
+
+(define-planted-defect fallback.bad-octets-are-question-marks
+    (:suite :clim3.properties.fallback :function clim3-fonts::decode-utf-8)
+  (lambda (octets)
+    (substitute #\? (code-char #xfffd) (call-original octets))))

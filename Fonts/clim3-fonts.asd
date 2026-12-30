@@ -10,6 +10,7 @@
 	       "camfer"
 	       "clim3-icons"
 	       "clim3-truetype"
+	       "babel"
 	       "bordeaux-threads")
   :serial t
   :components

@@ -4,7 +4,7 @@
 (defsystem "clim3-properties/headless"
   :depends-on ("clim3-framebuffer" "clim3-application" "clim3-edit" "clim3-sdl/keys" "clim3-pdf"
                "check-it" "fiveam" "alexandria" "bordeaux-threads" "clim3-test-guard"
-               (:feature :ccl "babel"))
+               (:feature :sbcl "sb-posix") (:feature :ccl "babel"))
   :serial t
   :components
   ((:file "package")
