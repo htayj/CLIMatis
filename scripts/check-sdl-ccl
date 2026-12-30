@@ -8,8 +8,10 @@ run_window() {
   scripts/headless nix develop .#ccl -c timeout -k 3 60 ccl -n -b -l scripts/check-sdl-ccl.lisp
 }
 unset CLIM3_TEST_QUIT_THREAD
-output=$(run_window)
+status=0
+output=$(run_window) || status=$?
 printf '%s\n' "$output"
+if [ "$status" != 0 ]; then exit "$status"; fi
 grep -q '^SDL-CCL-OK:' <<< "$output"
 status=0
 export CLIM3_TEST_QUIT_THREAD=1
