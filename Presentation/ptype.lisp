@@ -132,13 +132,14 @@
 ;;; code can supply methods.
 (defgeneric clim3:ptype-of (object))
 
-;;; The class of a number or of a string depends on the implementation,
-;;; so those have the standard type.
+;;; Use the standard type even when CLASS-OF returns an implementation-specific
+;;; subclass. Otherwise the default UNPARSE can delegate back to itself.
 (defmethod clim3:ptype-of (object)
   (clim3:ptype (typecase object
 		 (integer 'integer)
 		 (rational 'rational)
 		 (float 'float)
+		 (character 'character)
 		 (string 'string)
 		 (pathname 'pathname)
 		 (t (class-of object)))))

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Run with nix develop -c scripts/check-headless-names. The headless regression
+# loader skips unloaded properties, so compare all registrations in fresh images.
+set -euo pipefail
+export LC_ALL=C
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+work=$(mktemp -d "${TMPDIR:-/tmp}/clim3-names.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+# Use the runner's own allowlist, not another list that could fall behind it.
+awk '
+  /case .*CLIM3_PROPERTY_SUITE/ { listing = 1; next }
+  /esac/ { listing = 0 }
+  listing && /\)$/ { sub(/\)$/, ""); gsub(/\|/, "\n", $1); print $1 }
+' scripts/properties > "$work/suites"
+mapfile -t suites < "$work/suites"
+[ "${#suites[@]}" -gt 0 ] || { echo 'No headless suites found' >&2; exit 1; }
+
+names=(sbcl --noinform --no-sysinit --no-userinit --script scripts/property-names.lisp)
+unset CLIM3_HEADLESS_SUITES
+"${names[@]}" "${suites[@]}" | sort > "$work/full"
+CLIM3_HEADLESS_SUITES="${suites[*]}" "${names[@]}" "${suites[@]}" > "$work/headless"
+awk 'NF && !/^#/' scripts/headless-omissions >> "$work/headless"
+sort -o "$work/headless" "$work/headless"
+diff -u "$work/full" "$work/headless"
+echo "PASS: ${#suites[@]} headless suites match full SBCL apart from the listed omissions"

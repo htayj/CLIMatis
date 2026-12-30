@@ -455,6 +455,13 @@ Return NIL if FUNCTION returns."
         (clim3-framebuffer:update-entry entry)
         (holds (equalp before (copy-pixels entry)))))))
 
+(defproperty input-contexts.characters-have-the-standard-type
+    ((object (gen-member #\x #\Newline #\Tab #\é #\λ)))
+    (:suite :clim3.properties.input-contexts)
+  (holds (eq (clim3:ptype-of object) (clim3:ptype 'character)))
+  (holds (string= (clim3:present-to-string object)
+                  (clim3:present-to-string object 'character))))
+
 (defproperty input-contexts.accept-default-outside-type
     ((type (gen-member 'string 'pathname 'character 'sequence
                        '(integer :low 1 :high 10) 'integer))

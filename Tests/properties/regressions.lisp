@@ -484,6 +484,79 @@
 (define-regression sdl.hyper-of-a-real-keymap.text
   sdl.hyper-of-a-real-keymap "Hyper_L" "Mod2" t ((0 t) (0 nil) (2 t) (2 nil)))
 
+(define-regression sdl.commands-arrive-during-a-batch
+  sdl.a-drain-leaves-one-wake-for-the-next-batch 3)
+(define-regression sdl.wayland-cancels
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :open)
+(define-regression sdl.wayland-commit-then-empty-preedit
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :ended)
+(define-regression sdl.wayland-preedit-before-commit
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :preedit-commit)
+(define-regression sdl.wayland-preedit-after-commit
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil :commit-preedit)
+(define-regression sdl.wayland-keeps-a-dead-key
+  sdl.a-cancellation-reaches-the-input-method "wayland" nil nil)
+(define-regression sdl.wayland-cancels-hidden
+  sdl.a-cancellation-reaches-the-input-method "wayland" t :open)
+(define-regression sdl.x11-cancels
+  sdl.a-cancellation-reaches-the-input-method "x11" nil :open)
+(define-regression sdl.wake-before-text-in-sdl
+  sdl.the-real-queue-skips-wakes-but-not-keys nil)
+(define-regression sdl.key-before-text-in-sdl
+  sdl.the-real-queue-skips-wakes-but-not-keys t)
+(define-regression sdl.removed-address-in-sdl
+  sdl.the-port-releases-an-inactive-address "abc")
+(define-regression sdl.wake-inside-a-repeat
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :wake)
+(define-regression sdl.removed-address
+  sdl.a-removed-read-only-field-is-forgotten "abc")
+(define-regression sdl.commit-on-read-only
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :read-only)
+(define-regression sdl.no-focus-then-focus
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :new-focus)
+(define-regression sdl.no-focus-at-all
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :no-focus)
+(define-regression sdl.dead-key-after-tab
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :accent)
+(define-regression sdl.compose-after-tab
+  sdl.a-commit-is-not-a-command-but-a-key-can-be :compose)
+(define-regression sdl.drain-with-more-coming
+  sdl.the-drain-is-bounded-by-the-pumped-prefix 3)
+(define-regression sdl.press-before-start
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :start)
+(define-regression sdl.press-before-stop
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :stop)
+(define-regression sdl.press-after-start
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :after)
+(define-regression sdl.held-across-start
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :repeat)
+(define-regression sdl.held-across-start-with-text
+  sdl.a-press-keeps-the-state-in-which-it-was-pumped :modified)
+(define-regression sdl.commit-after-removal
+  sdl.a-commit-belongs-to-the-field-that-was-composing :removed)
+(define-regression sdl.letter-after-tab
+  sdl.the-text-of-a-key-goes-where-the-key-went :tab)
+(define-regression sdl.letter-after-click
+  sdl.the-text-of-a-key-goes-where-the-key-went :click)
+(define-regression sdl.focus-between-press-and-text
+  sdl.the-text-of-a-key-goes-where-the-key-went :between)
+(define-regression sdl.letter-tab-letter
+  sdl.the-text-of-a-key-goes-where-the-key-went :both)
+(define-regression sdl.command-moves-focus
+  sdl.the-text-of-a-key-goes-where-the-key-went :command)
+(define-regression sdl.press-before-removal
+  sdl.the-text-of-a-key-goes-where-the-key-went :removed)
+(define-regression sdl.commit-in-mailbox
+  sdl.a-commit-belongs-to-the-field-that-was-composing :queued)
+(define-regression sdl.commit-in-driver
+  sdl.a-commit-belongs-to-the-field-that-was-composing :pumped)
+(define-regression sdl.commit-no-longer-wanted
+  sdl.a-commit-belongs-to-the-field-that-was-composing :read-only)
+(define-regression sdl.late-preedit
+  sdl.a-commit-belongs-to-the-field-that-was-composing :preedit)
+(define-regression sdl.preedit-after-return
+  sdl.a-commit-belongs-to-the-field-that-was-composing :back)
+
 (define-regression sdl.keypad-of-a-real-keymap.text
   sdl.keypad-of-a-real-keymap t
   ((7 nil nil) (7 t nil) (7 nil t) (7 t t) (5 nil nil) (10 nil nil) (10 t nil)))
@@ -1427,6 +1500,15 @@
 
 (define-regression input-contexts.presenting-an-object.pin-1
   input-contexts.presenting-an-object integer 1)
+
+(define-regression input-contexts.characters-have-the-standard-type.standard
+  input-contexts.characters-have-the-standard-type #\x)
+(define-regression input-contexts.characters-have-the-standard-type.newline
+  input-contexts.characters-have-the-standard-type #\Newline)
+(define-regression input-contexts.characters-have-the-standard-type.base
+  input-contexts.characters-have-the-standard-type #\Tab)
+(define-regression input-contexts.characters-have-the-standard-type.wide
+  input-contexts.characters-have-the-standard-type #\λ)
 
 (define-regression input-contexts.translators-match-reference.registry-is-kept
   input-contexts.translators-match-reference
@@ -7289,6 +7371,43 @@
 (define-regression input-combinations.a-picker-updates-the-object.order
   input-combinations.a-picker-updates-the-object t)
 
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.designator
+  dialogs.the-choice-belongs-to-the-last-evaluation nil nil :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.instance
+  dialogs.the-choice-belongs-to-the-last-evaluation nil t :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.open-designator
+  dialogs.the-choice-belongs-to-the-last-evaluation t nil :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.open-instance
+  dialogs.the-choice-belongs-to-the-last-evaluation t t :eql)
+(define-regression dialogs.the-choice-belongs-to-the-last-evaluation.open-equal
+  dialogs.the-choice-belongs-to-the-last-evaluation t t :equal)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.program
+  dialogs.a-selection-belongs-to-the-current-choices :radio :eql :program)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.subset
+  dialogs.a-selection-belongs-to-the-current-choices :check :eql :default)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.match
+  dialogs.a-selection-belongs-to-the-current-choices :option :equal :changed)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.part
+  dialogs.a-selection-belongs-to-the-current-choices :check :eql :changed)
+(define-regression dialogs.a-selection-belongs-to-the-current-choices.none
+  dialogs.a-selection-belongs-to-the-current-choices :list :eql :empty)
+(define-regression options.only-the-current-offer-can-be-chosen.swap
+  options.only-the-current-offer-can-be-chosen :swap t)
+(define-regression options.only-the-current-offer-can-be-chosen.rename
+  options.only-the-current-offer-can-be-chosen :rename nil)
+(define-regression options.only-the-current-offer-can-be-chosen.removed
+  options.only-the-current-offer-can-be-chosen :remove t)
+(define-regression options.only-the-current-offer-can-be-chosen.zone
+  options.only-the-current-offer-can-be-chosen :zone nil)
+(define-regression options.only-the-current-offer-can-be-chosen.new-zone
+  options.only-the-current-offer-can-be-chosen :new-zone nil)
+(define-regression dialogs.the-program-can-give-an-equivalent-value.default
+  dialogs.the-program-can-give-an-equivalent-value t nil)
+(define-regression dialogs.the-program-can-give-an-equivalent-value.set
+  dialogs.the-program-can-give-an-equivalent-value nil t)
+(define-regression dialogs.equal-labels-do-not-merge-rows.second
+  dialogs.equal-labels-do-not-merge-rows t)
+
 (define-regression input-combinations.a-dialog-preserves-the-exit.no-move
   input-combinations.a-dialog-preserves-the-exit :parse :edge nil)
 (define-regression input-combinations.a-dialog-preserves-the-exit.place
@@ -7318,3 +7437,133 @@
   fallback.bad-octets-do-not-hide-the-next-line :replacement)
 (define-regression fallback.bad-octets-do-not-hide-the-next-line.supplementary
   fallback.bad-octets-do-not-hide-the-next-line :supplementary)
+
+(define-regression dialogs.a-replaced-control-cannot-change-the-selection.radio
+  dialogs.a-replaced-control-cannot-change-the-selection :radio)
+
+(define-regression dialogs.wrapped-choices-are-current.sequence
+  dialogs.wrapped-choices-are-current :sequence)
+(define-regression dialogs.wrapped-choices-are-current.satisfying
+  dialogs.wrapped-choices-are-current :satisfying)
+(define-regression dialogs.an-unchanged-choice-needs-no-new-reading.other-field
+  dialogs.an-unchanged-choice-needs-no-new-reading 2)
+(define-regression dialogs.a-subset-follows-the-rows.order
+  dialogs.a-subset-follows-the-rows :check :order)
+(define-regression dialogs.a-subset-follows-the-rows.test
+  dialogs.a-subset-follows-the-rows :list :test)
+(define-regression dialogs.a-subset-follows-the-rows.default
+  dialogs.a-subset-follows-the-rows :list :default)
+(define-regression dialogs.a-subset-follows-the-rows.text
+  dialogs.a-subset-follows-the-rows :check :text)
+(define-regression dialogs.a-choice-in-text-is-an-item.default
+  dialogs.a-choice-in-text-is-an-item :default)
+(define-regression dialogs.a-choice-in-text-is-an-item.supply
+  dialogs.a-choice-in-text-is-an-item :supply)
+(define-regression dialogs.a-choice-in-text-is-an-item.style
+  dialogs.a-choice-in-text-is-an-item :style)
+(define-regression dialogs.an-unshowable-choice-is-not-silently-dropped.extra
+  dialogs.an-unshowable-choice-is-not-silently-dropped :radio)
+(define-regression options.capture-ends-before-the-offer-is-made.shrink
+  options.capture-ends-before-the-offer-is-made :shrink)
+(define-regression options.capture-ends-before-the-offer-is-made.grow
+  options.capture-ends-before-the-offer-is-made :grow)
+(define-regression options.capture-ends-before-the-offer-is-made.empty
+  options.capture-ends-before-the-offer-is-made :empty)
+(define-regression options.an-empty-offer-never-stands.no-items
+  options.an-empty-offer-never-stands t)
+(define-regression options.the-panel-and-the-pane-agree.before
+  options.the-panel-and-the-pane-agree :before)
+(define-regression options.the-panel-and-the-pane-agree.during
+  options.the-panel-and-the-pane-agree :during)
+(define-regression options.the-label-stays-with-the-captured-pane.held
+  options.the-label-stays-with-the-captured-pane t)
+(define-regression command-dialogs.a-choice-offers-the-item-itself.red
+  command-dialogs.a-choice-offers-the-item-itself 1)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.radio
+  dialogs.reading-a-selection-before-its-field-settles :radio nil)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.option
+  dialogs.reading-a-selection-before-its-field-settles :option nil)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.list
+  dialogs.reading-a-selection-before-its-field-settles :list nil)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.check
+  dialogs.reading-a-selection-before-its-field-settles :check t)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.several
+  dialogs.reading-a-selection-before-its-field-settles :list t)
+(define-regression dialogs.reading-a-selection-before-its-field-settles.text
+  dialogs.reading-a-selection-before-its-field-settles :text nil)
+(define-regression dialogs.a-subset-keeps-the-order-of-the-text.twice
+  dialogs.a-subset-keeps-the-order-of-the-text t)
+(define-regression dialogs.a-control-must-show-the-former-text-value.radio
+  dialogs.a-control-must-show-the-former-text-value :radio)
+(define-regression dialogs.the-selection-follows-the-rows.text-to-list
+  dialogs.the-selection-follows-the-rows t
+  ((:style 2) (:value (2 0 0)) (:order 0 1) (:drop 4) (:where :after) (:style 1) (:nothing)))
+
+(define-regression session.a-zone-that-is-rendered-is-listed-with-the-lock.small
+  session.a-zone-that-is-rendered-is-listed-with-the-lock 3)
+
+(define-regression session.a-window-is-let-go-of-when-its-disconnecting-is-left.throw
+  session.a-window-is-let-go-of-when-its-disconnecting-is-left :throw)
+
+(define-regression session.a-window-is-let-go-of-when-its-disconnecting-is-left.error
+  session.a-window-is-let-go-of-when-its-disconnecting-is-left :error)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.the-state-alone
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :flag nil 1)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.the-state-alone-four-levels
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :flag nil 4)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.the-state-alone-own-window
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :flag t 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.loss-with-its-event
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :lost nil 1)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.loss-with-its-event-three-levels
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :lost nil 3)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.loss-with-its-event-own-window
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :lost t 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.request
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :close nil 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.request-own-window
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :close t 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.window-gone
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :closed nil 2)
+
+(define-regression session.a-request-to-close-is-put-once-to-a-handler-that-handles-events.window-gone-own-window
+  session.a-request-to-close-is-put-once-to-a-handler-that-handles-events :closed t 2)
+
+(define-regression session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time.the-state-alone
+  session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time :flag)
+
+(define-regression session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time.loss-with-its-event
+  session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time :lost)
+
+(define-regression session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time.request
+  session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time :close)
+
+(define-regression session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time.window-gone
+  session.a-window-of-nobody-is-asked-about-by-one-thread-at-a-time :closed)
+
+(define-regression session.every-lost-window-is-asked-about-in-a-turn.two
+  session.every-lost-window-is-asked-about-in-a-turn 2)
+
+(define-regression session.every-lost-window-is-asked-about-in-a-turn.three
+  session.every-lost-window-is-asked-about-in-a-turn 3)
+
+(define-regression session.a-zone-that-is-rendered-is-told-where-the-thread-can-be-left.throw
+  session.a-zone-that-is-rendered-is-told-where-the-thread-can-be-left :throw)
+
+(define-regression session.a-zone-that-is-rendered-is-told-where-the-thread-can-be-left.elsewhere
+  session.a-zone-that-is-rendered-is-told-where-the-thread-can-be-left :elsewhere)
+
+(define-regression session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up.direct
+  session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up :direct)
+
+(define-regression session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up.disconnect
+  session.no-zone-leads-to-what-a-window-showed-when-that-is-given-up :disconnect)

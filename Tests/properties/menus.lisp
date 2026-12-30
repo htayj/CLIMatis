@@ -265,24 +265,6 @@
 
 ;;; Every entry can be reached and chosen, however small the window is.
 
-(defun visible-place (entry zone)
-  "The middle of what the window shows of ZONE, or NIL."
-  (destructuring-bind (hpos vpos width height) (area-of zone)
-    (let ((left (max hpos 0))
-          (top (max vpos 0))
-          (right (min (+ hpos width) (clim3-framebuffer:width entry)))
-          (bottom (min (+ vpos height) (clim3-framebuffer:height entry))))
-      (loop for parent = (clim3-ext:parent zone) then (clim3-ext:parent parent)
-            while (clim3:zone-p parent)
-            do (destructuring-bind (hpos vpos width height) (area-of parent)
-                 (setf left (max left hpos)
-                       top (max top vpos)
-                       right (min right (+ hpos width))
-                       bottom (min bottom (+ vpos height)))))
-      (if (and (< left right) (< top bottom))
-          (list (floor (+ left right) 2) (floor (+ top bottom) 2))
-          nil))))
-
 (defun click-visible-place (entry zone)
   (destructuring-bind (hpos vpos) (visible-place entry zone)
     (clim3-framebuffer:handle-pointer-position entry hpos vpos)
