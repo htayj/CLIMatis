@@ -18,6 +18,11 @@
    ;; NIL stands for the style in the theme.
    (%text-style :initarg :text-style :initform nil :reader text-style)
    (%edit-table :initarg :edit-table :accessor edit-table)
+   ;; True if what is inserted replaces a text that the user has selected
+   ;; by setting the mark, and not only one that was selected with the
+   ;; shift key or the pointer.
+   (%replaces-marked-text-p :initarg :replaces-marked-text-p :initform nil
+			    :accessor replaces-marked-text-p)
    ;; Performed with the index of the caret.  See SELECTION-CHANGED.
    (%on-selection-change :initarg :on-selection-change :initform nil
 			 :accessor on-selection-change)
@@ -701,6 +706,12 @@
 	 (lambda () (clim3-edit:delete-region buffer start end))
 	 buffer)))))
 
+;;; Something is about to be inserted at the caret.
+(defun make-place (control)
+  (unless (and (eq (selection-kind control) :mark)
+	       (not (replaces-marked-text-p control)))
+    (delete-selection control)))
+
 ;;; Say what is selected after COMMAND.
 (defun adjust-selection-kind (control command extending-p)
   (setf (selection-kind control)
@@ -740,7 +751,7 @@
 	     (when (member command '(clim3-edit:self-insert
 				     clim3-edit:newline
 				     clim3-edit:yank))
-	       (delete-selection control))
+	       (make-place control))
 	     (when (and extending-p (null (selection-kind control)))
 	       (clim3-edit:put-mark buffer (clim3-edit:point buffer))
 	       (setf (selection-kind control) :extended))
@@ -757,14 +768,14 @@
 	       (run-command-on-selection control command extending-p))
 	     :undo-p (member command '(clim3-edit:undo clim3-edit:redo)))))
 
-;;; Insert TEXT, which is a string or a fragment, in the place of the
-;;; selection.  If TYPED-P is true, then it is a string, and it continues
-;;; the text that was typed before.
+;;; Insert TEXT, which is a string or a fragment, at the caret.  See
+;;; MAKE-PLACE for what happens to the selection.  If TYPED-P is true, then
+;;; TEXT is a string, and it continues the text that was typed before.
 (defun insert-text (control text typed-p)
   (operate control
 	   (lambda ()
 	     (let ((buffer (buffer control)))
-	       (delete-selection control)
+	       (make-place control)
 	       (if typed-p
 		   (clim3-edit:type-string buffer text)
 		   (clim3-edit:call-as-command

@@ -7177,3 +7177,27 @@
 (define-regression mailbox.what-is-taken-out-refers-to-nothing.behind-a-dropped-event
   mailbox.what-is-taken-out-refers-to-nothing
   ((:push :motion 1 0) (:push :call 0 0) (:push :motion 1 1) (:pop) (:pop)))
+
+(define-regression fields.only-a-text-that-was-marked-can-stay.marked-field
+  fields.only-a-text-that-was-marked-can-stay nil nil :mark :key)
+
+(define-regression fields.only-a-text-that-was-marked-can-stay.marked-editor
+  fields.only-a-text-that-was-marked-can-stay t nil :mark :newline)
+
+(define-regression fields.only-a-text-that-was-marked-can-stay.marked-and-yanked
+  fields.only-a-text-that-was-marked-can-stay nil nil :mark :yank)
+
+(define-regression fields.only-a-text-that-was-marked-can-stay.marked-and-composed
+  fields.only-a-text-that-was-marked-can-stay nil nil :mark :compose)
+
+(define-regression fields.only-a-text-that-was-marked-can-stay.marked-and-deleted
+  fields.only-a-text-that-was-marked-can-stay nil nil :mark :delete)
+
+(define-regression fields.only-a-text-that-was-marked-can-stay.selected-with-shift
+  fields.only-a-text-that-was-marked-can-stay nil nil :shift :text)
+
+(define-regression fields.only-a-text-that-was-marked-can-stay.replacing-field
+  fields.only-a-text-that-was-marked-can-stay nil t :mark :paste)
+
+(define-regression fields.only-a-text-that-was-marked-can-stay.replacing-editor
+  fields.only-a-text-that-was-marked-can-stay t t :mark :key)

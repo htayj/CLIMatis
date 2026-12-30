@@ -257,13 +257,14 @@
 ;;; selection.
 (defun text-field (&key (value "") prompt (columns 20) hidden-p
 		     (editable-p t) (enabled-p t) text-style wrong-range
-		     (edit-table *text-field-table*) on-change on-activate
-		     on-selection-change)
+		     (edit-table *text-field-table*) replaces-marked-text-p
+		     on-change on-activate on-selection-change)
   (check-type columns (integer 1))
   (check-type prompt (or null string))
   (make-instance 'text-field
     :value value :prompt prompt :columns columns :hidden-p hidden-p
     :editable-p editable-p :enabled-p enabled-p :text-style text-style
     :wrong-range wrong-range :edit-table edit-table
+    :replaces-marked-text-p replaces-marked-text-p
     :on-change on-change :on-activate on-activate
     :on-selection-change on-selection-change))

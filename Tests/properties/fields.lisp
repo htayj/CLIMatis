@@ -31,6 +31,12 @@
             (edit-model-kind model) nil
             (field-model-selecting model) nil))))
 
+(defun field-model-insert-at-caret (model string)
+  "Insert STRING. A text that was selected by setting the mark stays."
+  (when (eq (field-model-selecting model) :mark)
+    (setf (field-model-selecting model) nil))
+  (field-model-insert model string))
+
 (defparameter *field-motions*
   '(:forward-char :backward-char :forward-word :backward-word :beginning-of-line
     :end-of-line :beginning-of-buffer :end-of-buffer))
@@ -61,7 +67,7 @@
              (when (< start point)
                (edit-model-kill model start point kind))))
           (t
-           (when (and selection (eq command :yank))
+           (when (and selection (eq command :yank) (not (eq selecting :mark)))
              (field-model-insert model ""))
            (when (and shift-p (null selecting))
              (setf (edit-model-mark model) (edit-model-point model)
@@ -308,7 +314,7 @@ COLUMN, and return it."
                      (:both (clim3-framebuffer:handle-key-press
                              entry code 0 :text-follows-p t)
                       (clim3-framebuffer:handle-text-input entry (string char))))
-                   (field-model-insert model (string char))
+                   (field-model-insert-at-caret model (string char))
                    (setf (edit-model-kind model) (if (eq kind :kill) nil kind))))
                 (:command
                  (let* ((keystrokes (command-keystrokes a))
@@ -335,7 +341,7 @@ COLUMN, and return it."
                  (setf (clim3:clipboard (clim3-ext:client field)) a)
                  (type-keystroke entry '(#\v :control))
                  (unless (string= (one-line-text a) "")
-                   (field-model-insert model (one-line-text a))))
+                   (field-model-insert-at-caret model (one-line-text a))))
                 (:click
                  (setf a (mod a (clim3:width field)))
                  (point-at a)
@@ -377,7 +383,7 @@ COLUMN, and return it."
                 (:compose
                  (clim3-framebuffer:handle-composition entry a (if c b nil))
                  (when (and (field-model-selection model) (string/= a ""))
-                   (field-model-insert model ""))
+                   (field-model-insert-at-caret model ""))
                  (setf composition (if (string= a "")
                                        nil
                                        (cons a (if c (min b (length a)) nil)))))
@@ -1398,3 +1404,62 @@ and for the end, and a vector of the column of the caret for each index of TEXT.
                     (aref (clim3-gadgets::item-zones choice)
                           (clim3-gadgets::cursor choice))
                     scroll)))))
+
+(defproperty fields.only-a-text-that-was-marked-can-stay
+    ((editor-p (gen-boolean))
+     (replaces-p (gen-boolean))
+     (selected-by (gen-member :mark :shift))
+     (how (gen-member :key :text :yank :paste :compose :newline :delete :cut)))
+    (:suite :clim3.properties.fields :cost :stateful)
+  (when (and (eq how :newline) (not editor-p))
+    (discard))
+  (let* ((clim3-edit:*kill-ring* (list "k"))
+         (control (if editor-p
+                      (clim3-gadgets:text-editor
+                       :value "abc" :replaces-marked-text-p replaces-p)
+                      (clim3-gadgets:text-field
+                       :value "abc" :replaces-marked-text-p replaces-p)))
+         (inserted (ecase how
+                     ((:key :text :compose) "x")
+                     (:yank "k")
+                     (:paste "p")
+                     (:newline (string #\Newline))
+                     ((:delete :cut) "")))
+         (stays-p (and (eq selected-by :mark) (not replaces-p)
+                       (not (member how '(:delete :cut))))))
+    (with-window (entry control 200 100)
+      (clim3:focus control)
+      (clim3-framebuffer:update-entry entry)
+      (flet ((command (command &rest modifiers)
+               (type-keystroke entry (append (first (command-keystrokes command))
+                                             modifiers))))
+        ;; What is selected is the last two characters, with the caret in front.
+        (type-keystroke entry '(:end))
+        (ecase selected-by
+          (:mark
+           (command :set-mark)
+           (type-keystroke entry '(:left))
+           (type-keystroke entry '(:left)))
+          (:shift
+           (type-keystroke entry '(:left :shift))
+           (type-keystroke entry '(:left :shift))))
+        (holds (equal (clim3-gadgets:selected-text control) "bc"))
+        (ecase how
+          (:key (clim3-framebuffer:handle-key-press entry (char-code #\x) 0))
+          (:text (clim3-framebuffer:handle-text-input entry "x"))
+          (:yank (command :yank))
+          (:paste
+           (setf (clim3:clipboard (clim3-ext:client control)) "p")
+           (type-keystroke entry '(#\v :control)))
+          (:compose
+           (clim3-framebuffer:handle-composition entry "x" 1)
+           (clim3-framebuffer:handle-composition entry "" nil)
+           (clim3-framebuffer:handle-text-input entry "x"))
+          (:newline (command :newline))
+          (:delete (command :delete-backward-char))
+          (:cut (type-keystroke entry '(#\x :control)))))
+      (classify (if stays-p :stays :replaced))
+      (holds (equal (clim3-gadgets:value control)
+                    (concatenate 'string "a" inserted (if stays-p "bc" ""))))
+      (holds (null (clim3-gadgets:selected-text control)))
+      (holds (= (clim3-gadgets:caret-index control) (1+ (length inserted)))))))

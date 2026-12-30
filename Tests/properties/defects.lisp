@@ -6817,3 +6817,13 @@
     (let ((next (cdr cell)))
       (call-original mailbox previous cell)
       (setf (cdr cell) next))))
+
+(define-planted-defect fields.a-marked-text-is-always-replaced
+    (:suite :clim3.properties.fields :function clim3-gadgets::make-place)
+  #'clim3-gadgets::delete-selection)
+
+(define-planted-defect fields.a-marked-text-is-never-replaced
+    (:suite :clim3.properties.fields :function clim3-gadgets::make-place)
+  (lambda (control)
+    (unless (eq (clim3-gadgets::selection-kind control) :mark)
+      (call-original control))))

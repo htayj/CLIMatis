@@ -327,7 +327,7 @@ end that are the same."
                    (let ((string (string (char *field-characters* a))))
                      (clim3-framebuffer:handle-text-input entry string)
                      (setf row-end nil)
-                     (field-model-insert model string)))
+                     (field-model-insert-at-caret model string)))
                   (:command
                    (let ((keystroke (case a
                                       (:next-page '(:page-down))
@@ -356,7 +356,7 @@ end that are the same."
                             (progn
                               (setf row-end nil)
                               (if (eq a :newline)
-                                  (field-model-insert model (string #\Newline))
+                                  (field-model-insert-at-caret model (string #\Newline))
                                   (field-model-command model a b))))))))
                   (:copy
                    (setf caret-p nil)
@@ -373,7 +373,7 @@ end that are the same."
                    (type-keystroke entry '(#\v :control))
                    (unless (string= a "")
                      (setf row-end nil)
-                     (field-model-insert model a)))
+                     (field-model-insert-at-caret model a)))
                   (:click
                    (setf caret-p (= c 1))
                    (let* ((selection (field-model-selection model))
@@ -425,7 +425,7 @@ end that are the same."
                    (clim3-framebuffer:handle-composition entry a b)
                    (when (and (field-model-selection model) (string/= a ""))
                      (setf row-end nil)
-                     (field-model-insert model ""))
+                     (field-model-insert-at-caret model ""))
                    (setf composition (if (string= a "")
                                          nil
                                          (cons a (min b (length a))))))
