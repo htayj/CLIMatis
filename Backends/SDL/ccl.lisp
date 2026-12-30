@@ -1,5 +1,7 @@
 (cl:in-package #:clim3-sdl)
 
+;;; A fault inside a foreign library stops or ends CCL instead of signaling
+;;; a Lisp error as on SBCL; this condition covers accesses made by Lisp.
 (deftype memory-fault () 'ccl::invalid-memory-access)
 
 (defun exiting-p () ccl::*quitting*)
