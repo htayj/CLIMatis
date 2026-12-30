@@ -7201,3 +7201,12 @@
 
 (define-regression fields.only-a-text-that-was-marked-can-stay.replacing-editor
   fields.only-a-text-that-was-marked-can-stay t t :mark :key)
+
+(define-regression measuring.remembered-words-are-limited.arrives-in-pieces
+  measuring.remembered-words-are-limited ("b") 12 3 80)
+
+(define-regression measuring.remembered-words-are-limited.many-words
+  measuring.remembered-words-are-limited ("a" "b" "ab" "ba" "aab" "abb") 0 12 25)
+
+(define-regression measuring.remembered-words-are-limited.the-same-word
+  measuring.remembered-words-are-limited ("ab" "ab" "b" "ab") 0 12 60)

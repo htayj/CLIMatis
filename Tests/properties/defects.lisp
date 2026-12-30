@@ -6827,3 +6827,13 @@
   (lambda (control)
     (unless (eq (clim3-gadgets::selection-kind control) :mark)
       (call-original control))))
+
+(define-planted-defect measuring.long-words-are-remembered
+    (:suite :clim3.properties.measuring :function clim3-fonts:word-metrics)
+  (lambda (metrics word)
+    (let ((clim3-fonts::*maximum-known-length* (length word)))
+      (call-original metrics word))))
+
+(define-planted-defect measuring.the-length-of-remembered-words-does-not-count
+    (:suite :clim3.properties.measuring :function clim3-fonts::word-size)
+  (constantly 1))

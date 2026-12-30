@@ -79,6 +79,8 @@
    (%characters :initform (make-hash-table :test #'eql) :reader characters)
    ;; Maps a word to an instance of WORD-METRICS.
    (%words :initform (make-hash-table :test #'equal) :reader known-words)
+   ;; The sum of WORD-SIZE of these words.
+   (%known-size :initform 0 :accessor known-size)
    (%space-width :initarg :space-width :reader space-width)
    ;; The distance that a space adds after another space.
    (%next-space-width :initarg :next-space-width :reader next-space-width)
@@ -102,8 +104,20 @@
   (left-overhang 0 :type fixnum)
   (right-overhang 0 :type fixnum))
 
-;;; When there are more words than this, all of them are forgotten.
-(defparameter *maximum-known-words* 20000)
+;;; When the sizes of the words that are remembered add up to more than
+;;; this, all of them are forgotten.
+(defparameter *maximum-known-size* (expt 2 18))
+
+;;; A longer word is measured each time.  Without a space, a text that
+;;; arrives in pieces is a new and longer word with each of them.
+(defparameter *maximum-known-length* 256)
+
+;;; What is remembered with a word needs about as much space as this many
+;;; characters.
+(defconstant +word-overhead+ 8)
+
+(defun word-size (word)
+  (+ (length word) +word-overhead+))
 
 (defun make-font-metrics (font)
   (let ((spaces (text-positions font "  ")))
@@ -174,16 +188,21 @@
 
 (defun word-metrics (metrics word)
   (let ((table (known-words metrics)))
-    (or (gethash word table)
-	(progn (when (>= (hash-table-count table) *maximum-known-words*)
-		 (clrhash table))
-	       (setf (gethash word table) (measure-word metrics word))))))
+    (cond ((> (length word) *maximum-known-length*)
+	   (measure-word metrics word))
+	  ((gethash word table))
+	  (t
+	   (when (> (incf (known-size metrics) (word-size word))
+		    *maximum-known-size*)
+	     (clrhash table)
+	     (setf (known-size metrics) (word-size word)))
+	   (setf (gethash word table) (measure-word metrics word))))))
 
 ;;; Do the same for the word in STRING from START to END.  BUFFER is a string
 ;;; with a fill pointer, in which a word is looked up without making a new one.
 (defun word-metrics-between (metrics string start end buffer)
   (let ((length (- end start)))
-    (or (if (> length (array-dimension buffer 0))
+    (or (if (> length (min (array-dimension buffer 0) *maximum-known-length*))
 	    nil
 	    (progn (setf (fill-pointer buffer) length)
 		   (replace buffer string :start2 start :end2 end)

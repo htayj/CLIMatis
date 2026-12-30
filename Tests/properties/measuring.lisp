@@ -439,3 +439,38 @@ most 0.02 pixels away from the curve, with as few equal parts as that takes."
             (format nil "cat <<'END'~%~{~A~%~}END" names)))
       (setf (uiop:getenv variable) (or path ""))
       (uiop:delete-directory-tree directory :validate t))))
+
+(defproperty measuring.remembered-words-are-limited
+    ((words (list (gen-measured-text) :min-length 1 :max-length 12))
+     (growing (gen-integer-in 0 12))
+     (length-limit (gen-integer-in 1 12)) (size-limit (gen-integer-in 20 80)))
+    (:suite :clim3.properties.measuring)
+  (with-test-fonts ()
+    (let* ((clim3-fonts::*maximum-known-length* length-limit)
+           (clim3-fonts::*maximum-known-size* size-limit)
+           (style (aref *text-styles* 0))
+           (metrics (clim3-fonts:font-metrics (make-instance 'test-port) style))
+           (font (clim3-fonts::font metrics))
+           (table (clim3-fonts::known-words metrics))
+           (buffer (make-array 20 :element-type 'character :fill-pointer 0)))
+      (dolist (word (append (remove "" (mapcar (lambda (word) (remove #\Space word)) words)
+                                    :test #'string=)
+                            ;; A word that arrives in pieces.
+                            (loop for length from 1 to growing
+                                  collect (make-string length :initial-element #\a))))
+        (let ((known-p (nth-value 1 (gethash word table))))
+          (holds (equal (word-numbers (clim3-fonts:word-metrics-between
+                                       metrics word 0 (length word) buffer))
+                        (plain-word-numbers font word))
+                 "~S" word)
+          (classify (cond (known-p :known)
+                          ((> (length word) length-limit) :too-long)
+                          ((= (hash-table-count table) 1) :first-or-all-forgotten)
+                          (t :new))))
+        (holds (eq (<= (length word) length-limit)
+                   (nth-value 1 (gethash word table)))
+               "~S is remembered, or not, against the limit." word)
+        (holds (<= (loop for known being the hash-keys in table
+                         sum (+ (length known) clim3-fonts::+word-overhead+))
+                   size-limit)
+               "The words that are remembered are larger than the limit.")))))
