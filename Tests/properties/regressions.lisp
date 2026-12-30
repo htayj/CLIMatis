@@ -7216,9 +7216,9 @@
 (define-regression input-combinations.a-question-can-move-the-focus.throw
   input-combinations.a-question-can-move-the-focus :throw 7)
 (define-regression input-combinations.a-dialog-preserves-the-exit.display
-  input-combinations.a-dialog-preserves-the-exit :display)
+  input-combinations.a-dialog-preserves-the-exit :display :window t)
 (define-regression input-combinations.a-dialog-preserves-the-exit.describe
-  input-combinations.a-dialog-preserves-the-exit :describe)
+  input-combinations.a-dialog-preserves-the-exit :describe :window t)
 (define-regression input-combinations.a-detached-picker-cannot-answer.change
   input-combinations.a-detached-picker-cannot-answer 7 nil)
 (define-regression input-combinations.a-choice-is-an-object.string
@@ -7268,3 +7268,22 @@
   dialogs.the-program-can-give-an-equivalent-value nil t)
 (define-regression dialogs.equal-labels-do-not-merge-rows.second
   dialogs.equal-labels-do-not-merge-rows t)
+
+(define-regression input-combinations.a-dialog-preserves-the-exit.no-move
+  input-combinations.a-dialog-preserves-the-exit :parse :edge nil)
+(define-regression input-combinations.a-dialog-preserves-the-exit.place
+  input-combinations.a-dialog-preserves-the-exit :describe :place nil)
+(define-regression input-combinations.a-picker-can-supply-twice.seven
+  input-combinations.a-picker-can-supply-twice 7)
+(define-regression input-combinations.a-picker-action-keeps-its-destination.click
+  input-combinations.a-picker-action-keeps-its-destination nil 7)
+(define-regression input-combinations.a-picker-action-keeps-its-destination.drop
+  input-combinations.a-picker-action-keeps-its-destination t 7)
+(define-regression input-combinations.inner-help-ends-with-its-question.both
+  input-combinations.inner-help-ends-with-its-question t nil)
+(define-regression input-combinations.inner-help-ends-with-its-question.dialog
+  input-combinations.inner-help-ends-with-its-question t t)
+(define-regression input-combinations.a-parser-can-bind-a-request.edit
+  input-combinations.a-parser-can-bind-a-request 5)
+(define-regression input-combinations.a-question-can-move-the-focus.modal
+  input-combinations.a-question-can-move-the-focus :modal-throw 7)

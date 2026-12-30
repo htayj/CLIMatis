@@ -4036,9 +4036,9 @@
 
 (define-planted-defect application.a-modal-dialog-forgets-the-question
     (:suite :clim3.properties.application :function clim3-application::run-dialog)
-  (lambda (dialog initial-focus pending-requests)
-    (declare (ignore pending-requests))
-    (call-original dialog initial-focus clim3-ext:*input-context*)))
+  (lambda (dialog initial-focus)
+    (let ((clim3-application::*typeouts-behind-modal-zones* nil))
+      (call-original dialog initial-focus))))
 
 (define-planted-defect application.output-stays-after-a-dialog
     (:suite :clim3.properties.application :function clim3-application::note-request-over)
@@ -6856,7 +6856,8 @@
     (call-original field parts indices nil)))
 
 (define-planted-defect input-combinations.look-up-the-picker-too-late
-    (:suite :clim3.properties.input-combinations :function clim3-application::supply-source)
+    (:suite :clim3.properties.input-combinations
+     :method (clim3-presentation::supply-source (clim3:zone)))
   #'identity)
 
 (define-planted-defect input-combinations.choices-are-only-labels
@@ -6869,7 +6870,34 @@
 (define-planted-defect input-combinations.forget-the-suspended-help
     (:suite :clim3.properties.input-combinations :function clim3-application::note-request-over)
   (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
-    (let ((clim3-application::*requests-behind-modal-zones* nil))
+    (let ((clim3-application::*typeouts-behind-modal-zones* nil))
+      (call-original window outer))))
+
+(define-planted-defect input-combinations.returning-the-focus-reads-the-field
+    (:suite :clim3.properties.input-combinations
+     :method (clim3:focus-gained :around (clim3-application::dialog-field)))
+  (lambda (field)
+    (call-original field)
+    (when (null clim3-ext:*input-context*)
+      (clim3-application::show-contents field))))
+
+(define-planted-defect input-combinations.a-picker-is-done-after-one-answer
+    (:suite :clim3.properties.input-combinations
+     :method (clim3-presentation::supply-to (clim3-application::picker-request t t t)))
+  (lambda (request object label gesture)
+    (prog1 (call-original request object label gesture)
+      (clim3-application::hide-picker (clim3-application::field request)))))
+
+(define-planted-defect input-combinations.a-presentation-is-its-own-destination
+    (:suite :clim3.properties.input-combinations
+     :method (clim3-presentation::supply-source (clim3:zone)))
+  (lambda (zone)
+    (if (typep zone 'clim3:standard-presentation) zone (call-original zone))))
+
+(define-planted-defect input-combinations.all-help-in-a-modal-zone-stays
+    (:suite :clim3.properties.input-combinations :function clim3-application::note-request-over)
+  (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
+    (unless clim3-application::*typeouts-behind-modal-zones*
       (call-original window outer))))
 
 (define-planted-defect dialogs.equal-designators-offer-the-same-objects

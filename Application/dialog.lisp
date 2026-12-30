@@ -937,7 +937,7 @@
 					 entries))
 	    thereis (focus-control entry))))
 
-(defun run-dialog (dialog initial-focus pending-requests)
+(defun run-dialog (dialog initial-focus)
   (let ((clim3-ext:*input-context* (clim3-presentation::requests-for-inner-one))
 	(clim3-presentation::*supply-source* nil))
     (setf (outer-requests dialog) clim3-ext:*input-context*)
@@ -952,7 +952,7 @@
 	    do (when (text-entry-p entry)
 		 (hide-picker (control entry))))
       (note-request-over (clim3-ext:root-zone (body-wrap dialog))
-			 pending-requests))))
+			 (outer-requests dialog)))))
 
 ;;; Give the focus to the field that had it before the dialog has moved.
 (defun focus-again (dialog)
@@ -980,12 +980,9 @@
        (clim3-gadgets::overflow-scroll (clim3:top (clim3:left snug)))))))
 
 (defun show-dialog (dialog place window title zone initial-focus)
-  ;; A modal layer hides the outer requests from SUPPLY, but they still
-  ;; need their output when the dialog is over.
-  (let* ((pending-requests clim3-ext:*input-context*)
-	 (run (lambda ()
-		(run-dialog dialog initial-focus pending-requests)
-		nil)))
+  (let ((run (lambda ()
+	       (run-dialog dialog initial-focus)
+	       nil)))
     (if (eq place :modal)
 	(call-with-modal-zone run zone
 			      :window window
@@ -1022,10 +1019,14 @@
 	  ((null field) (leave-fields dialog))
 	  (t (show-contents field)))))
 
+;;; A parser can bind a request while the field is being read again.
+(defvar *resuming-dialogs* '())
+
 (defmethod clim3-presentation::resume-input-context ((request dialog-request) returned-p)
   (let ((dialog (dialog request)))
-    (when (current-dialog-p dialog)
-      (resume-dialog dialog returned-p))))
+    (when (and (current-dialog-p dialog) (not (member dialog *resuming-dialogs*)))
+      (let ((*resuming-dialogs* (cons dialog *resuming-dialogs*)))
+	(resume-dialog dialog returned-p)))))
 
 ;;; Ask for the values of the fields that BODY describes.  Return a property
 ;;; list of the ids and the objects of those that have a value, in their

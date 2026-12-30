@@ -179,41 +179,33 @@
   (let ((floating (inside-picker-p zone)))
     (if (null floating)
 	(call-next-method)
-	(let* ((field (clim3-layout::anchor floating))
-	       (picker (picker field)))
-	  (when (and (not (null picker)) (eq floating (transient picker))
-		     (picker-possible-p field))
-	    (picker-requests picker))))))
+	(clim3-presentation::requests-for-zone floating))))
 
-;;; The callback can dismiss or replace the picker before supplying an
-;;; object.  Keep its private destination and never fall back to the
-;;; requests of the window.  SUPPLY-TO checks that it is still current.
-(defun supply-source (zone)
-  (let ((floating (inside-picker-p zone)))
-    (if floating
-	(or (first (clim3-presentation::requests-for-zone zone)) floating)
-	zone)))
+;;; Each answer can give the picker another request.  Keep the picker
+;;; for the whole callback, but never answer outside it if it goes away.
+(defmethod clim3-presentation::requests-for-zone ((floating picker-zone))
+  (let* ((field (clim3-layout::anchor floating))
+	 (picker (picker field)))
+    (when (and picker (eq floating (transient picker)) (picker-possible-p field))
+      (picker-requests picker))))
 
-(defmethod clim3-presentation::requests-for-zone ((request picker-request))
-  (list request))
-
-(defmethod clim3-presentation::requests-for-zone ((zone picker-zone))
-  nil)
+(defmethod clim3-presentation::supply-source ((zone clim3:zone))
+  (or (inside-picker-p zone) zone))
 
 ;;; A gadget can supply an object in its event handler or in a callback
 ;;; such as the one at the end of a drag.
 (defmethod clim3:handle-event :around ((zone clim3:zone) event)
-  (let ((clim3-presentation::*supply-source* (supply-source zone)))
+  (let ((clim3-presentation::*supply-source* (clim3-presentation::supply-source zone)))
     (call-next-method)))
 
 (defmethod clim3-gadgets:value-changed :around
     ((gadget clim3-gadgets:value-gadget) value)
-  (let ((clim3-presentation::*supply-source* (supply-source gadget)))
+  (let ((clim3-presentation::*supply-source* (clim3-presentation::supply-source gadget)))
     (call-next-method)))
 
 (defmethod clim3-gadgets:value-dragged :around
     ((gadget clim3-gadgets:value-gadget) value)
-  (let ((clim3-presentation::*supply-source* (supply-source gadget)))
+  (let ((clim3-presentation::*supply-source* (clim3-presentation::supply-source gadget)))
     (call-next-method)))
 
 (defmethod clim3-presentation::supply-to

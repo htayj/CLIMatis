@@ -492,17 +492,27 @@
   input-combinations.the-new-limit-counts 1)
 
 (defproperty input-combinations.a-question-can-move-the-focus
-    ((exit (gen-member :return :answer :throw)) (digit (gen-integer-in 3 9)))
+    ((exit (gen-member :return :answer :throw :modal-throw)) (digit (gen-integer-in 3 9)))
     (:suite :clim3.properties.input-combinations :cost :stateful)
   (with-edges (:width 650 :height 500)
     (flet ((ask ()
-             (catch 'leave-question
-               (clim3:with-input-context ('string :override t)
-                 (clim3:focus (entry-field (second (dialog-entries))))
-                 (ecase exit
-                   (:return nil)
-                   (:answer (clim3:supply "yes"))
-                   (:throw (throw 'leave-question nil)))))
+             (settle)
+             (let ((other (entry-field (second (dialog-entries)))))
+               (catch 'leave-question
+                 (if (eq exit :modal-throw)
+                     (clim3:with-modal-zone ((clim3:hbrick 10))
+                       (clim3:focus other)
+                       (throw 'leave-question nil))
+                     (clim3:with-input-context ('string :override t)
+                       (clim3:focus other)
+                       (ecase exit
+                         (:return nil)
+                         (:answer (clim3:supply "yes"))
+                         (:throw (throw 'leave-question nil)))))))
+             (when (eq exit :modal-throw)
+               ;; As after a modal dialog, SUPPLY waits for the display to restore focus.
+               (holds (not (clim3:supply digit)))
+               (settle))
              (clim3:supply digit)
              (clim3:finish-dialog)))
       (holds (equal (run-script (list #'ask)
@@ -525,18 +535,28 @@
     (:fail (error "Cannot describe the restored part."))
     (otherwise (when (integerp *interrupt-restoration*) (incf *interrupt-restoration*)))))
 
+(defmethod clim3:parse :before ((type picked-span) buffer view)
+  (declare (ignore buffer view))
+  (when (eq *interrupt-restoration* :parse) (throw 'leave-question :parse)))
+
 (defproperty input-combinations.a-dialog-preserves-the-exit
-    ((callback (gen-member :display :describe)))
+    ((callback (gen-member :display :describe :parse))
+     (kind (gen-member :edge :window :place)) (move-p (gen-boolean)))
     (:suite :clim3.properties.input-combinations :cost :stateful)
   (with-edges (:width 650 :height 500)
     (setf (clim3-application::port clim3:*application*) clim3:*port*)
-    (let ((*interrupt-restoration* nil) (other nil))
+    (let ((*interrupt-restoration* nil) (other nil)
+          (place (if (eq kind :place) (clim3:dialog-place) kind)))
+      (when (eq kind :place)
+        (setf (clim3:child (edge-window)) place)
+        (settle))
       (flet ((ask ()
                (setf other (entry-field (second (dialog-entries))))
                (clim3:focus other)
-               (clim3:focus (entry-field (first (dialog-entries))))
+               (when move-p (clim3:focus (entry-field (first (dialog-entries)))))
+               (settle)
                (let ((exit (catch 'leave-question
-                             (clim3:accepting-values (:place :window)
+                             (clim3:accepting-values (:place place)
                                (clim3:field :inner 'string)))))
                  (setf *interrupt-restoration* nil)
                  (holds (eq exit :original)))
@@ -552,7 +572,7 @@
                (setf *interrupt-restoration* nil)
                (clim3:cancel-dialog))
              (leave ()
-               (clim3:focus other)
+               (when move-p (clim3:focus other))
                (setf *interrupt-restoration* callback)
                (throw 'leave-question :original)))
         (run-script (list #'ask #'leave)
@@ -654,3 +674,109 @@
                                          (lambda () (clim3:accept 'integer))))))
         (settle)
         (holds (null (shown-typeout window)))))))
+
+(defproperty input-combinations.a-picker-can-supply-twice
+    ((number (gen-integer-in 4 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((field (clim3:typed-field 'picked-number :value 2)) (*picker-calls* '()))
+      (setf (clim3:child (edge-window)) (clim3:top (clim3:vsnug field)))
+      (settle)
+      (clim3:focus field)
+      (press-key :f4)
+      (settle)
+      (let ((slider (first (zones-in 'clim3-gadgets:slider (picker-zone)))))
+        (setf (clim3-gadgets:on-change slider)
+              (lambda (slider value)
+                (declare (ignore slider))
+                (holds (clim3:supply 3 'picked-number))
+                (holds (clim3:supply value 'picked-number))))
+        (slide-to number))
+      (holds (eql number (clim3:typed-field-object field))))))
+
+(defproperty input-combinations.a-picker-action-keeps-its-destination
+    ((drop-p (gen-boolean)) (number (gen-integer-in 3 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((field (clim3:typed-field 'picked-number :value 2)) (*picker-calls* '()) (called-p nil))
+      (setf (clim3:child (edge-window)) (clim3:top (clim3:vsnug field)))
+      (settle)
+      (labels ((act (value)
+                 (setf called-p t)
+                 (clim3:focus (typein-field))
+                 (holds (not (clim3:supply value))))
+               (pick ()
+                 (clim3:focus field)
+                 (press-key :f4)
+                 (set-test-entry-size (edge-entry) 480 350)
+                 (settle)
+                 (with-translators ('())
+                   (clim3-ext:add-translator
+                    (if drop-p
+                        (make-instance 'clim3:drag-translator
+                          :name 'act :from-type 'picked-number :destination-type 'picked-number
+                          :to-type 'picked-number :priority 5 :action t
+                          :function (lambda (from to) (declare (ignore from)) (act to)))
+                        (make-instance 'clim3:translator
+                          :name 'act :from-type 'picked-number :to-type 'picked-number
+                          :priority 5 :action t :function #'act)))
+                   (if drop-p (drag-to-number field number nil) (click-on-number number)))))
+        (holds (eql 1 (first (run-script (list #'pick (supply 1))
+                                         (lambda () (clim3:accept 'integer))))))
+        (holds called-p)
+        (holds (eql 2 (clim3:typed-field-object field)))))))
+
+(defproperty input-combinations.inner-help-ends-with-its-question
+    ((outer-help-p (gen-boolean)) (dialog-p (gen-boolean)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450 :window-count 3)
+    (flet ((ask ()
+             (when outer-help-p
+               (clim3:with-typeout (stream :window (second *edge-windows*))
+                 (write-line "Outer help" stream)))
+             (if dialog-p
+                 (clim3:accepting-values (:window (edge-window))
+                   (clim3:field :name 'string :default "Ada"))
+                 (clim3:with-modal-zone ((clim3:hbrick 10))
+                   (clim3:accept 'string)
+                   (settle)
+                   (holds (not (shown-typeout (third *edge-windows*))))))
+             (settle)
+             (holds (not (shown-typeout (third *edge-windows*))))
+             (when outer-help-p (holds (shown-typeout (second *edge-windows*))))
+             (clim3:supply 5))
+           (inner ()
+             ;; A typeout in the same window would go away with the layer.
+             (clim3:with-typeout (stream :window (third *edge-windows*))
+               (write-line "Inner help" stream))
+             (holds (shown-typeout (third *edge-windows*)))
+             (if dialog-p (clim3:finish-dialog) (clim3:supply "yes"))))
+      (holds (eql 5 (first (run-script (list #'ask #'inner) (lambda () (clim3:accept 'integer))))))
+      (settle)
+      (holds (not (shown-typeout (second *edge-windows*)))))))
+
+(clim3:define-presentation-type questioning-number (clim3:integer-type) ())
+(defvar *question-depth* nil)
+
+(defmethod clim3:parse :before ((type questioning-number) buffer view)
+  (declare (ignore buffer view))
+  (when *question-depth*
+    ;; Fail before a recursive resumption can exhaust the stack.
+    (holds (< *question-depth* 2))
+    (let ((*question-depth* (1+ *question-depth*)))
+      (clim3:with-input-context ('string) (clim3:current-prompt)))))
+
+(defproperty input-combinations.a-parser-can-bind-a-request
+    ((digit (gen-integer-in 2 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (flet ((edit ()
+             (let ((*question-depth* 0))
+               (clim3-framebuffer:handle-text-input (edge-entry) (princ-to-string digit))
+               (settle))
+             (clim3:finish-dialog)))
+      (holds (equal (run-script (list #'edit)
+                                (lambda ()
+                                  (clim3:accepting-values (:place :edge)
+                                    (clim3:field :n 'questioning-number :default 1))))
+                    (list (list :n digit) t))))))
