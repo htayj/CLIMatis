@@ -6840,3 +6840,12 @@
   (lambda (entry)
     (unless (null clim3-framebuffer::*detached-entry*)
       (call-original entry))))
+
+(define-planted-defect session.a-lost-connection-is-put-again-further-in
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::lost-entry)
+  (lambda (port)
+    (find-if (lambda (entry)
+               (and (clim3-framebuffer::own-entry-p entry)
+                    (clim3-framebuffer::lost-p entry)))
+             (clim3-framebuffer::zone-entries port))))

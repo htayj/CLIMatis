@@ -5887,3 +5887,37 @@ handle went with it."
                   "What was on display in a window that is gone is kept.")
            (holds (null (clim3-framebuffer::environment entry))))
       (clim3:destroy-port port))))
+
+;;; The connection of a window is lost, and a handler of CONNECTION-LOST
+;;; handles events itself, with the same handler in force further in.  The
+;;; loss is put to the thread once, as a request to close is.
+(defproperty session.a-lost-connection-is-put-to-a-thread-once
+    ((levels (gen-integer-in 1 5)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (asks 0)
+        (depth 0))
+    (unwind-protect
+         (labels ((run ()
+                    (handler-bind
+                        ((clim3:connection-lost
+                           (lambda (condition)
+                             (declare (ignore condition))
+                             (incf asks)
+                             (when (< depth levels)
+                               (incf depth)
+                               (run)))))
+                      (with-simple-restart (abort "Back.")
+                        (clim3:process-events port)))))
+           (clim3:connect zone port)
+           (setf (test-port-lost-p port) t)
+           (run)
+           (holds (= asks 1)
+                  "The loss of one connection is put to the thread ~d ~
+                   times, with ~d levels."
+                  asks levels)
+           (holds (= depth 1))
+           (holds (null (clim3-framebuffer::find-zone-entry port zone))
+                  "A window whose connection is lost stays."))
+      (clim3:destroy-port port))))

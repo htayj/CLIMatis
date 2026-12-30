@@ -7186,3 +7186,9 @@
 
 (define-regression session.a-window-is-let-go-of-when-its-disconnecting-is-left.error
   session.a-window-is-let-go-of-when-its-disconnecting-is-left :error)
+
+(define-regression session.a-lost-connection-is-put-to-a-thread-once.one-level
+  session.a-lost-connection-is-put-to-a-thread-once 1)
+
+(define-regression session.a-lost-connection-is-put-to-a-thread-once.four-levels
+  session.a-lost-connection-is-put-to-a-thread-once 4)

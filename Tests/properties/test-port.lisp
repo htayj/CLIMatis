@@ -26,7 +26,9 @@
    (destroy-hook :initform nil :accessor test-port-destroy-hook)
    ;; A function that is called with each event before it is decoded, or
    ;; NIL.  If it returns :DROP, the event is dropped.
-   (decode-hook :initform nil :accessor test-port-decode-hook)))
+   (decode-hook :initform nil :accessor test-port-decode-hook)
+   ;; True if the connection of every window counts as lost.
+   (lost-p :initform nil :accessor test-port-lost-p)))
 
 ;;; A function that is called before the list of the windows of a test
 ;;; port is written, or NIL.
@@ -71,6 +73,9 @@
   (incf (test-entry-attribute-updates entry))
   (setf (test-entry-title entry) title
         (test-entry-icon entry) icon))
+
+(defmethod clim3-framebuffer::lost-p ((entry test-entry))
+  (test-port-lost-p (clim3-framebuffer::port entry)))
 
 (defmethod clim3-framebuffer:make-zone-entry ((port test-port) zone)
   (let ((entry (make-instance 'test-entry :port port :zone zone)))

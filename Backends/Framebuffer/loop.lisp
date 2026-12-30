@@ -508,6 +508,16 @@
 ;;; waiting for the mailbox to be empty could take forever.
 (defparameter *batch-seconds* 1/100)
 
+;;; Return a window of the current thread whose connection is lost and
+;;; about which its handlers are not being asked, or NIL.  A handler that
+;;; handles events itself is not asked again further in.
+(defun lost-entry (port)
+  (find-if (lambda (entry)
+	     (and (own-entry-p entry)
+		  (lost-p entry)
+		  (not (member entry *deciding* :test #'eq))))
+	   (zone-entries port)))
+
 ;;; The timers that are due give their events first, which are handled in
 ;;; their order with the other events.  At least one event is handled if
 ;;; there is one.
@@ -516,9 +526,7 @@
 (defun process-events-with-baton (port timeout)
   (let ((clim3:*port* port)
 	(count 0)
-	(lost-entry (find-if (lambda (entry)
-			       (and (own-entry-p entry) (lost-p entry)))
-			     (zone-entries port))))
+	(lost-entry (lost-entry port)))
     ;; The port can be destroyed whenever the thread is without the baton,
     ;; and marked at any time.  Then there is nothing to do.
     (when (clim3-ext:destroyed-p port)
