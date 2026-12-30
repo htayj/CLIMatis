@@ -7,6 +7,12 @@
 (asdf:initialize-source-registry
  `(:source-registry (:tree ,*root*) :inherit-configuration))
 
+(let ((output (uiop:getenvp "CLIM3_CCL_OUTPUT")))
+  (when output
+    (asdf:initialize-output-translations
+     `(:output-translations (t (,(uiop:parse-native-namestring output) :implementation))
+       :ignore-inherited-configuration))))
+
 (asdf:load-system "clim3-properties/headless")
 
 (let ((clim3-properties::*loaded-properties-only* t))
