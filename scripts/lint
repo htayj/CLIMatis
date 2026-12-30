@@ -38,6 +38,23 @@ awk 'FILENAME == ARGV[1] { if ($0 !~ /^#/) native[$0] = 1; next }
      }
      END { if (failed) exit 1 }' scripts/lint-sbcl "${sources[@]}" >&2
 
+# The regression loader skips unloaded properties. Compare actual registrations
+# in fresh images, including the names of pins and ordinary FiveAM tests.
+if [ "$all" = yes ]; then
+  mapfile -t suites < <(awk '/^    [a-z0-9|-]+\)$/ { sub(/\)$/, ""); gsub(/\|/, "\n"); print $0 }' scripts/properties | awk 'NF {print $1}')
+  [ "${#suites[@]}" -gt 0 ] || { echo 'No headless suites found' >&2; exit 1; }
+  names=(sbcl --noinform --no-sysinit --no-userinit --script scripts/property-names.lisp)
+  unset CLIM3_HEADLESS_SUITES
+  "${names[@]}" "${suites[@]}" | sort > "$work/full"
+  "${names[@]}" input-contexts typein pickers command-dialogs input-combinations presentation-types syntax gadgets sensitivity scrolling menus application damage limits moves forms typed-input dialogs | sort | awk '{print "INVENTORY", $0}'
+  export CLIM3_HEADLESS_SUITES="${suites[*]}"
+  "${names[@]}" "${suites[@]}" > "$work/headless"
+  unset CLIM3_HEADLESS_SUITES
+  grep -v '^#' scripts/headless-omissions >> "$work/headless"
+  sort -o "$work/headless" "$work/headless"
+  diff -u "$work/full" "$work/headless"
+fi
+
 status=0
 mallet --config .mallet.lisp --format line --no-color --verbose "${files[@]}" \
   > "$work/found" 2> "$work/messages" || status=$?
