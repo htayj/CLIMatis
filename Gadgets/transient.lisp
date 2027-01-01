@@ -9,7 +9,7 @@
 ;;; below them with an arrow that is there when there is more to see in that
 ;;; direction.  A click on a strip scrolls by a page.
 
-(defparameter *strip-height* 12)
+(define-symbol-macro *strip-height* (metric :strip-height))
 
 (defclass strip (part)
   ;; -1 for the strip above the contents, and 1 for the other one.
@@ -133,10 +133,21 @@
 	   (clim3-ext:scroll-limit viewport :vertical)))))
 
 (defmethod clim3-ext:appearance ((zone strip))
-  (list (more-to-see-p zone) (gadget-text-color *theme*)))
+  (list (more-to-see-p zone) (role-ink 'clim3:menu-item)))
 
 (defun paint-triangle (points color)
-  (clim3:fill-path (clim3:polygon-path points) color))
+  (if (monochrome-p)
+      ;; Scanline spans avoid gray antialias pixels on diagonal edges.
+      (loop for y from (reduce #'min points :key #'cdr) to (reduce #'max points :key #'cdr)
+            for xs = (loop for a in points for b in (append (rest points) (list (first points)))
+                           unless (= (cdr a) (cdr b))
+                             when (<= (min (cdr a) (cdr b)) y (max (cdr a) (cdr b)))
+                               collect (+ (car a) (* (- (car b) (car a))
+                                                    (/ (- y (cdr a)) (- (cdr b) (cdr a))))))
+            when xs do (let ((x (ceiling (reduce #'min xs))))
+                         (clim3:with-area (x y (1+ (- (floor (reduce #'max xs)) x)) 1)
+                           (clim3:paint-opaque color))))
+      (clim3:fill-path (clim3:polygon-path points) color)))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone strip))
   t)
@@ -153,7 +164,7 @@
 			  (list (cons middle bottom)
 				(cons (- middle 6) top)
 				(cons (+ middle 6) top)))
-		      (gadget-text-color *theme*)))))
+                      (role-ink 'clim3:menu-item)))))
 
 (defmethod clim3-ext:accepts-press-p ((zone strip) event)
   (declare (ignore event))
@@ -237,8 +248,7 @@
 					 (class 'transient-zone))
   (let* ((scroll (overflow-scroll zone))
 	 (transient (make-instance class
-		      :child (framed scroll
-				     :background (foreground-color *theme*))
+                      :child (popup-frame scroll)
 		      :scroll scroll :anchor anchor :side side)))
     (push transient (clim3:children layer))
     transient))

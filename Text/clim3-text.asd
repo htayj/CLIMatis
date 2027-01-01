@@ -17,6 +17,8 @@
   :serial t
   :components
   ((:file "text-packages")
+   (:file "rendition")
+   (:file "run-paint")
    (:file "text")
    (:file "line-format")
    (:file "line")

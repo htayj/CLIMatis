@@ -378,7 +378,7 @@
 		 (clim3:center (count-wrap zone))
 		 (clim3:hbrick 12)
 		 (command-button "Jump to the bottom" 'jump-to-bottom)))
-	       (clim3:make-color 1.0 0.93 0.65))))
+	       (clim3-gadgets:themed-background :role 'clim3:informational-message))))
 
 (defmethod clim3-ext:impose-child-layouts :before ((zone unseen-notice))
   (let ((scroller (scroller zone)))
@@ -391,7 +391,8 @@
 		   (let ((count (unseen-count scroller)))
 		     (label (format nil "~a new ~a~p"
 				    (if (zerop count) "No" count)
-				    (noun zone) count)))))
+				    (noun zone) count)
+			    'clim3:informational-message))))
 	   (setf (clim3:children zone) (notice zone))))))
 
 (defmethod clim3-ext:impose-child-layouts :after ((zone unseen-notice))
@@ -406,8 +407,8 @@
   t)
 
 ;;; Return a zone that shows SCROLLER, its notice, and a scrollbar.
-(defun follow-zone (scroller noun &optional (color (clim3:make-color 1 1 1)))
-  (let ((background (clim3:opaque color))
+(defun follow-zone (scroller noun &optional color)
+  (let ((background (if color (clim3:opaque color) (clim3-gadgets:themed-background)))
 	(notice (make-instance 'unseen-notice :scroller scroller :noun noun)))
     (setf (clim3:depth background) 1000)
     (setf (clim3:depth scroller) 100)

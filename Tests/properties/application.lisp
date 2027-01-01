@@ -1,5 +1,146 @@
 (cl:in-package #:clim3-properties)
 
+(clim3:define-rendition sample-heading ()
+  :text-style (clim3:make-text-style :fixed nil :larger)
+  :underline t)
+
+(clim3:define-rendition sample-title (:inherit sample-heading)
+  :text-style (clim3:make-text-style nil :bold :larger)
+  :underline nil)
+
+(5am:test (application.partial-renditions :suite :clim3.properties.application)
+  (let ((first (clim3-gadgets:make-theme :default))
+        (other (clim3-gadgets:make-theme :default))
+        (base (clim3:make-text-style :sans :roman 10)))
+    (setf (clim3:find-rendition 'sample-heading first)
+          (clim3:make-rendition :foreground-ink clim3:+red+
+                                :background-ink clim3:+blue+))
+    (clim3-gadgets:with-theme (first)
+      (let* ((title (clim3-ext:effective-rendition 'sample-title base))
+             (style (clim3:rendition-text-style title))
+             (inverse (clim3:make-rendition :inverse-video t))
+             (marked (clim3-ext:effective-rendition (list 'sample-title inverse) base)))
+        (5am:is (eq :fixed (clim3:family style)))
+        (5am:is (eq :bold (clim3:face style)))
+        (5am:is (= (* 10 6/5 6/5) (clim3:size style)))
+        (5am:is (null (clim3:rendition-underline title)))
+        (5am:is (eq clim3:+red+ (clim3:rendition-foreground-ink title)))
+        (5am:is (eq clim3:+red+ (clim3:rendition-background-ink marked)))
+        (5am:is (eq clim3:+blue+ (clim3:rendition-foreground-ink marked)))
+        (5am:is (null (clim3:rendition-background-ink
+                       (clim3:merge-renditions (clim3:make-rendition :background-ink nil)
+                                               title))))))
+    (5am:is (null (clim3:rendition-background-ink
+                   (clim3:find-rendition 'sample-title other))))
+    (setf (clim3:find-rendition 'sample-heading first) nil)
+    (5am:is (null (clim3:rendition-foreground-ink
+                   (clim3:find-rendition 'sample-title first))))))
+
+(5am:test (application.invalid-rendition-graph :suite :clim3.properties.application)
+  (5am:signals clim3:unknown-rendition (clim3:find-rendition (gensym)))
+  (5am:signals clim3:rendition-cycle
+    (clim3:define-rendition sample-heading (:inherit sample-title)))
+  ;; A failed redefinition must leave children usable.
+  (5am:is (eq :bold (clim3:face (clim3:rendition-text-style
+                                 (clim3:find-rendition 'sample-title))))))
+
+;;; A role edit must change an existing child without changing a separately
+;;; themed application's output or re-running its output function.
+(defclass themed-sample (clim3:standard-application) ())
+
+(defmethod clim3:make-application-window ((app themed-sample))
+  (clim3:frame 100 100 100 40 40 40
+               (clim3:pile* (clim3:top-left
+                             (clim3:paragraph "Test" :rendition 'sample-title))
+                            (clim3:opaque clim3:+white+))))
+
+(5am:test (application.live-rendition :suite :clim3.properties.application)
+  (let* ((app (make-instance 'themed-sample))
+         (original clim3-gadgets:*theme*)
+         (theme (clim3-gadgets:make-theme :default))
+         (port (make-instance 'scripted-port))
+         (before nil))
+    (flet ((pixels () (copy-pixels (first (clim3-framebuffer:zone-entries port)))))
+      (setf (scripted-port-script port)
+            (list (lambda ()
+                    (setf before (pixels))
+                    (setf (clim3:find-rendition 'sample-heading theme)
+                          (clim3:make-rendition :foreground-ink clim3:+red+)))
+                  (lambda ()
+                    (5am:is (not (equalp before (pixels))))
+                    (clim3:set-application-theme app (clim3-gadgets:make-theme :default)))
+                  (lambda ()
+                    (5am:is (equalp before (pixels)))
+                    (clim3:quit))))
+      (clim3-gadgets:with-theme (theme)
+        (clim3:run-application app :port port)
+        (5am:is (eq theme clim3-gadgets:*theme*)))
+      (5am:is (eq original clim3-gadgets:*theme*))
+      (5am:is (null (clim3:set-application-theme app theme))))))
+
+(5am:def-test application.nested-themes (:suite :clim3.properties.application)
+  ;; The two applications initially share *the same object*.  Changing the
+  ;; outer run by a posted callback must not assign to the inner binding.
+  (let* ((outer (make-instance 'themed-sample))
+         (inner (make-instance 'themed-sample))
+         (common (clim3-gadgets:make-theme :default))
+         (replacement (clim3-gadgets:make-theme :cadr))
+         (port (make-instance 'scripted-port)))
+    (setf (scripted-port-script port)
+          (list (lambda () (clim3:run-application inner :port port))
+                (lambda ()
+                  (5am:is (clim3:set-application-theme outer replacement))
+                  (handle-posted-events port)
+                  (5am:is (eq replacement (clim3:application-theme outer)))
+                  (5am:is (eq common (clim3:application-theme inner)))
+                  (5am:is (eq common clim3-gadgets:*theme*))
+                  (clim3:quit))
+                (lambda ()
+                  (5am:is (eq replacement clim3-gadgets:*theme*))
+                  (clim3:quit))))
+    (clim3-gadgets:with-theme (common)
+      (clim3:run-application outer :port port)
+      (5am:is (eq common clim3-gadgets:*theme*)))))
+
+(defclass marked-output-application (clim3:standard-application)
+  ((view :accessor marked-view)
+   (surface :accessor marked-surface)))
+
+(defmethod clim3:make-application-window ((app marked-output-application))
+  (let* ((output (clim3:transcript :wrap t))
+         (stream (clim3:make-text-output-stream output))
+         (surface (clim3-gadgets::selectable-output output))
+         (view (clim3:vscroll surface)))
+    (dotimes (i 30)
+      (format stream "line ~D~%" i))
+    (setf (marked-surface app) surface (marked-view app) view)
+    (clim3:frame 160 160 160 70 70 70 view)))
+
+(5am:def-test application.switch-with-marked-output (:suite :clim3.properties.application)
+  (let* ((app (make-instance 'marked-output-application))
+         (port (make-instance 'scripted-port)))
+    (flet ((entry () (first (clim3-framebuffer:zone-entries port)))
+           (selected () (clim3-gadgets::output-selection-string (marked-surface app))))
+      (setf (scripted-port-script port)
+            (list (lambda ()
+                    (5am:is (clim3:focus (marked-surface app)))
+                    (type-keystroke (entry) '(:right :shift)))
+                  (lambda ()
+                    (5am:is (equal "l" (selected)))
+                    (clim3:scroll-to (marked-view app) nil 42))
+                  (lambda ()
+                    (5am:is (= 42 (clim3-ext:scroll-position (marked-view app) :vertical)))
+                    (clim3:set-application-theme app (clim3-gadgets:make-theme :genera)))
+                  (lambda ()
+                    (5am:is (= 42 (clim3-ext:scroll-position (marked-view app) :vertical)))
+                    (5am:is (eq (marked-surface app)
+                                (clim3:focused-zone (clim3-framebuffer:zone (entry)))))
+                    (5am:is (equal "l" (selected)))
+                    (type-keystroke (entry) '(:right :shift))
+                    (5am:is (equal "li" (selected)))
+                    (clim3:quit))))
+      (clim3:run-application app :port port))))
+
 ;;; Applications that are run on a script, one inside a command of the other.
 ;;; An operation is a list of its kind and a number that selects one of the
 ;;; applications that are running.

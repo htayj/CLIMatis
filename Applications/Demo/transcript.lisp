@@ -6,7 +6,7 @@
 ;;; ordinary output functions to a stream.
 
 (define-demo transcript
-    ((%transcript :initform (clim3:transcript :color *ink* :wrap t)
+    ((%transcript :initform (clim3:transcript :wrap t)
 		  :reader transcript-zone)
      (%output :accessor output)
      (%scroller :accessor follower))
@@ -252,5 +252,5 @@
 	     (command-button "Clear" 'clear-text))
     (clim3:vbrick 12)
     (clim3:hbox*
-     (panel (clim3:border 8 (follower demo)) (clim3:make-color 1 1 1))
+     (panel (clim3:border 8 (follower demo)))
      (clim3-gadgets:vscrollbar (follower demo))))))

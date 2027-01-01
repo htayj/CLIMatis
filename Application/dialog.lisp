@@ -1000,7 +1000,7 @@
        (clim3-gadgets:framed
 	(clim3-gadgets::overflow-scroll (clim3:center snug))
 	:thickness 0
-	:background (clim3-gadgets:foreground-color clim3-gadgets:*theme*)))
+	:background (clim3-gadgets:themed-background :role :foreground)))
       (t
        (clim3-gadgets::overflow-scroll (clim3:top (clim3:left snug)))))))
 

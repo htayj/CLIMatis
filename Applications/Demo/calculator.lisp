@@ -105,8 +105,6 @@
 (defparameter *small-display-style*
   (clim3:text-style :free :fixed :bold 20))
 
-(defparameter *key-style* (clim3:text-style :free :sans :roman 18))
-
 (defparameter *display-color* (clim3:make-color 0.90 0.95 0.88))
 
 ;;; Return the string that the display shows.
@@ -128,12 +126,15 @@
 	   (label (if (null (pending demo))
 		      ""
 		      (format nil "~a ~a" (format-number (result demo))
-			      (cdr (assoc (pending demo) *operator-signs*)))))))
+			      (cdr (assoc (pending demo) *operator-signs*))))
+                  'clim3:ordinary-text *ink*)))
       (clim3:sponge
-       (clim3:right (label string
-			   (if (> (length string) 14)
-			       *small-display-style*
-			       *display-style*))))))))
+       (clim3:right
+	(clim3-text:text string
+			 (if (> (length string) 14) *small-display-style* *display-style*)
+			 *ink* :rendition (if (failure demo)
+				    'clim3:error-message
+				    'clim3:fixed-pitch))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -235,7 +236,7 @@
   (clim3:frame
    0 40 nil 0 85 nil
    (clim3:border 2 (make-instance 'key
-		     :label (label string *key-style*)
+		     :label (label string 'clim3:button-label)
 		     :action action))))
 
 (defun keypad ()

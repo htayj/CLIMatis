@@ -18,20 +18,31 @@
 	(t nil)))
 
 (defmethod clim3-ext:appearance ((zone button-edges))
-  (list (edge-kind zone)
-	(raise-border-opacity *theme*) (raise-border-thickness *theme*)))
+  (list (edge-kind zone) (treatment :button) (outline-color *theme*)
+        (edge-light) (edge-shadow) (raise-border-opacity *theme*) (metric :raise)))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone button-edges))
   :clipped)
 
 (defmethod clim3-ext:paint ((zone button-edges))
-  (let ((thickness (raise-border-thickness *theme*))
-	(light (white (raise-border-opacity *theme*)))
-	(dark (black (raise-border-opacity *theme*))))
-    (ecase (edge-kind zone)
-      (:raised (paint-edges zone thickness light dark))
-      (:sunk (paint-edges zone thickness dark light))
-      ((nil) nil))))
+  (let ((thickness (metric :raise))
+        (kind (edge-kind zone)))
+    (when kind
+      (if (eq (treatment :button) :rule)
+          (paint-band (if (eq kind :sunk) (+ 2 thickness) thickness)
+                      (outline-color *theme*) (clim3:width zone) (clim3:height zone))
+          (paint-relief zone thickness (raise-border-opacity *theme*) (eq kind :raised))))))
+
+(defclass button-feedback (part) ())
+
+(defmethod clim3-ext:appearance ((zone button-feedback))
+  (list (treatment :button) (highlight-color *theme*) (highlight-opacity *theme*)
+        (outline-color *theme*)))
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone button-feedback)) :clipped)
+(defmethod clim3-ext:paint ((zone button-feedback))
+  (if (eq (treatment :button) :rule)
+      (paint-band 1 (outline-color *theme*) (clim3:width zone) (clim3:height zone))
+      (clim3:paint-translucent (highlight-color *theme*) (highlight-opacity *theme*))))
 
 (defclass button (clim3:pile release-action)
   ((%highlight-wrap :accessor highlight-wrap)))
@@ -50,16 +61,13 @@
 
 (defmethod initialize-instance :after
     ((gadget button) &key label &allow-other-keys)
-  (let* ((base-color (clim3-gadgets:foreground-color clim3-gadgets:*theme*))
-	 (base (clim3:opaque base-color))
+  (let* ((base (theme-fill :foreground))
 	 (edges (make-instance 'button-edges :gadget gadget))
 	 (wrap (clim3:wrap))
-	 (t1 (clim3-gadgets:icon-border-thickness clim3-gadgets:*theme*))
-	 (b1 (clim3:border t1 label))
+         (b1 (metric-border :icon (if (stringp label) (text label) label)))
 	 (c (clim3:center b1))
 	 (p1 (clim3:pile* c wrap))
-	 (t2 (clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*))
-	 (b2 (clim3:border t2 p1)))
+         (b2 (metric-border :raise p1)))
     (setf (clim3:depth base) 100)
     (setf (clim3:depth wrap) 100)
     (setf (highlight-wrap gadget) wrap)
@@ -69,10 +77,8 @@
 		(make-instance 'cover :gadget gadget)))))
 
 (defmethod clim3:highlight ((zone button))
-  (let ((color (clim3-gadgets:highlight-color clim3-gadgets:*theme*))
-	(opacity (clim3-gadgets:highlight-opacity clim3-gadgets:*theme*)))
-    (setf (clim3:children (highlight-wrap zone))
-	  (clim3:translucent color opacity))))
+  (setf (clim3:children (highlight-wrap zone))
+        (make-instance 'button-feedback :gadget zone)))
 
 (defmethod clim3:unhighlight ((zone button))
   (setf (clim3:children (highlight-wrap zone))

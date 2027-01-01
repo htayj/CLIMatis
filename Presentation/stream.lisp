@@ -27,8 +27,11 @@
 			     (<= top y) (< y (+ top height))))))
       (call-next-method)))
 
-(defmethod clim3-text::inline-background ((zone flowing-presentation))
-  (when (highlighted-p zone) clim3:*presentation-highlight-color*))
+(defmethod clim3-text::inline-feedback ((zone flowing-presentation))
+  (when (highlighted-p zone) (highlight-appearance)))
+
+(defmethod clim3-text::feedback-ink ((zone clim3-ext:presented-line))
+  (or (and (highlighted-p zone) (highlight-foreground)) (call-next-method)))
 
 (defun note-highlight (zone)
   (clim3-zone::mark-look-changed
@@ -46,23 +49,25 @@
   (note-highlight zone))
 
 (defmethod clim3-ext:appearance ((zone clim3-ext:presented-line))
-  (cons (if (highlighted-p zone)
-	    (clim3-color:ink-appearance clim3:*presentation-highlight-color*)
-	    nil)
-	(call-next-method)))
+  (append (when (highlighted-p zone) (highlight-appearance)) (call-next-method)))
 
 (defmethod clim3-ext:changes-noted-p ((zone clim3-ext:presented-line))
   (and (call-next-method)
        (or (not (highlighted-p zone))
-	   (clim3-ext:object-noted-p clim3:*presentation-highlight-color*))))
+           (every #'clim3-ext:object-noted-p (clim3-text::rendition-inks (highlight-value))))))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p
     ((zone clim3-ext:presented-line))
   :clipped)
 
-(defmethod clim3-ext:paint ((zone clim3-ext:presented-line))
+(defmethod clim3-text::paint-feedback ((zone clim3-ext:presented-line))
   (when (highlighted-p zone)
-    (clim3:paint-rectangle clim3:*presentation-highlight-color*))
+    (if (clim3-text::inline-p zone)
+        (loop for (x y width height) in (clim3-text::bands zone)
+              do (clim3:with-area (x y width height) (paint-highlight width height)))
+        (paint-highlight (clim3:width zone) (clim3:height zone)))))
+
+(defmethod clim3-ext:paint ((zone clim3-ext:presented-line))
   (call-next-method))
 
 (defmethod clim3-ext:paint ((zone flowing-presentation))

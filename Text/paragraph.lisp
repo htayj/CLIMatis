@@ -50,9 +50,9 @@
 (defmethod clim3-ext:slot-roles append ((zone inline-line))
   '((%bands :derived)))
 
-(defgeneric inline-background (line))
+(defgeneric inline-feedback (line))
 
-(defmethod inline-background ((line inline-line))
+(defmethod inline-feedback ((line inline-line))
   nil)
 
 (defun inline-line-p (item)
@@ -92,34 +92,30 @@
       (items row)))
 
 ;;; CONTENTS is either an item or a list of items.  An item is a string, a
-;;; zone, or a list of a string and the keyword arguments :STYLE and
-;;; :COLOR.  The style of an item is merged with STYLE.
-(defun clim3:paragraph (contents &key style color (align :left)
+;;; zone, or a string with local :RENDITION, :STYLE and :COLOR options.
+(defun clim3:paragraph (contents &key style color rendition (align :left)
 				   (base-direction :left-to-right)
 				   (preferred-width 400) (line-spacing 0))
   (check-type base-direction (member :left-to-right :right-to-left :automatic))
   (check-type align (member :left :center :right))
   (check-type line-spacing (integer 0))
   (check-type preferred-width (integer 0))
-  (let* ((style (if (null style)
-		    clim3:*default-text-style*
-		    (clim3:merge-text-styles style)))
-	 (color (or color *default-color*))
+  (let* ((layers (local-layers rendition style color))
+         (value (resolve-layers layers))
+         (style (clim3:rendition-text-style value))
+         (color (clim3:rendition-foreground-ink value))
 	 (items (if (listp contents) contents (list contents)))
 	 (paragraph (make-instance 'clim3:paragraph
-		      :style style
-		      :color color
+                      :layers layers :style style
+                      :color color
 		      :align align
 		      :base-direction base-direction
 		      :preferred-width preferred-width
 		      :line-spacing line-spacing)))
     (clim3-ext:check-unconnected (remove-if-not #'clim3:zone-p items))
-    (flet ((add-string (string &key ((:style item-style)) ((:color item-color)))
-	     (append-chars paragraph string 0 (length string)
-			   (if (null item-style)
-			       style
-			       (clim3:merge-text-styles item-style style))
-			   (or item-color color))))
+    (flet ((add-string (string &key style color rendition)
+             (append-chars paragraph string 0 (length string) style color
+                           (extend-layers layers (local-layers rendition style color)))))
       (loop for item in items
 	    do (cond ((clim3:zone-p item) (append-child paragraph item))
 		     ((stringp item) (add-string item))
@@ -222,12 +218,6 @@
   (let ((clim3-ext:*scale* 1))
     (clim3-fonts:font-metrics port style)))
 
-;;; Return the ascent and the depth of a text style in units.  The depth
-;;; includes the baseline.
-(defun style-dimensions (port style)
-  (values (clim3:text-style-ascent port style)
-	  (1+ (clim3:text-style-descent port style))))
-
 (defun item-length (item)
   (etypecase item
     (run (length (chars item)))
@@ -247,7 +237,7 @@
 		   (incf index (item-length item))
 		   (if (typep item 'run)
 		       (add-to-runs expanded (chars item) 0 (length (chars item))
-				    (style item) (color item))
+                                    (layers item) :source item)
 		       (vector-push-extend item expanded))))
 	    (loop for item across items
 		  do (if (inline-line-p item)
@@ -294,17 +284,16 @@
 	       (push ascent ascents) (push depth depths)
 	       (incf count)
 	       (setf start nil))
-	     (use-style (style)
-	       (setf metrics (unscaled-metrics port style)
-		     (values style-ascent style-depth)
-		     (style-dimensions port style)))
+             (use-style (value)
+               (setf metrics (unscaled-metrics port (clim3:rendition-text-style value))
+                     (values style-ascent style-depth) (run-dimensions port value)))
 	     (finish-line ()
 	       (when line-start-p
 		 (begin-word pen))
 	       (unless (null start)
 		 (when (= start index)
 		   (when (null metrics)
-		     (use-style (style paragraph)))
+                     (use-style (row-value paragraph)))
 		   (extend-word pen style-ascent style-depth))
 		 (finish-word))
 	       (push count breaks)
@@ -433,7 +422,7 @@
 		  (let ((string (coerce (chars item)
 					'(simple-array character (*)))))
 		    (unless bidi-p (setf bidi-p (needs-bidi-p string direction)))
-		    (use-style (style item))
+                    (use-style (run-value item))
 		    (loop with start = 0
 			  for newline = (position #\Newline string
 						  :start start)
@@ -444,7 +433,7 @@
 			     (incf index)
 			     (setf start (1+ newline)))))))
       (when (null metrics)
-	(use-style (style paragraph)))
+        (use-style (row-value paragraph)))
       (finish-line))
     (when (or bidi-p (eq direction :rtl))
       (setf (words-bidi words) (resolve-contents paragraph direction)))
@@ -776,7 +765,7 @@
 				  :start from :end to :test-not #'eql)))
 	       (when (or blank-p solid-p)
 		 (multiple-value-call #'add
-		   (style-dimensions port (style item))))
+                   (run-dimensions port (run-value item))))
 	       (when solid-p
 		 (setf blank-p nil)))))
        paragraph start end))
@@ -1073,11 +1062,10 @@
     (if (null (spans zone))
 	appearance
 	(cons (loop for (line start) in (spans zone)
-		    for ink = (inline-background line)
-		    for changes = (changing-inks line)
-		    when (or ink changes)
-		      collect (list start (when ink (clim3-color:ink-appearance ink))
-				    changes))
+                    for feedback = (inline-feedback line)
+                    for changes = (changing-inks line)
+                    when (or feedback changes)
+                      collect (list start feedback changes))
 	      appearance))))
 
 ;;; Return a list with an element for each part of LINE that is not a zone: the
@@ -1104,7 +1092,13 @@
 		 (multiple-value-bind (item-top item-bottom)
 		     (clim3-fonts:text-ink-rows
 		      (clim3-fonts:font-metrics clim3:*port* (style item)) string)
-		   (setf top (min top item-top) bottom (max bottom item-bottom)))))
+                   (let* ((value (run-value item))
+                          (scale clim3-ext:*scale*)
+                          (offset (* scale (clim3:rendition-baseline-offset value))))
+                     (multiple-value-bind (above below) (run-dimensions clim3:*port* value)
+                       (setf top (min top (floor (- item-top offset)) (floor (* (- above) scale)))
+                             bottom (max bottom (ceiling (- item-bottom offset))
+                                         (ceiling (* below scale)))))))))
 	  (if (words-bidi words)
 	      (loop for line across (words-lines words)
 		    do (loop for (string item) in (painted-parts paragraph line)
@@ -1172,21 +1166,30 @@
 
 (defmethod clim3-ext:paint ((zone clim3:paragraph))
   (let ((lines (current-lines zone)))
-    (loop for (child) in (spans zone)
-	  for ink = (inline-background child)
-	  when ink
-	    do (loop for (x y width height) in (bands child)
-		     do (clim3:with-area (x y width height)
-			  (clim3:paint-rectangle ink))))
     (multiple-value-bind (first end) (lines-to-paint zone lines)
-      (loop for i from first below end
-	    for line = (aref lines i)
-	    do (loop for (string run hpos) in (painted-parts zone line)
-		     do (clim3:with-position
-			    ((/ hpos clim3-ext:*scale*)
-			     (- (line-baseline line)
-				(clim3:text-style-ascent clim3:*port* (style run))))
-			  (clim3:paint-text string (style run) (color run)))))))
+      (let ((*feedback-ink* (feedback-ink zone)))
+        (flet ((paint-parts (background-pass)
+                 (loop for i from first below end
+                       for line = (aref lines i)
+                       do (loop for (string run hpos) in (painted-parts zone line)
+                                for value = (run-value run)
+                                when (or (not background-pass) (clim3:rendition-background-ink value))
+                                  do (clim3:with-position ((/ hpos clim3-ext:*scale*) 0)
+                                       (paint-run string value (line-baseline line)
+                                                  background-pass t))))))
+          (paint-parts t)
+          (loop for (child) in (spans zone) do (paint-feedback child))
+          (paint-parts nil)
+          ;; A presentation can share a shaped run with its neighbours.
+          ;; Repaint through its exact bands, without splitting the run.
+          (loop for (child) in (spans zone)
+                for ink = (and (inline-feedback child) (feedback-ink child))
+                when ink do
+                  (let ((*feedback-ink* ink))
+                    (loop for (x y width height) in (bands child)
+                          do (clim3:with-area (x y width height)
+                               (clim3:with-position ((- x) (- y))
+                                 (paint-parts nil))))))))))
   (call-next-method))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

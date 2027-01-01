@@ -43,7 +43,8 @@
 ;;; Return a zone that has the color with the given index, and that
 ;;; takes on whatever size it is given.
 (defun tile (index &optional (string ""))
-  (panel (clim3:sponge (clim3:center (label string))) (tile-color index)))
+  (panel (clim3:sponge (clim3:center (label string 'clim3:ordinary-text *ink*)))
+         (tile-color index)))
 
 (defun fixed-tile (width height index &optional (string ""))
   (clim3:brick width height (tile index string)))

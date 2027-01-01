@@ -59,6 +59,9 @@
    ;; The items as in the command table.
    (%menu :initarg :menu :reader menu)))
 
+(defmethod label-rendition ((heading menu-heading) role)
+  (or role 'clim3:menu-heading))
+
 (defmethod marked-p ((heading menu-heading))
   (and (focused-p (bar-of heading))
        (eq heading (marked-heading (bar-of heading)))))
@@ -69,6 +72,9 @@
 ;;; An action in the bar itself.
 (defclass bar-action (decorated release-action highlight-mixin)
   ((%bar :initarg :bar :reader bar-of)))
+
+(defmethod label-rendition ((action bar-action) role)
+  (or role 'clim3:menu-item))
 
 (defmethod active-p ((heading menu-heading))
   (and (active-p (bar-of heading)) (call-next-method)))
@@ -97,10 +103,10 @@
     (call-next-method)))
 
 (defun decorate-bar-zone (zone label)
-  (let ((content (clim3:border 4 (clim3:hbox*
-				  (clim3:hbrick 5)
-				  (clim3:left (coerce-to-label label))
-				  (clim3:hbrick 5)))))
+  (let ((content (metric-border :menu-padding
+                                (clim3:hbox* (metric-hframe :bar-edge)
+                                             (clim3:left (coerce-to-label label))
+                                             (metric-hframe :bar-edge)))))
     (setf (content zone) content)
     (setf (clim3:children zone)
 	  (append (list content
@@ -114,7 +120,7 @@
 (defun make-bar-zone (bar item)
   (cond ((eq item :divider)
 	 (if (eq (orientation bar) :horizontal)
-	     (clim3:hbrick 12)
+             (metric-hframe :bar-gap)
 	     (divider)))
 	((action-item-p item)
 	 (decorate-bar-zone (make-instance 'bar-action
@@ -133,7 +139,7 @@
 				(append (mapcar #'clim3:hsnug zones)
 					(list (clim3:sponge)))))
 		  (clim3:vbox (mapcar #'clim3:vsnug zones))))
-	 (frame (framed box :thickness 0 :background (background-color *theme*)))
+	 (frame (framed box :thickness 0 :background (themed-background)))
 	 (cover (make-instance 'cover :gadget bar)))
     (setf (headings bar)
 	  (remove-if-not (lambda (zone) (typep zone 'menu-heading)) zones))

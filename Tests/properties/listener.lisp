@@ -99,6 +99,172 @@
                            3)))))
     (holds (eq caller *package*))))
 
+(5am:test (listener.inspect-under-each-profile :suite :clim3.properties.listener)
+  (dolist (profile '(:default :cadr :genera :medley))
+    (clim3-gadgets:with-theme ((clim3-gadgets:make-theme profile))
+      (listener-script
+       "(cons 17 23)"
+       (press-listener-object #'listener-transcript '(17 . 23))
+       #'release-listener-button
+       (lambda ()
+         (5am:is (eq (clim3:gem (first (listener-presentations (listener-transcript))))
+                     (clim3:gem (first (listener-presentations (listener-inspector))))))
+         (5am:is (zones-in 'clim3-gadgets:menu-bar (listener-window))))
+       (listener-type "(+ 19 ")
+       (press-listener-object #'listener-inspector 23)
+       #'release-listener-button
+       ")"
+       (lambda ()
+         (5am:is (find 42 (listener-presentations (listener-transcript)) :key #'clim3:gem)))))))
+
+;;; The initial window's frame stops above both system lines. In particular
+;;; it is the pointer help, not the package/status line, that is reversed.
+(5am:test (listener.initial-window-and-inline-editor :suite :clim3.properties.listener)
+  (let ((reference nil))
+    (flet ((capture ()
+             (let* ((entry (typing-entry))
+                    (pixels (shown-pixels entry))
+                    (height (array-dimension pixels 0))
+                    (pane (clim3:find-pane 'clim3-listener::input))
+                    (prompt (clim3-application::prompt-wrap pane))
+                    (line (first (zones-in 'clim3-gadgets::edit-line pane))))
+               (5am:is (loop for x below 25
+                             always (= (aref pixels 100 x)
+                                       (if (or (zerop x) (<= 4 x 13) (<= 22 x 24))
+                                           0 #xffffff))))
+               (5am:is (loop for y from (- height 49) below (- height 16)
+                             always (zerop (aref pixels y 0))))
+               (5am:is (loop for y from (- height 16) below height
+                             always (= #xffffff (aref pixels y 0))))
+               (multiple-value-bind (x y) (zone-origin prompt)
+                 (multiple-value-bind (left top) (zone-origin line)
+                   (5am:is (= y top))
+                   (5am:is (= (+ x (* 8 (length "Listener: ")))
+                              (+ left (clim3-gadgets::metric :text-margin))))))
+               (if reference
+                   (5am:is (null (first-difference reference pixels)))
+                   (setf reference (copy-pixels entry))))))
+      (clim3-gadgets:with-theme ((clim3-gadgets:make-theme :genera))
+        (listener-script "(values 17 23)" (listener-type "(+ 1 ") #'capture "2)"))
+      (clim3-gadgets:with-theme ((clim3-gadgets:make-theme :default))
+        (listener-script "(values 17 23)" (listener-type "(+ 1 ")
+                         (lambda () (clim3:set-application-theme
+                                     clim3:*application* (clim3-gadgets:make-theme :genera)))
+                         #'capture "2)")))))
+
+(5am:test (listener.dark-profile-roundtrip :suite :clim3.properties.listener)
+  (loop for (light dark) in '((:cadr :cadr-dark) (:genera :genera-dark) (:medley :medley-dark))
+        do (clim3-gadgets:with-theme ((clim3-gadgets:make-theme light))
+             (let (reference bounds transcript text focus panel)
+               (labels ((pane-bounds ()
+                          (loop for name in '(clim3-listener::controls clim3-listener::results
+                                              clim3-listener::input clim3-listener::inspection
+                                              clim3-listener::mode clim3-listener::hints)
+                                for pane = (clim3:find-pane name)
+                                collect (multiple-value-bind (x y) (zone-origin pane)
+                                          (list x y (clim3:width pane) (clim3:height pane)))))
+                        (switch (profile)
+                          (clim3:set-application-theme clim3:*application*
+                                                       (clim3-gadgets:make-theme profile)))
+                        (check (profile)
+                          (5am:is (eq profile (clim3-gadgets:theme-profile
+                                               (clim3:application-theme clim3:*application*))))
+                          (5am:is (equal bounds (pane-bounds)))
+                          (5am:is (eq transcript (listener-transcript)))
+                          (5am:is (string= text (listener-text)))
+                          (5am:is (eq focus (clim3:focused-zone (listener-window))))
+                          (5am:is (eq panel (first (open-panels (typing-entry)))))
+                          ;; Invert the saved frame once for dark, again for the return trip.
+                          (dotimes (i (array-total-size reference))
+                            (setf (row-major-aref reference i)
+                                  (logxor #xffffff (row-major-aref reference i))))
+                          (let ((diff (first-difference reference (shown-pixels (typing-entry)))))
+                            (5am:is (null diff) "~S, menu ~S: ~S" profile (not (null panel)) diff)))
+                        (to-dark ()
+                          (setf reference (copy-pixels (typing-entry))
+                                bounds (pane-bounds)
+                                transcript (listener-transcript)
+                                text (listener-text)
+                                focus (clim3:focused-zone (listener-window))
+                                panel (first (open-panels (typing-entry))))
+                          (5am:is (search "23" text))
+                          (switch dark))
+                        (to-light () (check dark) (switch light))
+                        (restored () (check light)))
+                 (listener-script
+                  "(values 17 23)" (listener-type "(+ 37 ")
+                  #'to-dark #'to-light #'restored
+                  (lambda ()
+                    (let ((bar (first (zones-in 'clim3-gadgets:menu-bar (listener-window)))))
+                      (clim3-gadgets::open-menu (first (clim3-gadgets::headings bar))
+                                                :keyboard-p t)))
+                  #'to-dark #'to-light #'restored
+                  (lambda ()
+                    (5am:is (not (null panel)))
+                    (type-gadget-key (typing-entry) :escape))
+                  "5)"
+                  (lambda ()
+                    (5am:is (find 42 (listener-presentations (listener-transcript))
+                                   :key #'clim3:gem)))))))))
+
+(5am:test (listener.switch-with-unfinished-input :suite :clim3.properties.listener)
+  (let* ((*listener-record* (list 0))
+         (record *listener-record*)
+         (transcript nil) (focus nil) (old-text nil))
+    (apply #'listener-script
+           "(error \"trouble\")"
+           "(progn (incf (car clim3-properties::*listener-record*)) clim3-properties::*listener-record*)"
+           (listener-type "(+ 37 ")
+           (lambda ()
+             (setf transcript (listener-transcript)
+                   focus (clim3:focused-zone (listener-window))
+                   old-text (listener-text))
+             (5am:is (search "Error: trouble" old-text)))
+           (append
+            (loop for profile in '(:cadr :genera :medley :default)
+                  for theme = (clim3-gadgets:make-theme profile)
+                  append (let ((theme theme))
+                           (list
+                            (lambda () (clim3:set-application-theme clim3:*application* theme))
+                            (lambda ()
+                              (5am:is (eq theme (clim3:application-theme clim3:*application*)))
+                              (5am:is (eq transcript (listener-transcript)))
+                              (5am:is (eq focus (clim3:focused-zone (listener-window))))
+                              (5am:is (string= old-text (listener-text)))
+                              (5am:is (find record (listener-presentations transcript)
+                                             :key #'clim3:gem))
+                              (dolist (name '(clim3-listener::mode clim3-listener::hints))
+                                (5am:is (plusp (clim3:height (clim3:find-pane name)))))))))
+            (list "5)"
+                  (lambda ()
+                    (5am:is (equal '(1) record))
+                    (5am:is (find 42 (listener-presentations transcript) :key #'clim3:gem))))))))
+
+;;; Repaint a retained diagnostic, then emit an identical one.  Solid paper
+;;; is easy to recognize independently of the font's antialiasing.
+(5am:test (listener.old-and-new-diagnostics :suite :clim3.properties.listener)
+  (let ((theme (clim3-gadgets:make-theme :default))
+        (first-count nil))
+    (flet ((marked-pixels ()
+             (let ((pixels (clim3-framebuffer:pixel-array (typing-entry))))
+               (loop for i below (array-total-size pixels)
+                     count (= #xff00ff (logand #xffffff (row-major-aref pixels i)))))))
+      (listener-script
+       "(error \"marker\")"
+       (lambda () (clim3:set-application-theme clim3:*application* theme))
+       (lambda ()
+         (5am:is (zerop (marked-pixels)))
+         (setf (clim3:find-rendition 'clim3:error-message theme)
+               (clim3:make-rendition :background-ink (clim3:make-color 1 0 1))))
+       (lambda ()
+         (setf first-count (marked-pixels))
+         (5am:is (plusp first-count)))
+       "(error \"marker\")"
+       (lambda ()
+         (5am:is (= (* 2 first-count) (marked-pixels)))
+         (setf (clim3:find-rendition 'clim3:error-message theme) nil))
+       (lambda () (5am:is (zerop (marked-pixels))))))))
+
 (5am:test (listener.descriptions :suite :clim3.properties.listener)
   (flet ((check-object (object)
            (lambda ()

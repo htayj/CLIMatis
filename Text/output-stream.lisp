@@ -8,21 +8,26 @@
 
 (defclass text-output-stream (trivial-gray-streams:fundamental-character-output-stream)
   ((%sink :initarg :sink :accessor sink)
-   (%style :initarg :style :accessor style)
-   (%color :initarg :color :accessor color)
+   (%layers :initarg :layers :accessor layers)
    (%line-format :initform nil :accessor line-format)))
 
 ;;; Return a stream that sends its output to SINK, which is typically a
 ;;; transcript.
-(defun clim3:make-text-output-stream (sink &key style color)
-  (multiple-value-bind (default-style default-color)
-      (clim3-ext:sink-defaults sink)
-    (make-instance 'text-output-stream
-      :sink sink
-      :style (if (null style)
-		 default-style
-		 (clim3:merge-text-styles style default-style))
-      :color (or color default-color))))
+(defun clim3:make-text-output-stream (sink &key style color rendition)
+  (multiple-value-bind (default-style default-color defaults) (clim3-ext:sink-defaults sink)
+    (let ((layers (extend-layers (case defaults
+                            (:ordinary nil)
+                            ((nil) (local-layers nil default-style default-color))
+                            (t defaults))
+                          (local-layers rendition style color))))
+      (resolve-layers layers)
+      (make-instance 'text-output-stream :sink sink :layers layers))))
+
+(defmethod style ((stream text-output-stream))
+  (clim3:rendition-text-style (resolve-layers (layers stream))))
+
+(defmethod color ((stream text-output-stream))
+  (clim3:rendition-foreground-ink (resolve-layers (layers stream))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -39,15 +44,20 @@
       (setf (clim3-ext:sink-line-format sink) format))
     sink))
 
-(defun write-spaces (stream count)
-  (clim3-ext:append-text (prepared-sink stream)
-			 (make-string count :initial-element #\Space)
-			 0 count (style stream) (color stream)))
-
 (defun write-part (stream string start end)
   (when (< start end)
-    (clim3-ext:append-text (prepared-sink stream) string start end
-			   (style stream) (color stream))))
+    (let* ((*writing-layers* (layers stream))
+           (value (resolve-layers *writing-layers*)))
+      (clim3-ext:append-text (prepared-sink stream) string start end
+                             (clim3:rendition-text-style value)
+                             (clim3:rendition-foreground-ink value)))))
+
+(defun write-spaces (stream count)
+  (write-part stream (make-string count :initial-element #\Space) 0 count))
+
+(defun write-newline (stream)
+  (let ((*writing-layers* (layers stream)))
+    (clim3-ext:end-line (prepared-sink stream))))
 
 (defun control-character-p (char)
   (member char '(#\Newline #\Tab #\Return)))
@@ -56,8 +66,7 @@
 ;;; and a newline.
 (defun write-control-character (stream char)
   (ecase char
-    (#\Newline
-     (clim3-ext:end-line (prepared-sink stream)))
+    (#\Newline (write-newline stream))
     (#\Tab
      (write-spaces stream
 		   (- *tab-width*
@@ -90,13 +99,13 @@
   (clim3-ext:sink-start-line-p (sink stream)))
 
 (defmethod trivial-gray-streams:stream-terpri ((stream text-output-stream))
-  (clim3-ext:end-line (prepared-sink stream))
+  (write-newline stream)
   nil)
 
 (defmethod trivial-gray-streams:stream-fresh-line ((stream text-output-stream))
   (if (trivial-gray-streams:stream-start-line-p stream)
       nil
-      (progn (clim3-ext:end-line (prepared-sink stream))
+      (progn (write-newline stream)
 	     t)))
 
 (defmethod trivial-gray-streams:stream-advance-to-column
@@ -118,11 +127,18 @@
 ;;;
 ;;; Macros WITH-TEXT-STYLE and WITH-TEXT-COLOR.
 
-(defun clim3-ext:call-with-text-style (stream style thunk)
-  (let ((saved-style (style stream)))
-    (setf (style stream) (clim3:merge-text-styles style saved-style))
+(defun call-with-layers (stream added thunk)
+  (let* ((saved (layers stream)) (new (extend-layers saved added)))
+    (resolve-layers new)
+    (setf (layers stream) new)
     (unwind-protect (funcall thunk)
-      (setf (style stream) saved-style))))
+      (setf (layers stream) saved))))
+
+(defmacro clim3:with-rendition ((stream designator) &body body)
+  `(call-with-layers ,stream (local-layers ,designator nil nil) (lambda () ,@body)))
+
+(defun clim3-ext:call-with-text-style (stream style thunk)
+  (call-with-layers stream (local-layers nil style nil) thunk))
 
 ;;; Execute BODY.  The components of STYLE replace those of the text
 ;;; style of STREAM for the output of BODY.
@@ -130,10 +146,7 @@
   `(clim3-ext:call-with-text-style ,stream ,style (lambda () ,@body)))
 
 (defun clim3-ext:call-with-text-color (stream color thunk)
-  (let ((saved-color (color stream)))
-    (setf (color stream) color)
-    (unwind-protect (funcall thunk)
-      (setf (color stream) saved-color))))
+  (call-with-layers stream (local-layers nil nil color) thunk))
 
 (defmacro clim3:with-text-color ((stream color) &body body)
   `(clim3-ext:call-with-text-color ,stream ,color (lambda () ,@body)))
@@ -205,7 +218,7 @@
 ;;; writes to STREAM.
 (defun collect-output (stream thunk &rest initargs)
   (let ((collector (apply #'make-instance 'collector
-			  :style (style stream) :color (color stream)
+                          :layers (layers stream) :style (style stream) :color (color stream)
 			  initargs)))
     (call-with-sink stream collector thunk)
     (collected-zone collector)))
@@ -235,8 +248,7 @@
 ;;; inserted if control is transferred out of this function.
 (defun clim3-ext:call-with-output-as-zone
     (stream thunk make-zone &key block)
-  (let ((transcript (clim3:transcript :style (style stream)
-				      :color (color stream))))
+  (let ((transcript (layered-transcript (layers stream) nil)))
     (call-with-sink stream transcript thunk)
     (insert-zone-at-cursor stream (funcall make-zone transcript)
 			   :block block)))

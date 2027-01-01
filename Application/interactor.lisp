@@ -30,6 +30,9 @@
 ;;; The natural width of a field, in characters.
 (defparameter *default-columns* 40)
 
+(defparameter *prompt-height* 22)
+(defparameter *status-height* 28)
+
 (defclass clim3:interactor-pane (status-mixin listed-pane clim3:wrap)
   (;; What to show in the place of the prompt when an action is asked for.
    (%command-prompt :initarg :command-prompt :reader command-prompt)
@@ -43,6 +46,8 @@
    (%keeps-focus-p :initarg :focused-p :accessor keeps-focus-p)
    (%prompt-wrap :initform (clim3:wrap) :reader prompt-wrap)
    (%field-wrap :initform (clim3:wrap) :reader field-wrap)
+   (%status-frame :initform (clim3:vbrick *status-height*) :reader status-frame)
+   (%entry-margin :initform (clim3:hbrick 0) :reader entry-margin)
    ;; The natural height in lines, or NIL if there is no transcript.
    (%transcript-lines :initarg :transcript-lines :reader transcript-lines)
    (%grow-transcript-p :initarg :grow-transcript-p :reader grow-transcript-p)
@@ -63,6 +68,7 @@
 (defmethod clim3-ext:slot-roles append ((zone clim3:interactor-pane))
   '((%session :derived) (%sessions :derived) (%keeps-focus-p :derived)
     (%prompt-wrap :derived) (%field-wrap :derived) (%status-wrap :derived)
+    (%status-frame :derived) (%entry-margin :derived)
     (%status :derived) (%candidate-box :derived) (%candidate-zones :derived)
     (%transcript-frame :derived) (%transcript :derived)
     (%transcript-stream :derived) (%transcript-scroller :derived)
@@ -123,7 +129,8 @@
 			  :reader incomplete-command-p)))
 
 ;;; The host is a session.
-(defclass interactor-field (clim3:typed-field) ())
+(defclass interactor-field (clim3:typed-field) ()
+  (:default-initargs :command-entry-p t))
 
 (defun request-type (session)
   (clim3:input-context-type (request session)))
@@ -176,15 +183,98 @@
 	       (clim3:hscroll
 		(clim3:left (clim3:border *candidate-margin* zone)))))
 
+(defun inline-command-line-p ()
+  (eq (clim3-gadgets::treatment :command-line) :inline))
+
 (defun show-prompt (pane)
-  (let ((session (session pane)))
+  ;; Only an actual history rail pushes the input and completion lines
+  ;; to the right. A stand-alone command pane retains the normal margin.
+  (let* ((margin (entry-margin pane))
+         (width (if (and (inline-command-line-p) (transcript-lines pane)
+                         (clim3-gadgets::left-scrollbar-p))
+                    (+ (clim3-gadgets::metric :scrollbar-thickness)
+                       (clim3-gadgets::metric :scrollbar-gutter))
+                    0)))
+    (unless (= width (clim3-sprawl:size (clim3:hsprawl margin)))
+      (setf (clim3:hsprawl margin) (clim3-sprawl:sprawl width width width))))
+  (let* ((session (session pane))
+         (prompt (cond ((null session) nil)
+                       ((clim3:input-context-prompt (request session)))
+                       ((command-session-p session) (command-prompt pane))
+                       (t (sentence (clim3-presentation:type-description
+                                     (request-type session)))))))
     (setf (clim3:child (prompt-wrap pane))
-	  (line-of-text
-	   (cond ((null session) "")
-		 ((clim3:input-context-prompt (request session)))
-		 ((command-session-p session) (command-prompt pane))
-		 (t (sentence (clim3-presentation:type-description
-			       (request-type session)))))))))
+          (if (inline-command-line-p)
+              (clim3-text:text (prompt-string (or prompt (command-prompt pane)))
+                               nil nil :rendition 'clim3:command-prompt)
+              (clim3:vbrick *prompt-height* (line-of-text (or prompt "")))))))
+
+;;; Keep both wraps in place across theme changes. In particular detaching
+;;; the field, even briefly, would end its focus and input composition.
+(defclass interactor-line (column) ())
+
+;;; Count the left text margin of the field as part of the trailing space
+;;; in the prompt. A long prompt yields room to the field on small screens.
+(defun prompt-width (prompt)
+  (max 0 (- (clim3-sprawl:size (clim3:hsprawl prompt))
+            (clim3-gadgets::metric :text-margin))))
+
+(defmethod clim3-ext:compute-hsprawl ((line interactor-line))
+  (if (inline-command-line-p)
+      (destructuring-bind (prompt field) (clim3:children line)
+        (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid line)
+        (setf (clim3-ext:hsprawl line)
+              (clim3-sprawl:sprawl
+               (clim3-sprawl:min-size (clim3:hsprawl field))
+               (+ *line-margin* (prompt-width prompt)
+                  (clim3-sprawl:size (clim3:hsprawl field))) nil)))
+      (call-next-method)))
+
+(defun line-baselines (prompt field)
+  (let ((port (clim3-ext:client field)))
+    (values (clim3-text::run-dimensions port (clim3-text::text-value (clim3:child prompt)))
+            (+ (clim3-gadgets::metric :line-padding)
+               (clim3-text::run-dimensions
+                port (clim3-gadgets::control-rendition (clim3:child field)))))))
+
+(defmethod clim3-ext:compute-vsprawl ((line interactor-line))
+  (if (inline-command-line-p)
+      (destructuring-bind (prompt field) (clim3:children line)
+        (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid line)
+        (multiple-value-bind (p f) (line-baselines prompt field)
+          (let ((height (+ (max p f)
+                           (max (- (clim3-sprawl:size (clim3:vsprawl prompt)) p)
+                                (- (clim3-sprawl:size (clim3:vsprawl field)) f)))))
+            (setf (clim3-ext:vsprawl line) (clim3-sprawl:sprawl height height height)))))
+      (call-next-method)))
+
+(defmethod clim3-ext:impose-child-layouts ((line interactor-line))
+  (if (inline-command-line-p)
+      (destructuring-bind (prompt field) (clim3:children line)
+        (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid line)
+        (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid line)
+        (let* ((width (clim3:width line))
+               (room (max 0 (- width (clim3-sprawl:min-size (clim3:hsprawl field)))))
+               (left (min room *line-margin*))
+               (start (min room (+ left (prompt-width prompt)))))
+          (multiple-value-bind (p f) (line-baselines prompt field)
+            (flet ((place (zone x w y)
+                     (clim3-gadgets::impose-area
+                      zone x y w (min (clim3-sprawl:size (clim3:vsprawl zone))
+                                      (- (clim3:height line) y)))))
+              (place prompt left (- start left) (max 0 (- f p)))
+              (place field start (- width start) (max 0 (- p f)))))))
+      (call-next-method)))
+
+(defun fit-status (pane)
+  (let ((height (if (and (inline-command-line-p) (equal (status pane) '(:hint "")))
+                    0 *status-height*)))
+    (unless (= height (clim3-sprawl:size (clim3:vsprawl (status-frame pane))))
+      (setf (clim3:vsprawl (status-frame pane)) (clim3-sprawl:sprawl height height height)))))
+
+(defmethod clim3-ext:refresh-rendition ((pane clim3:interactor-pane))
+  (show-prompt pane)
+  (fit-status pane))
 
 (defun sentence (string)
   (string-upcase string :end (min 1 (length string))))
@@ -248,9 +338,7 @@
 
 (defun error-zone (message)
   (status-line
-   (clim3-text:text message
-		    (clim3-gadgets:gadget-text-style clim3-gadgets:*theme*)
-		    (clim3-gadgets:error-color clim3-gadgets:*theme*))))
+   (clim3-text:text message nil nil :rendition 'clim3:error-message)))
 
 ;;; STATUS is a list of one of the following keywords and its argument:
 ;;; :ERROR and a message, :CANDIDATES and a list of candidates, or :HINT and
@@ -258,6 +346,7 @@
 (defun show-status (pane status)
   (unless (or (null pane)
 	      (same-status-p (shiftf (status pane) status) status))
+    (when (typep pane 'clim3:interactor-pane) (fit-status pane))
     (destructuring-bind (kind argument) status
       (cond ((eq kind :candidates)
 	     (show-candidates pane argument))
@@ -283,20 +372,19 @@
   (show-status pane status)
   (setf (clim3:child (field-wrap pane))
 	(if (null session)
-	    (clim3-gadgets:text-field :columns (columns pane) :enabled-p nil)
+            (make-instance 'clim3-gadgets:text-field :columns (columns pane)
+                           :command-entry-p t :enabled-p nil :value ""
+                           :edit-table clim3-gadgets:*text-field-table*)
 	    (field session))))
 
-(defparameter *prompt-height* 22)
-
-(defparameter *status-height* 28)
-
 (defmethod initialize-instance :after ((pane clim3:interactor-pane) &key)
+  (setf (clim3:child (status-frame pane)) (status-wrap pane))
   (setf (clim3:child pane)
-	(column
-	 (transcript-frame pane)
-	 (clim3:vbrick *prompt-height* (prompt-wrap pane))
-	 (field-wrap pane)
-	 (clim3:vbrick *status-height* (status-wrap pane))))
+        (column (transcript-frame pane)
+                (clim3:hbox* (entry-margin pane)
+                             (column (make-instance 'interactor-line
+                                       :children (list (prompt-wrap pane) (field-wrap pane)))
+                                     (status-frame pane)))))
   (show-transcript pane)
   (show-session pane nil))
 

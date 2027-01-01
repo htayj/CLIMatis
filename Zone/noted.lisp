@@ -132,6 +132,9 @@
 ;;; Return the methods of FUNCTION that can be called for an object of the
 ;;; class CLASS, whatever the other arguments are.
 (defun methods-for-class (function class)
+  ;; A query for the current environment has no object to specialize on.
+  (unless (closer-mop:generic-function-argument-precedence-order function)
+    (return-from methods-for-class nil))
   (unless (closer-mop:class-finalized-p class)
     (closer-mop:finalize-inheritance class))
   (let ((precedence-list (closer-mop:class-precedence-list class))

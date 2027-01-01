@@ -108,10 +108,6 @@ to show to anybody else"
 ;;;
 ;;; A zone that shows the time and the text of a message.
 
-(defparameter *nickname-style* (clim3:text-style :free :sans :bold 12))
-
-(defparameter *time-color* (clim3:make-color 0.5 0.5 0.55))
-
 (defparameter *left-margin* 8)
 
 (defparameter *time-width* 80)
@@ -131,14 +127,14 @@ to show to anybody else"
   (paragraph row))
 
 (defun make-row (time nickname color text)
-  (let ((paragraph (clim3:paragraph "" :style *label-style* :color *ink*
-				       :line-spacing 2)))
-    (flet ((add (string style color)
-	     (clim3-ext:append-text paragraph string 0 (length string)
-				    style color)))
-      (add nickname *nickname-style* color)
-      (add ": " *nickname-style* color)
-      (add text *label-style* *ink*))
+  (let* ((paragraph (clim3:paragraph "" :line-spacing 2))
+	 (stream (clim3:make-text-output-stream paragraph)))
+    ;; The nickname's color identifies its author, not the application.
+    (clim3:with-rendition (stream 'clim3:strong-emphasis)
+      (clim3:with-text-color (stream color)
+	(write-string nickname stream)
+	(write-string ": " stream)))
+    (write-string text stream)
     (make-instance 'message-row
       :paragraph paragraph
       :children
@@ -146,7 +142,7 @@ to show to anybody else"
        (clim3:hbrick *left-margin*)
        (clim3:hbrick *time-width*
 		     (clim3:top-left
-		      (clim3-text:text time *label-style* *time-color*)))
+		      (label time 'clim3:informational-message)))
        ;; The texts are aligned whatever the words are.
        (clim3:hframe *smallest-text-width* *smallest-text-width* nil
 		     paragraph)
@@ -182,7 +178,7 @@ to show to anybody else"
 
 (defun show-pause-button (demo)
   (setf (clim3:children (pause-wrap demo))
-	(label (if (null (producer demo)) "Continue" "Pause"))))
+	(label (if (null (producer demo)) "Continue" "Pause") 'clim3:button-label)))
 
 (defmethod stop-activity ((demo chat))
   (unless (null (producer demo))

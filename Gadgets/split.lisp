@@ -93,7 +93,7 @@
 ;;;
 ;;; The sizes of the panes.
 
-(defparameter *divider-thickness* 7)
+(define-symbol-macro *divider-thickness* (metric :divider-thickness))
 
 ;;; Return SIZE divided by PROPORTIONS.  A pane that would get less than
 ;;; its element of MINIMA gets that, and the others share the rest.  When
@@ -267,8 +267,8 @@
   (let ((line (make-instance 'divider-line :gadget divider)))
     (setf (content divider)
 	  (ecase (orientation divider)
-	    (:horizontal (clim3:hbrick *divider-thickness* line))
-	    (:vertical (clim3:vbrick *divider-thickness* line)))))
+            (:horizontal (metric-hframe :divider-thickness line))
+            (:vertical (metric-vframe :divider-thickness line)))))
   (setf (clim3:children divider)
 	(list (content divider)
 	      (make-instance 'backdrop :gadget divider :depth -10)

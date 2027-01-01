@@ -82,6 +82,9 @@
 (defmethod clim3-ext:output-content ((zone row)) zone)
 (defmethod clim3-ext:output-content ((zone clim3:transcript)) zone)
 
+(defmethod clim3-ext:output-content ((zone rendition-wrap))
+  (clim3-ext:output-content (clim3:child zone)))
+
 (defmethod clim3-ext:output-content ((zone indented))
   (clim3-ext:output-content (clim3:child zone)))
 

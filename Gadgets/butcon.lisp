@@ -16,11 +16,9 @@
 
 (defmethod initialize-instance :after
     ((gadget butcon) &key label &allow-other-keys)
-  (let* ((base-color (clim3-gadgets:foreground-color clim3-gadgets:*theme*))
-	 (base (clim3:opaque base-color))
+  (let* ((base (theme-fill :foreground))
 	 (wrap (clim3:wrap))
-	 (tt (clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*))
-	 (b (clim3:border tt label))
+         (b (metric-border :raise (if (stringp label) (text label) label)))
 	 (c (clim3:center b)))
     (setf (clim3:depth base) 101)
     (setf (clim3:depth wrap) 100)
@@ -33,10 +31,8 @@
 		(make-instance 'cover :gadget gadget)))))
 
 (defmethod clim3:highlight ((zone butcon))
-  (let ((color (clim3-gadgets:highlight-color clim3-gadgets:*theme*))
-	(opacity (clim3-gadgets:highlight-opacity clim3-gadgets:*theme*)))
-    (setf (clim3:children (highlight-wrap zone))
-	  (clim3:translucent color opacity))))
+  (setf (clim3:children (highlight-wrap zone))
+        (make-instance 'button-feedback :gadget zone)))
 
 (defmethod clim3:unhighlight ((zone butcon))
   (setf (clim3:children (highlight-wrap zone))

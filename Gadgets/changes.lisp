@@ -15,7 +15,8 @@
 			collect `(defmethod (setf ,name) :after
 				     (new-value (theme theme))
 				   (declare (ignore new-value))
-				   (clim3-zone::count-up *theme-version*))))))
+                                   (clim3-zone::count-up *theme-version*)
+                                   (clim3::renditions-changed theme))))))
   (define-theme-writers
     background-color foreground-color highlight-opacity highlight-color
     raise-border-thickness raise-border-opacity
@@ -23,7 +24,8 @@
     gadget-text-style gadget-text-color icon-border-thickness
     outline-color outline-thickness focus-color focus-thickness
     disabled-opacity selection-color
-    field-color read-only-color prompt-color error-color object-color))
+    field-color read-only-color prompt-color error-color object-color
+    slider-class vscrollbar-class hscrollbar-class check-mark-class radio-mark-class))
 
 (defparameter *theme-readers*
   (list #'background-color #'foreground-color
@@ -36,7 +38,8 @@
 	#'prompt-color #'error-color #'object-color))
 
 (defmethod reinitialize-instance :after ((theme theme) &key)
-  (clim3-zone::count-up *theme-version*))
+  (clim3-zone::count-up *theme-version*)
+  (clim3::renditions-changed theme))
 
 (defmethod update-instance-for-different-class :after
     ((previous theme) current &key)
@@ -70,8 +73,8 @@
 		     (unbound-slot () nil))))
 	(if (null style)
 	    nil
-	    (list (clim3:family style) (clim3:face style)
-		  (clim3:size style))))))
+            (list (clim3:family style) (clim3:face style) (clim3:size style)
+                  (theme-profile *theme*) (metrics *theme*))))))
 
 (pushnew 'theme-text-measures clim3-zone::*measure-functions*)
 
@@ -101,6 +104,9 @@
 
 (clim3-ext:declare-changes-noted
  '(raise sink outline decorated shadowed labelled-vbox labelled-hbox
+   metric-border metric-hframe metric-vframe theme-fill title-strip
+   chrome-pair initial-frame menu-title-divider
+   gadget-text scrollbar-holder mark-holder button-feedback
    cover backdrop focus-mark button-edges button butcon toggle
    choice item-zone box radio-box check-box list-box option-pane option-label
    menu-bar menu-heading menu-entry menu-panel bar-action

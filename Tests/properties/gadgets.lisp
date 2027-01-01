@@ -26,8 +26,8 @@
       (holds (= 2 calls))
       (holds (eq original clim3-gadgets:*theme*)))))
 
-;;; Binding the theme for construction alone does not theme the button.
-(5am:test (gadgets.a-button-can-have-two-themes :suite :clim3.properties.gadgets)
+;;; The base and edges must agree even for an already constructed button.
+(5am:test (gadgets.a-button-has-one-effective-theme :suite :clim3.properties.gadgets)
   (let* ((dark (make-instance 'clim3-gadgets-default::theme
                               :foreground-color clim3:+black+ :raise-border-opacity 0))
          (light (make-instance 'clim3-gadgets-default::theme
@@ -36,12 +36,74 @@
                    (clim3-gadgets:button (clim3:sponge) (constantly nil)))))
     (clim3-gadgets:with-theme (light)
       (with-window (entry button 60 40)
-        ;; The dark base remains, but the raised edge is now white.
-        (5am:is (= #x000000 (aref (shown-pixels entry) 20 30)))
+        (5am:is (= #xffffff (aref (shown-pixels entry) 20 30)))
         (5am:is (= #xffffff (aref (shown-pixels entry) 1 30)))
         (clim3-gadgets:with-theme (dark)
           (clim3-framebuffer:update-entry entry)
+          (5am:is (= #x000000 (aref (shown-pixels entry) 20 30)))
           (5am:is (= #x000000 (aref (shown-pixels entry) 1 30))))))))
+
+(5am:test (gadgets.role-defaults-and-general-selection-inks :suite :clim3.properties.gadgets)
+  (clim3-gadgets:with-theme ((clim3-gadgets:make-theme :default))
+    (let* ((label (clim3-gadgets:text "OK"))
+           (button (clim3-gadgets:button label (constantly nil)))
+           (pixel (clim3:make-pixel clim3:+red+ 1/2))
+           (tile (clim3:tile #2A((#xff000000 #x80ffffff)))))
+      (declare (ignore button))
+      (setf (clim3-gadgets:gadget-text-color clim3-gadgets:*theme*) clim3:+red+)
+      (5am:is (eq clim3:+red+ (clim3:ink label)))
+      (setf (clim3:find-rendition 'clim3:button-label)
+            (clim3:make-rendition :foreground-ink clim3:+white+))
+      (5am:is (eq clim3:+white+ (clim3:ink label)))
+      (dolist (ink (list pixel tile))
+        (setf (clim3:find-rendition 'clim3:presentation-selection)
+              (clim3:make-rendition :background-ink ink))
+        (5am:is (eq ink (clim3-gadgets::selection-ink))))
+      (5am:is (= 1/4 (clim3:opacity (clim3-gadgets::faded-ink pixel 1/2))))
+      (5am:is (= #x40ffffff (aref (clim3:pixels (clim3-gadgets::faded-ink tile 1/2)) 0 1)))
+      (5am:is (= #x80ffffff (aref (clim3:pixels tile) 0 1))))))
+
+(5am:test (gadgets.live-switch-retains-selection-and-control-identity :suite :clim3.properties.gadgets)
+  (clim3-gadgets:with-theme ((clim3-gadgets:make-theme :default))
+    (let* ((field (clim3-gadgets:text-field :value "unfinished"))
+           (slider (clim3-gadgets:slider :value 1/2))
+           (root (clim3-gadgets:surround (clim3:vbox* field slider))))
+      (with-window (entry root 250 100)
+        (5am:is (clim3:focus field))
+        (clim3-framebuffer:handle-key-press entry (char-code #\a) 256) ; Meta-A
+        (5am:is (equal '(0 . 10) (clim3-gadgets:selection-range field)))
+        (dolist (profile '(:cadr :genera :medley :default))
+          (setf clim3-gadgets:*theme* (clim3-gadgets:make-theme profile))
+          (clim3-application::refresh-tree root)
+          (clim3-framebuffer:update-entry entry)
+          (5am:is (clim3-gadgets::focused-p field))
+          (5am:is (equal "unfinished" (clim3-gadgets:selected-text field)))
+          (5am:is (= 1/2 (clim3-gadgets:value slider)))
+          (5am:is (= (clim3-gadgets:theme-metric clim3-gadgets:*theme* :scrollbar-thickness)
+                     (clim3:height (clim3-gadgets:track slider))))
+          (5am:is (null (first-difference (shown-pixels entry) (complete-repaint entry)))))))))
+
+(5am:test (gadgets.menu-feedback-respects-zone-labels :suite :clim3.properties.gadgets)
+  (clim3-gadgets:with-theme ((clim3-gadgets:make-theme :medley))
+    (let* ((label (clim3:paragraph "Open"))
+           (item (clim3-gadgets::make-menu-item label :value :open))
+           (panel (clim3-gadgets::make-panel (list item)))
+           (cell (first (clim3-gadgets::entries panel))))
+      (with-window (entry (clim3-gadgets::popup-frame panel) 200 80)
+        (let ((plain (copy-pixels entry)) (place (rectangle-in-root cell)))
+          (setf (clim3-gadgets::current panel) cell)
+          (clim3-framebuffer:update-entry entry)
+          (5am:is (eq clim3:+white+ (clim3-text::feedback-ink label)))
+          (5am:is (equal place (rectangle-in-root cell)))
+          (destructuring-bind (x y width height) place
+            (5am:is (= 0 (aref (shown-pixels entry) y x)
+                         (aref (shown-pixels entry) (+ y height -1) (+ x width -1))))
+            (5am:is (loop for row from y repeat height
+                          thereis (loop for col from x repeat width
+                                        thereis (= #xffffff (aref (shown-pixels entry) row col))))))
+          (setf (clim3-gadgets::current panel) nil)
+          (clim3-framebuffer:update-entry entry)
+          (5am:is (equalp plain (shown-pixels entry))))))))
 
 ;;; Commands.
 

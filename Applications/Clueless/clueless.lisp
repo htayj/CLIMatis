@@ -1,18 +1,5 @@
 (cl:in-package #:clueless)
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; The text style and text color to use in order to show the printed
-;;; representation of objects to be inspected.
-
-(defparameter *inspectable-object-style*
-  (clim3:text-style :free :sans :roman 12))
-
-(defparameter *inspectable-object-color*
-  (clim3:make-color 0.0 0.0 0.0))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; A presentation of an object, which is inspected when clicked on.
 
 (defclass inspection-view () ())
@@ -22,8 +9,7 @@
 (defmethod clim3:presentation-content (type object (view inspection-view))
   (declare (ignore type))
   (clim3-text:text (let ((*print-circle* t)) (format nil "~s" object))
-		   *inspectable-object-style*
-		   *inspectable-object-color*))
+		   nil nil :rendition 'clim3:fixed-pitch))
 
 (defun make-inspectable-object-zone (object)
   (clim3:present object :view *inspection-view*))
@@ -47,105 +33,64 @@
   (object)
   `(inspect-item ,object))
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Generic function INSPECT-OBJECT.
-;;;
-;;; Depending on the object to be inspected, this function returns
-;;; some zone tree that will be made the child of the WRAP zone that
-;;; shows the current object.
+;;; The first row is the same for all objects. Keep the labels outside
+;;; the presentations so clicking a value still returns the object.
 
 (defgeneric inspect-object (object))
 
+(defun attribute-row (name value)
+  (clim3:hbox*
+   (clim3:hbrick 100 (clim3-text:text name nil nil :rendition 'clim3:strong-emphasis))
+   (make-inspectable-object-zone value)
+   (clim3:sponge)))
+
 (defmethod inspect-object ((object t))
-  (let ((color (clim3:make-color 0.0 0.0 0.0))
-	(style (clim3:text-style :free :sans :roman 12)))
-    (clim3:hbox*
-     (clim3:hbrick
-      100 (clim3-text:text "Class:" style color))
-     (make-inspectable-object-zone (class-of object)))))
+  (attribute-row "Class:" (class-of object)))
 
 (defmethod inspect-object ((object symbol))
-  (let ((color (clim3:make-color 0.0 0.0 0.0))
-	(style (clim3:text-style :free :sans :roman 12)))
-    (clim3:vbox*
-     (clim3:hbox*
-      (clim3:hbrick
-       100 (clim3-text:text "Class:" style color))
-      (make-inspectable-object-zone (class-of object))
-      (clim3:sponge))
-     (clim3:vbrick 5)
-     (clim3:hbox*
-      (clim3:hbrick
-       100 (clim3-text:text "Name:" style color))
-      (make-inspectable-object-zone (symbol-name object))
-      (clim3:sponge))
-     (clim3:vbrick 5)
-     (clim3:hbox*
-      (clim3:hbrick
-       100 (clim3-text:text "Package:" style color))
-      (make-inspectable-object-zone (symbol-package object))
-      (clim3:sponge))
-     (clim3:sponge))))
+  (clim3:vbox*
+   (call-next-method)
+   (clim3:vbrick 5)
+   (attribute-row "Name:" (symbol-name object))
+   (clim3:vbrick 5)
+   (attribute-row "Package:" (symbol-package object))
+   (clim3:sponge)))
 
 (defmethod inspect-object ((object cons))
-  (let ((color (clim3:make-color 0.0 0.0 0.0))
-	(style (clim3:text-style :free :sans :roman 12)))
-    (clim3:vbox*
-     (clim3:hbox*
-      (clim3:hbrick
-       100 (clim3-text:text "Class:" style color))
-      (make-inspectable-object-zone (class-of object))
-      (clim3:sponge))
-     (clim3:vbrick 5)
-     (clim3:hbox*
-      (clim3-text:text "Elements: " style color)
-      (clim3:sponge))
-     (clim3:vbox
-      (loop for element in object
-	    collect
-	    (clim3:hbox*
-	     (make-inspectable-object-zone element)
-	     (clim3:sponge)))))))
+  (clim3:vbox*
+   (call-next-method)
+   (clim3:vbrick 5)
+   (clim3:left (clim3-text:text "Elements: " nil nil :rendition 'clim3:strong-emphasis))
+   (clim3:vbox
+    (loop for element in object
+	  collect (clim3:hbox* (make-inspectable-object-zone element) (clim3:sponge))))))
 
 (defmethod inspect-object ((object standard-object))
-  (let ((color (clim3:make-color 0.0 0.0 0.0))
-	(style (clim3:text-style :free :sans :roman 12)))
-    (clim3:vbox*
-     (clim3:hbox*
-      (clim3:hbrick
-       100 (clim3-text:text "Class:" style color))
-      (make-inspectable-object-zone (class-of object))
-      (clim3:sponge))
-     (clim3:vbrick 5)
-     (clim3:vbox
-      (loop for slot in (closer-mop:class-slots (class-of object))
-	    for name = (closer-mop:slot-definition-name slot)
-	    collect
-	    (clim3:hbox*
-	     (make-inspectable-object-zone name)
-	     (clim3:hbrick 20)
-	     (make-inspectable-object-zone
-	      (if (slot-boundp object name)
-		  (slot-value object name)
-		  "Unbound slot"))
-	     (clim3:sponge)))))))
+  (clim3:vbox*
+   (call-next-method)
+   (clim3:vbrick 5)
+   (clim3:vbox
+    (loop for slot in (closer-mop:class-slots (class-of object))
+	  for name = (closer-mop:slot-definition-name slot)
+	  collect (clim3:hbox*
+		   (make-inspectable-object-zone name)
+		   (clim3:hbrick 20)
+		   (if (slot-boundp object name)
+		       (make-inspectable-object-zone (slot-value object name))
+		       (clim3-text:text "Unbound slot" nil nil :rendition 'clim3:emphasis))
+		   (clim3:sponge))))))
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; The application.
 
 (clim3:define-application clueless ()
-  (;; The objects that have been inspected.  The first one is shown.
-   ;; The stack is popped, so that the previous object is inspected,
-   ;; when the key `l' is hit.
+  (;; The objects that have been inspected. The first one is shown.
+   ;; The stack is popped when the key `l' is hit.
    (%stack :initarg :stack :accessor stack))
   (:command-table *command-table*)
   (:panes (object :display (lambda (application)
 			     (inspect-object (first (stack application))))))
-  (:layouts (default (clim3-gadgets:scroller object)))
-  (:size 800 500)
-  (:background (clim3:make-color 1.0 1.0 1.0)))
+  (:layouts (default (clim3-gadgets:surround (clim3-gadgets:scroller object))))
+  (:size 800 500))
 
 (defun inspect (object &key port)
   (clim3:run-application (make-instance 'clueless :stack (list object))

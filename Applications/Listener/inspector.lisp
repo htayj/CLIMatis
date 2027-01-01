@@ -1,5 +1,8 @@
 (cl:in-package #:clim3-listener)
 
+(clim3:define-rendition inspected-value (:inherit clim3:fixed-pitch))
+(clim3:define-rendition part-name (:inherit clim3:strong-emphasis))
+
 ;;; Abbreviate the text, not the object that a click gives back.
 (defun short-text (object)
   (let ((*print-length* 8)
@@ -13,10 +16,15 @@
 
 (defun write-object (object stream)
   (clim3:with-output-as-presentation (stream object :wrap t)
-    (write-string (short-text object) stream)))
+    (clim3:with-rendition (stream 'inspected-value)
+      (write-string (short-text object) stream))))
+
+(defun write-part-name (stream name)
+  (clim3:with-rendition (stream 'part-name)
+    (format stream "~&~a:  " name)))
 
 (defun write-part (stream name value)
-  (format stream "~&~a:  " name)
+  (write-part-name stream name)
   (write-object value stream)
   (terpri stream))
 
@@ -25,7 +33,10 @@
 	for name = (closer-mop:slot-definition-name slot)
 	do (if (slot-boundp object name)
 	       (write-part stream name (slot-value object name))
-	       (format stream "~&~a:  <unbound>~%" name))))
+	       (progn
+		 (write-part-name stream name)
+		 (clim3:with-rendition (stream 'clim3:emphasis)
+		   (write-line "<unbound>" stream))))))
 
 (defun write-parts (object stream)
   (write-part stream "Object" object)

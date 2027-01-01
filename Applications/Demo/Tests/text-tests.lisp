@@ -23,7 +23,9 @@
 			  for cell = (aref cells row column)
 			  do (is (< (count-pixels
 				     frame
-				     (color-pixel clim3-demo:*paper*)
+				     (color-pixel
+				      (clim3:rendition-background-ink
+				       (clim3-ext:effective-rendition 'clim3:application-background)))
 				     cell)
 				    (* (clim3:width cell)
 				       (clim3:height cell))))))

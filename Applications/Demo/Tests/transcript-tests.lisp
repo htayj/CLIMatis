@@ -39,7 +39,9 @@
 				     (and (typep zone 'clim3-text:line)
 					  (string= "output of its own"
 						   (clim3-text:line-string zone)))))))
-		     (ink (color-pixel clim3-demo:*ink*)))
+		     (ink (color-pixel
+			   (clim3:rendition-foreground-ink
+			    (clim3-ext:effective-rendition 'clim3:ordinary-text)))))
 		 (is (plusp (count-pixels (current-frame) ink text))))
 	       nil))
      ;; The button inside the text works.

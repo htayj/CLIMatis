@@ -91,25 +91,74 @@
     (:when-needed
      (make-automatic-scroller zone horizontal vertical))))
 
+;;; The scroll position belongs to the viewport, not to this disposable
+;;; visual. Keep the grid/box, viewport and focus owner connected even if
+;;; the new scrollbar class has an entirely different child hierarchy.
+(defclass scrollbar-holder (clim3:wrap)
+  ((%viewport :initarg :viewport :reader viewport)
+   (%orientation :initarg :orientation :reader orientation)))
+
+(defun current-scrollbar (old viewport orientation)
+  (let ((class (ecase orientation
+                 (:vertical (vscrollbar-class *theme*))
+                 (:horizontal (hscrollbar-class *theme*)))))
+    (if (and old (eq (class-of old) (if (symbolp class) (find-class class) class)))
+        old (make-instance class :scroller viewport))))
+
+(defmethod clim3-ext:refresh-rendition ((holder scrollbar-holder))
+  (let* ((old (clim3:child holder))
+         (bar (current-scrollbar old (viewport holder) (orientation holder))))
+    (unless (eq old bar) (setf (clim3:child holder) bar))))
+
+(defun scrollbar-holder (viewport orientation)
+  (let ((holder (make-instance 'scrollbar-holder :viewport viewport :orientation orientation)))
+    (clim3-ext:refresh-rendition holder)
+    holder))
+
+(defun left-scrollbar-p ()
+  (eq (treatment :scrollbar) :left-hatched))
+
+;;; Keep the gaps outside the controls, so a press in the margin never
+;;; pages the view. Changing the matrix leaves the view and holders attached
+;;; to the very same parent, including while a control has focus.
+(defun arrange-scrollbars (grid view)
+  (let* ((left (left-scrollbar-p))
+         (horizontal (clim3-ext:scrollable-p view :horizontal))
+         (vertical (clim3-ext:scrollable-p view :vertical))
+         (rows (cond ((not horizontal) 1) (left 3) (t 2)))
+         (cols (cond ((not vertical) 1) (left 3) (t 2)))
+         (column (if left (1- cols) 0))
+         (old (clim3:children grid)))
+    (unless (equal (array-dimensions old) (list rows cols))
+      (let ((cells (make-array (list rows cols) :initial-element nil)))
+        (flet ((holder (axis)
+                 (or (loop for i below (array-total-size old)
+                           for child = (row-major-aref old i)
+                           when (and (typep child 'scrollbar-holder)
+                                     (eq axis (orientation child))) return child)
+                     (scrollbar-holder view axis))))
+          (setf (aref cells 0 column) view)
+          (when vertical
+            (setf (aref cells 0 (if left 0 1)) (holder :vertical))
+            (when left (setf (aref cells 0 1) (metric-hframe :scrollbar-gutter))))
+          (when horizontal
+            (setf (aref cells (1- rows) column) (holder :horizontal))
+            (when left (setf (aref cells 1 column) (metric-vframe :scrollbar-bottom-gap))))
+          (dotimes (i (array-total-size cells))
+            (unless (row-major-aref cells i)
+              (setf (row-major-aref cells i) (clim3:sponge))))
+          (setf (clim3:children grid) cells))))))
+
+(defmethod clim3-ext:refresh-rendition ((zone scroller))
+  (arrange-scrollbars (first (clim3:children zone)) (viewport zone)))
+
 (defun make-scroller (viewport)
-  (let* ((horizontal (clim3-ext:scrollable-p viewport :horizontal))
-	 (vertical (clim3-ext:scrollable-p viewport :vertical))
-	 (contents
-	   (cond ((and horizontal vertical)
-		  (clim3:grid (make-array
-			       '(2 2)
-			       :initial-contents
-			       (list (list viewport (vscrollbar viewport))
-				     (list (hscrollbar viewport)
-					   (clim3:sponge))))))
-		 (vertical
-		  (clim3:hbox* viewport (vscrollbar viewport)))
-		 (t
-		  (clim3:vbox* viewport (hscrollbar viewport))))))
-    (let ((scroller (make-instance 'scroller :viewport viewport)))
-      (setf (clim3:children scroller)
-	    (list contents (make-instance 'focus-mark :gadget scroller)))
-      scroller)))
+  (let ((contents (clim3:grid (make-array '(0 0))))
+        (scroller (make-instance 'scroller :viewport viewport)))
+    (arrange-scrollbars contents viewport)
+    (setf (clim3:children scroller)
+          (list contents (make-instance 'focus-mark :gadget scroller)))
+    scroller))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -163,14 +212,25 @@
 ;;; Class AUTOMATIC-SCROLLER.
 
 (defclass automatic-scroller (scroller)
-  ((%horizontal-bar :initarg :horizontal-bar :reader horizontal-bar)
-   (%vertical-bar :initarg :vertical-bar :reader vertical-bar)))
+  ((%horizontal-bar :initarg :horizontal-bar :accessor horizontal-bar)
+   (%vertical-bar :initarg :vertical-bar :accessor vertical-bar)))
+
+;;; Automatic bars must be direct children. In particular, a bar that
+;;; disappears mid-drag must immediately see its zero imposed width.
+(defmethod clim3-ext:refresh-rendition ((zone automatic-scroller))
+  (let* ((view (viewport zone)) (old-h (horizontal-bar zone)) (old-v (vertical-bar zone))
+         (h (and old-h (current-scrollbar old-h view :horizontal)))
+         (v (and old-v (current-scrollbar old-v view :vertical))))
+    (unless (and (eq old-h h) (eq old-v v))
+      (setf (horizontal-bar zone) h (vertical-bar zone) v
+            (clim3:children zone)
+            (remove nil (list view (second (clim3:children zone)) h v))))))
 
 (defun make-automatic-scroller (child horizontal vertical)
   (let* ((view (make-instance 'filling-viewport :child child
 		 :horizontal horizontal :vertical vertical))
 	 (hbar (and horizontal (hscrollbar view)))
-	 (vbar (and vertical (vscrollbar view)))
+         (vbar (and vertical (vscrollbar view)))
 	 (zone (make-instance 'automatic-scroller :viewport view
 		 :horizontal-bar hbar :vertical-bar vbar)))
     (setf (clim3:children zone)
@@ -200,7 +260,8 @@
 (defun needed-bar-height (zone width)
   (let ((bar (horizontal-bar zone)))
     (if (and bar (> (filling-width (viewport zone) width) width))
-	(clim3-sprawl:size (clim3-ext:vsprawl-for-width bar width))
+	(+ (metric :scrollbar-bottom-gap)
+           (clim3-sprawl:size (clim3-ext:vsprawl-for-width bar width)))
 	0)))
 
 (defmethod clim3-ext:compute-vsprawl-for-width ((zone automatic-scroller) width)
@@ -216,7 +277,8 @@
 	(h (max 0 (- height (needed-bar-height zone width)))))
     (if (and bar (> (clim3-sprawl:size
 		     (clim3-ext:vsprawl-for-width (viewport zone) width)) h))
-	(let ((w (max 0 (- width (clim3-sprawl:size (clim3:hsprawl bar))))))
+	(let ((w (max 0 (- width (metric :scrollbar-gutter)
+                            (clim3-sprawl:size (clim3:hsprawl bar))))))
 	  (values w (max 0 (- height (needed-bar-height zone w)))))
 	(values width h))))
 
@@ -228,7 +290,11 @@
 	       (when child
 		 (clim3-ext:vsprawl-for-width child width)
 		 (impose-area child x y width height))))
-	(place (viewport zone) 0 0 w h)
-	(place (second (clim3:children zone)) 0 0 width height)
-	(place (horizontal-bar zone) 0 h w (- height h))
-	(place (vertical-bar zone) w 0 (- width w) h)))))
+        (let* ((left (left-scrollbar-p))
+               (x (if left (- width w) 0))
+               (vwidth (max 0 (- width w (metric :scrollbar-gutter))))
+               (hheight (max 0 (- height h (metric :scrollbar-bottom-gap)))))
+          (place (viewport zone) x 0 w h)
+          (place (second (clim3:children zone)) 0 0 width height)
+          (place (horizontal-bar zone) x (- height hheight) w hheight)
+          (place (vertical-bar zone) (if left 0 (- width vwidth)) 0 vwidth h))))))

@@ -338,9 +338,9 @@
 
 ;;; The background is behind everything in the layout.
 (defun background-zone (application)
-  (let ((zone (clim3:opaque
-	       (or (background application)
-		   (clim3-gadgets:background-color clim3-gadgets:*theme*)))))
+  (let ((zone (if (background application)
+		  (clim3:opaque (background application))
+		  (clim3-gadgets:themed-background))))
     (setf (clim3:depth zone) 100)
     zone))
 

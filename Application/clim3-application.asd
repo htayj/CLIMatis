@@ -32,6 +32,7 @@
    (:file "dialog")
    (:file "command-dialog")
    (:file "layouts")
+   (:file "theme")
    (:file "standard-panes")
    (:file "define")
    (:file "changes")))

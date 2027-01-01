@@ -87,8 +87,7 @@
   (let ((demo (current-demo)))
     (clim3:insert-zone (rows demo)
 		       (label (format nil "Inserted row ~d"
-				      (incf (inserted-count demo)))
-			      *label-style* *accent*)
+				      (incf (inserted-count demo))))
 		       0)
     (incf (first-index demo))
     (show-count demo)))
@@ -132,7 +131,7 @@
        (clim3:vbox*
 	(make-tools)
 	(clim3:vbrick 12)
-	(panel zone (clim3:make-color 1 1 1)))))))
+	(panel zone))))))
 
 (defmethod action-useful-p ((demo scrolling) action)
   (if (eq action 'delete-row)

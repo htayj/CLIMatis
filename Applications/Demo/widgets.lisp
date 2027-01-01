@@ -2,7 +2,8 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Colors and text styles.
+;;; Literal inks and styles for the drawing, printing and typography samples.
+;;; Chrome uses role names, not these constants.
 
 (defparameter *ink* (clim3:make-color 0.1 0.1 0.2))
 
@@ -10,31 +11,30 @@
 
 (defparameter *accent* (clim3:make-color 0.25 0.3 0.6))
 
-(defparameter *warning-color* (clim3:make-color 0.7 0.1 0.1))
-
 (defparameter *label-style* (clim3:text-style :free :sans :roman 12))
 
 (defparameter *heading-style* (clim3:text-style :free :sans :bold 15))
-
-(defparameter *title-style* (clim3:text-style :free :sans :bold 20))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Widgets.
 
 ;;; Return a zone that shows STRING and that is exactly as large as
-;;; the text.
-(defun label (string &optional (style *label-style*) (color *ink*))
-  (clim3-text:text string style color))
+;;; the text. Samples can still give an explicit text style and/or ink.
+(defun label (string &optional (style 'clim3:ordinary-text) color)
+  (if (symbolp style)
+      (clim3-text:text string nil color :rendition style)
+      (clim3-text:text string style color)))
 
 ;;; Return a zone that shows STRING at its left edge, and that can be
 ;;; made wider but not higher.
 (defun heading (string)
-  (clim3:vsnug (clim3:left (label string *heading-style* *accent*))))
+  (clim3:vsnug (clim3:left (label string 'clim3:subheading))))
 
 ;;; Return a zone that shows ZONE on top of an opaque background.
-(defun panel (zone &optional (color *paper*))
-  (clim3-gadgets:framed zone :thickness 0 :background color))
+(defun panel (zone &optional color)
+  (clim3-gadgets:framed zone :thickness 0
+			:background (or color (clim3-gadgets:themed-background))))
 
 ;;; A button that is dimmed while its action would do nothing in the demo
 ;;; that is running.
@@ -50,8 +50,6 @@
 (defparameter *key-names*
   '((:left . "Left") (:right . "Right") (:home . "Home") (:end . "End")
     (#\Space . "Space")))
-
-(defparameter *hint-color* (clim3:make-color 0.4 0.4 0.6))
 
 ;;; Return the name of a key that does the same as ACTION, or NIL if there
 ;;; is none, or if STRING, the text of the button, says it already.
@@ -77,13 +75,13 @@
 		       &key (key (if (stringp content)
 				     (key-hint action content)
 				     nil)))
-  (let ((label (if (stringp content) (label content) content)))
+  (let ((label (if (stringp content) (label content 'clim3:button-label) content)))
     (make-instance 'command-button
       :label (if (null key)
 		 label
 		 (clim3:hbox* label
 			      (clim3:hbrick 8)
-			      (label key *label-style* *hint-color*)))
+			      (label key 'clim3:informational-message)))
       :action action)))
 
 ;;; Return a row of ZONES with space between them.  Each zone has its

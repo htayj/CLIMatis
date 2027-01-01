@@ -20,9 +20,9 @@
   :documentation "Type, select, copy, and paste. The return key sends the form."
   :commands (send-form clear-form))
 
-(defun set-message (wrap string &optional (color *ink*))
+(defun set-message (wrap string &optional (role 'clim3:informational-message))
   (setf (clim3:children wrap)
-	(clim3:left (label string *label-style* color))))
+	(clim3:left (label string role))))
 
 (defun report-text (demo control &rest arguments)
   (set-message (report demo) (apply #'format nil control arguments)))
@@ -33,8 +33,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; A field that reports an error while the user types.
-
-(defparameter *error-color* (clim3:make-color 0.7 0.1 0.1))
 
 (defparameter *age-hint* "A number of years.")
 
@@ -58,7 +56,7 @@
   (setf (clim3-gadgets:wrong-range (age-field demo)) range)
   (if (null range)
       (set-message (age-message demo) *age-hint*)
-      (set-message (age-message demo) message *error-color*)))
+      (set-message (age-message demo) message 'clim3:error-message)))
 
 ;;; A field that is still empty is not an error yet.
 (defun check-age-while-typing (demo string)
@@ -139,7 +137,7 @@ Control-Z takes back what you did, and with the shift key it is done again.")
 
 (defun row (title field &optional message)
   (clim3:vbox
-   (list* (line-of-text (clim3:left (label title)))
+   (list* (line-of-text (clim3:left (label title 'clim3:gadget-label)))
 	  field
 	  (if (null message)
 	      (list (clim3:vbrick 12))

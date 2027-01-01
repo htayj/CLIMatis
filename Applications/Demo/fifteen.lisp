@@ -156,7 +156,7 @@
       :color color
       :background background
       :children (list (clim3:center
-		       (label (format nil "~d" number) *numeral-style*))
+		       (label (format nil "~d" number) *numeral-style* *ink*))
 		      background))))
 
 (defun show-board (demo)

@@ -18,11 +18,14 @@
 (defun coerce-to-label (label)
   (if (stringp label) (text label) label))
 
+(defclass mark-holder (clim3:wrap) ())
+
 (defun marked-label (mark label)
-  (clim3:border
-   3 (clim3:hbox* (clim3:hsnug (clim3:center mark))
-		  (clim3:hbrick 6)
-		  (clim3:left (coerce-to-label label)))))
+  (metric-border
+   :choice-padding
+   (clim3:hbox* (clim3:hsnug (clim3:center (make-instance 'mark-holder :child mark)))
+                (metric-hframe :choice-gap)
+                (clim3:left (coerce-to-label label)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -337,6 +340,13 @@
 
 (defmethod mark-class ((choice check-box))
   (check-mark-class *theme*))
+
+(defmethod clim3-ext:refresh-rendition ((holder mark-holder))
+  (let* ((old (clim3:child holder)) (owner (gadget old))
+         (class (if (typep owner 'toggle) (check-mark-class *theme*)
+                    (mark-class (choice owner)))))
+    (unless (eq (class-of old) (if (symbolp class) (find-class class) class))
+      (setf (clim3:child holder) (make-instance class :gadget owner)))))
 
 (defmethod make-item-zone ((choice box) item)
   (make-standard-item-zone

@@ -55,7 +55,7 @@
 						   :background *paper*))
 	collect (clim3:rectangle (- hpos 30) top (+ hpos 30) *base*
 				 :ink color :filled nil)
-	collect (clim3:at hpos (- top 4) (label (princ-to-string amount))
+	collect (clim3:at hpos (- top 4) (label (princ-to-string amount) 'clim3:ordinary-text *ink*)
 			  :halign :center :valign :bottom)))
 
 (defun lines ()
@@ -87,7 +87,7 @@
 	      (loop for quarter in *quarters*
 		    for i from 0
 		    collect (clim3:at (quarter-hpos i) (+ *base* 20)
-				      (label quarter)
+				      (label quarter 'clim3:ordinary-text *ink*)
 				      :halign :center :valign :baseline)))))
     (clim3:opaque *paper*))))
 
@@ -112,7 +112,8 @@
       (file-error (condition)
 	(show-message (substitute #\Space #\Newline
 				  (format nil "Can not write ~a: ~a"
-					  pathname condition)))))))
+					  pathname condition))
+		      'clim3:error-message)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

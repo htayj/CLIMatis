@@ -112,12 +112,7 @@
 ;;; BELOW is a zone to show below the text, or NIL.  With an ANCHOR, which is a
 ;;; zone in WINDOW, the typeout does not cover that.
 (defun show-typeout (window &key below anchor asker)
-  (let* ((transcript (clim3:transcript
-		      :style (clim3-gadgets:gadget-text-style
-			      clim3-gadgets:*theme*)
-		      :color (clim3-gadgets:gadget-text-color
-			      clim3-gadgets:*theme*)
-		      :wrap t))
+  (let* ((transcript (clim3:transcript :rendition 'clim3:gadget-label :wrap t))
 	 (output (clim3-gadgets::make-output-surface transcript
 						     'typeout-output))
 	 (typeout (clim3-gadgets:show-edge-zone
@@ -359,9 +354,10 @@
 	(transcript typeout))))
 
 (defmethod clim3-ext:sink-defaults ((sink typeout-sink))
-  (values (clim3:merge-text-styles
-	   (clim3-gadgets:gadget-text-style clim3-gadgets:*theme*))
-	  (clim3-gadgets:gadget-text-color clim3-gadgets:*theme*)))
+  (let ((r (clim3-ext:effective-rendition 'clim3:gadget-label)))
+    (values (clim3:rendition-text-style r)
+	    (clim3:rendition-foreground-ink r)
+	    '(clim3:gadget-label))))
 
 (defmethod clim3-ext:append-text
     ((sink typeout-sink) string start end style color)

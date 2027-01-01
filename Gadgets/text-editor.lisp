@@ -11,7 +11,7 @@
 
 (defun control-line-height (control)
   (clim3-ext:with-scale-of (control)
-    (line-height (clim3-ext:client control) (control-text-style control))))
+    (line-height (clim3-ext:client control) control)))
 
 (defmethod clim3:scroll-step
     ((rows text-rows) (orientation (eql :vertical)) (unit (eql :line)))
@@ -62,8 +62,7 @@
 	   nil))))
 
 (defmethod clim3-ext:compute-vsprawl ((zone text-view))
-  (let ((height (line-height (clim3-ext:client zone)
-			     (control-text-style (control zone)))))
+  (let ((height (line-height (clim3-ext:client zone) (control zone))))
     (setf (clim3-ext:vsprawl zone)
 	  (clim3-sprawl:sprawl height
 			       (* height (shown-row-count (control zone)))
@@ -149,7 +148,7 @@
    ;; The horizontal position that the caret returns to while it moves
    ;; vertically.
    (%goal-hpos :initform 0 :accessor goal-hpos))
-  (:default-initargs :before *text-frame-size* :after *text-frame-size*))
+  (:default-initargs :before :text-frame-size :after :text-frame-size))
 
 (defmethod (setf wrap-p) :after (wrap-p (control text-editor))
   (declare (ignore wrap-p))
@@ -304,8 +303,7 @@
 	    finally (return top))
       (clim3-ext:with-scale-of (line)
 	(* (line-number control line)
-	   (line-height (clim3-ext:client line)
-			(control-text-style control))))))
+           (line-height (clim3-ext:client line) control)))))
 
 ;;; Return the line at VPOS and the distance from its top to VPOS.  Above the
 ;;; first line and below the last one, it is that line.
@@ -475,8 +473,7 @@
     (multiple-value-bind (line rest) (line-at control vpos)
       (let* ((rows (rows-of-line control line))
 	     (height (clim3-ext:with-scale-of (line)
-		       (line-height (clim3-ext:client line)
-				    (control-text-style control))))
+                       (line-height (clim3-ext:client line) control)))
 	     (row (min (1- (row-count rows)) (floor rest height))))
 	(setf (top-position view)
 	      (cons (line-number control line) (row-start rows row)))

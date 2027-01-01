@@ -26,8 +26,12 @@
 ;;;; position that depends on the analogous position of the scroller.
 
 (defclass clim3:scrollbar (clim3:standard-zone
-			   clim3-ext:at-most-one-child-mixin
-			   clim3-ext:changing-child-position-not-allowed-mixin
+                           clim3-ext:at-most-one-child-mixin
+                           ;; The handle minimum affects its own layout,
+                           ;; not the elastic track's requested extent.
+                           clim3-ext:changing-child-hsprawl-changes-nothing-mixin
+                           clim3-ext:changing-child-vsprawl-changes-nothing-mixin
+                           clim3-ext:changing-child-position-not-allowed-mixin
 			   clim3-ext:child-depth-insignificant-mixin)
   ((%scroller :initarg :scroller :reader scroller))
   (:default-initargs :vsprawl (clim3-sprawl:sprawl 0 0 nil)

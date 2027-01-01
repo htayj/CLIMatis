@@ -40,7 +40,21 @@
    (%target :initform nil :accessor target)))
 
 (defclass drag-layer (clim3-ext:layer)
-  ((%drag :initarg :drag :reader drag)))
+  ((%drag :initarg :drag :reader drag)
+   (%paper :initform (clim3:opaque nil) :reader drag-paper)
+   (%frame :initform (clim3:opaque nil) :reader drag-frame)
+   (%ink :initform (unless (eq clim3:*presentation-text-color* *default-presentation-text-color*)
+                     clim3:*presentation-text-color*)
+         :reader drag-ink)))
+
+;;; A switch while dragging must not re-run the translator's feedback function.
+(defmethod clim3-ext:refresh-rendition ((layer drag-layer))
+  (setf (clim3:ink (drag-paper layer))
+        (or (clim3:rendition-background-ink (clim3:find-rendition 'clim3:application-background))
+            clim3:+white+)
+        (clim3:ink (drag-frame layer))
+        (or (drag-ink layer)
+            (clim3:rendition-foreground-ink (clim3-ext:effective-rendition 'clim3:ordinary-text)))))
 
 ;;; Suspending the focus would dismiss the very picker being dragged in.
 (defmethod clim3-layout::suspends-focus-p ((layer drag-layer))
@@ -54,20 +68,18 @@
 
 ;;; Return a new zone that shows what is dragged.  Its frame tells it from
 ;;; what is behind it, which can have any color.
-(defun make-feedback (drag translator)
-  (let ((gem (clim3:gem drag)))
-    (flet ((on-color (zone color)
-	     (let ((background (clim3:opaque color)))
-	       (setf (clim3:depth background) (1+ (clim3:depth zone)))
-	       (clim3:pile* zone background))))
-      (on-color (clim3:border
-		 1
-		 (on-color (if (null (feedback translator))
-			       (clim3:presentation-content
-				(label drag) gem (default-view))
-			       (funcall (feedback translator) gem))
-			   (clim3:make-color 1.0 1.0 1.0)))
-		clim3:*presentation-text-color*))))
+(defun make-feedback (layer translator)
+  (let* ((drag (drag layer))
+         (gem (clim3:gem drag))
+         (content (if (feedback translator)
+                      (funcall (feedback translator) gem)
+                      (clim3:presentation-content (label drag) gem (default-view)))))
+    (clim3-ext:refresh-rendition layer)
+    (flet ((on-color (zone background)
+             (setf (clim3:depth background) (1+ (clim3:depth zone)))
+             (clim3:pile* zone background)))
+      (on-color (clim3:border 1 (on-color content (drag-paper layer)))
+                (drag-frame layer)))))
 
 (defun requests-for-drag (drag)
   (let ((requests (requests-for-zone (source drag))))
@@ -209,8 +221,8 @@
     (setf (started-p drag) t)
     (unless (null drags)
       (when (typep root 'clim3:window)
-	(let ((layer (make-instance 'drag-layer :drag drag))
-	      (feedback (make-feedback drag (car (first drags)))))
+	(let* ((layer (make-instance 'drag-layer :drag drag))
+	       (feedback (make-feedback layer (car (first drags)))))
 	  (unless (pointer-kept-p drag)
 	    (return-from start-dragging))
 	  (setf (floating drag)

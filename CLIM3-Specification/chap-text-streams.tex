@@ -30,12 +30,13 @@ A \emph{transcript} is both a sink and a zone that shows the output.
 It is a \code{vtree}.  Adding output modifies at most the last logical
 line.
 
-\Defun {transcript} {\key style color wrap limit}
+\Defun {transcript} {\key style color rendition wrap limit}
 
 Create a transcript.  \code{style} (which may be partial, and is
-merged with \code{*default-text-style*}) and \code{color} (defaulting
-to black) are the initial text style and color of the streams that
-write to the transcript.  By default each line is a
+merged with the inherited style) and \code{color} specify the initial
+style and ink of streams that write to the transcript.  They override
+the corresponding attributes of \code{rendition}, which defaults to
+ordinary text.  By default each line is a
 \code{clim3-text:line} that never wraps.  Put such a transcript in a
 \code{scroll} zone.  If \code{wrap} is true, each line is a paragraph
 that wraps to the width of the transcript.  A \code{vscroll} zone is
@@ -57,7 +58,7 @@ the visible lines still move.
 Remove all lines from the transcript and set the parent of any
 embedded zones to \code{nil}.
 
-\Defun {make-text-output-stream} {sink \key style color}
+\Defun {make-text-output-stream} {sink \key style color rendition}
 
 Return a \code{clim3-text:text-output-stream} that sends its output to
 \code{sink}.  When \code{style} or \code{color} is
@@ -361,13 +362,13 @@ The minimum width of a paragraph is that of its widest word.  Its natural width
 is that of its longest line, limited to the preferred width but never less than the minimum.  It has no
 maximum size.
 
-\Defun {paragraph} {contents \key style color (align :left) \newline
+\Defun {paragraph} {contents \key style color rendition (align :left) \newline
   (base-direction :left-to-right) (preferred-width 400) \newline
   (line-spacing 0)}
 
 Create a paragraph.  \code{contents} is a string, a zone, or a list of items.  An item is a
-string, a zone, or a list of a string and the keyword arguments \code{:style} and
-\code{:color}.  The style of an item is merged with \code{style}, and \code{style}
+string, a zone, or a list of a string and the keyword arguments \code{:style},
+\code{:color} and \code{:rendition}.  The style of an item is merged with \code{style}, and \code{style}
 is merged with \code{*default-text-style*}.  \code{align} is \code{:left},
 \code{:center}, or \code{:right}.  \code{line-spacing} is the number of additional
 units below each line.
@@ -505,9 +506,10 @@ Create and inspect an immutable line format.
 
 \Defgeneric {clim3-ext:sink-defaults} {sink}
 
-Return the initial text style and the initial color of a stream as two
-values.  The default method returns \code{*default-text-style*} and
-black.
+Return the initial text style and the initial color of a stream.
+An optional third value represents the underlying rendition layers,
+or \code{:ordinary} for ordinary text.  Forward this value unchanged
+when delegating to another sink, so the output can be restyled later.
 
 \Defun {clim3-ext:call-with-text-style} {stream style thunk}
 

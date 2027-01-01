@@ -436,7 +436,11 @@
   (not (or (char= char #\Space)
 	   (member (clim3-characters:general-category char) '(:cc :cs :zl :zp)))))
 
-(defun make-glyph (font char)
+;;; The default search can use outline fonts.  A one-bit strike instead
+;;; supplies its own replacement so that even missing glyphs stay one-bit.
+(defgeneric make-glyph (font char))
+
+(defmethod make-glyph (font char)
   (or (if (or (has-character-p font char)
 	      (not (search-character-p char)))
 	  (own-glyph font char)

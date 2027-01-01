@@ -17,7 +17,7 @@
   (clim3-sprawl:size (clim3:vsprawl zone)))
 
 (defmethod clim3-ext:baseline ((zone text))
-  (clim3:text-style-ascent (clim3-ext:client zone) (style zone)))
+  (values (run-dimensions (clim3-ext:client zone) (text-value zone))))
 
 (defmethod clim3-ext:baseline ((zone clim3:wrap))
   (if (null (clim3:children zone))
@@ -50,8 +50,33 @@
   ((%chars :initarg :chars :initform (make-array 8 :element-type 'character
 				   :adjustable t :fill-pointer 0)
 	   :reader chars)
-   (%style :initarg :style :reader style)
-   (%color :initarg :color :reader color)))
+   (%layers :initarg :layers :reader layers)
+   (%outside :initarg :outside :initform nil :accessor outside)
+   (%default-style :initform clim3:*default-text-style* :accessor run-default-style)
+   (%environment :initform (clim3::rendition-environment) :accessor environment)
+   (%value :initarg :value :accessor run-value)))
+
+(defun update-run (item outside environment)
+  (setf (outside item) outside
+        (run-default-style item) clim3:*default-text-style*
+        (environment item) environment
+        (run-value item) (resolve-layers (append outside (layers item)))))
+
+;;; Also used for detached runs and the visual fragments of bidi text.
+(defmethod run-value :around ((item run))
+  (let ((environment (clim3::rendition-environment)))
+    (if (and (eq (run-default-style item) clim3:*default-text-style*)
+             (equal environment (environment item)))
+        (call-next-method)
+        (update-run item (outside item) environment))))
+
+(defmethod style ((run run)) (clim3:rendition-text-style (run-value run)))
+(defmethod color ((run run)) (clim3:rendition-foreground-ink (run-value run)))
+
+;;; Preserve the sink protocol (including third-party forwarding sinks).
+;;; APPEND-TEXT still receives concrete style and ink. Our sinks also retain
+;;; the stream's unresolved layers, bound only during the append operation.
+(defvar *writing-layers* :unsupplied)
 
 (defclass row (clim3:standard-zone
 	       clim3-ext:compound-mixin
@@ -68,7 +93,8 @@
    ;; The number of characters, where a zone counts as COLUMNS-OF says.
    (%column :initform 0 :accessor column)
    ;; A row that contains nothing is as high as this text style.
-   (%style :initarg :style :reader style)
+   (%style :initarg :style :reader row-style)
+   (%layers :initarg :layers :initform :unsupplied :reader layers)
    ;; This does not change once the row contains something.
    (%line-format :initarg :line-format :initform nil :accessor line-format)
    ;; The number of times that the row has been modified.
@@ -79,6 +105,13 @@
    ;; What the subclass has found out about the dimensions of the
    ;; contents, or NIL if it is not known.
    (%arrangement :initform nil :accessor cached-arrangement)))
+
+(defun row-value (row)
+  (resolve-layers (if (eq (layers row) :unsupplied)
+                      (local-layers nil (row-style row) nil)
+                      (layers row)) row))
+
+(defmethod style ((row row)) (clim3:rendition-text-style (row-value row)))
 
 ;;; Return an object that says where the contents of ROW are.  It is the
 ;;; same one until some dimension of the contents changes.
@@ -92,13 +125,14 @@
 ;;; time.
 (defun changing-inks (row)
   (loop for item across (items row)
-	when (and (typep item 'run)
-		  (not (clim3-ext:object-noted-p (color item))))
-	  collect (clim3-color:ink-appearance (color item))))
+        when (typep item 'run)
+          append (loop for ink in (rendition-inks (run-value item))
+                       unless (clim3-ext:object-noted-p ink)
+                         collect (clim3-color:ink-appearance ink))))
 
 (defmethod clim3-ext:appearance ((zone row))
-  (list (version zone)
-	(changing-inks zone)
+  (list (version zone) (clim3::rendition-environment)
+        (feedback-ink zone) (changing-inks zone)
 	(if (null (clim3-ext:client zone))
 	    nil
 	    (clim3-ext:with-scale-of (zone)
@@ -131,6 +165,21 @@
   (when (clim3-zone::vsprawl-computed-p row)
     (setf (clim3:vsprawl row) nil)))
 
+(defun resolve-runs (row)
+  (let ((outside (enclosing-layers row)) (environment (clim3::rendition-environment)))
+    (loop for item across (items row) when (typep item 'run)
+          do (update-run item outside environment))))
+
+(defmethod clim3-ext:refresh-rendition ((zone row))
+  ;; Recolouring uses the lazy value check, also on already broken and
+  ;; reordered fragments. Keep line, hit-test and selection caches intact.
+  (when clim3::*rendition-metrics-changed-p*
+    (resolve-runs zone)
+    (forget-dimensions zone)))
+
+(defmethod (setf clim3-ext:client) :after (new-client (zone row))
+  (when new-client (resolve-runs zone)))
+
 (defmethod (setf clim3-ext:client) :before (new-client (zone row))
   (unless (eq new-client (clim3-ext:client zone))
     (forget-dimensions zone)))
@@ -145,14 +194,14 @@
   (invalidate-row row))
 
 ;;; Add the characters to the last one of ITEMS if it is a run of the same kind.
-(defun add-to-runs (items string start end style color)
+(defun add-to-runs (items string start end layers &key source row)
   (when (< start end)
     (let* ((count (length items))
 	   (last (if (zerop count) nil (aref items (1- count)))))
-      (unless (and (typep last 'run)
-		   (eq (style last) style)
-		   (eq (color last) color))
-	(setf last (make-instance 'run :style style :color color))
+      (unless (and (typep last 'run) (equal layers (layers last)))
+        (setf last (make-instance 'run :layers layers
+                                 :outside (if source (outside source) (enclosing-layers row))
+                                 :value (if source (run-value source) (resolve-layers layers row))))
 	(vector-push-extend last items))
       (let* ((chars (chars last))
 	     (old-length (length chars))
@@ -163,9 +212,14 @@
 	(setf (fill-pointer chars) new-length)
 	(replace chars string :start1 old-length :start2 start :end2 end)))))
 
-(defun append-chars (row string start end style color)
+(defun append-chars (row string start end style color &optional (layers *writing-layers*))
   (when (< start end)
-    (add-to-runs (items row) string start end style color)
+    (add-to-runs (items row) string start end
+                 (if (eq layers :unsupplied)
+                     (extend-layers (unless (eq (layers row) :unsupplied) (layers row))
+                                    (local-layers nil style color))
+                     layers)
+                 :row row)
     (incf (column row) (- end start))
     (note-row-changed row)))
 
@@ -179,6 +233,7 @@
 (defun append-child (row zone)
   (vector-push-extend zone (items row))
   (setf (clim3-ext:parent zone) row)
+  (when (enclosing-layers row) (refresh-enclosed-text zone))
   (incf (column row) (columns-of zone))
   (note-row-changed row))
 
@@ -202,7 +257,7 @@
     (loop for item across items
 	  do (etypecase item
 	       (run (append-chars to (chars item) 0 (length (chars item))
-				  (style item) (color item)))
+                                  (style item) (color item) (layers item)))
 	       (integer (append-stop to item))
 	       (clim3:zone (append-child to item))))))
 
@@ -242,10 +297,9 @@
 	(items (items line))
 	(positions '())
 	(pen 0) (left 0) (right 0) (ascent 0) (depth 0))
-    (labels ((note-style (style)
-	       (setf ascent (max ascent (clim3:text-style-ascent port style))
-		     depth (max depth
-				(1+ (clim3:text-style-descent port style)))))
+    (labels ((note-style (value)
+               (multiple-value-bind (above below) (run-dimensions port value)
+                 (setf ascent (max ascent above) depth (max depth below))))
 	     ;; Move everything to the right so that all ink is in the line.
 	     (move-ink-inside ()
 	       (unless (zerop left)
@@ -267,19 +321,19 @@
 		   (incf pen width)
 		   (setf ascent (max ascent baseline)
 			 depth (max depth (- height baseline))))))
-	     (add-run (style chars)
+             (add-run (style chars value)
 	       (push pen positions)
 	       (multiple-value-bind (ink-left ink-right)
 		   (clim3:text-ink-extents port style chars)
 		 (setf left (min left (+ pen ink-left))
 		       right (max right (+ pen ink-right))))
 	       (incf pen (clim3:text-width port style chars))
-	       (note-style style)))
+               (note-style value)))
       (when (every #'integerp items)
-	(note-style (style line)))
+        (note-style (row-value line)))
       (loop for item across items
 	    do (etypecase item
-		 (run (add-run (style item) (chars item)))
+                 (run (add-run (style item) (chars item) (run-value item)))
 		 (integer (add-stop item))
 		 (clim3:zone (add-zone item))))
       (move-ink-inside))
@@ -352,16 +406,20 @@
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone line))
   :clipped)
 
+(defgeneric paint-feedback (zone))
+(defmethod paint-feedback ((zone line)) nil)
+
 (defmethod clim3-ext:paint ((zone line))
-  (let ((arrangement (arrangement zone)))
-    (loop for item across (items zone)
-	  for position in (positions arrangement)
-	  do (when (typep item 'run)
-	       (clim3:with-position
-		   (position
-		    (- (ascent arrangement)
-		       (clim3:text-style-ascent clim3:*port* (style item))))
-		 (clim3:paint-text (chars item) (style item) (color item))))))
+  (let ((arrangement (arrangement zone))
+        (*feedback-ink* (feedback-ink zone)))
+    (dolist (background-pass '(t nil))
+      (loop for item across (items zone)
+            for position in (positions arrangement)
+            for value = (and (typep item 'run) (run-value item))
+            when (and value (or (not background-pass) (clim3:rendition-background-ink value)))
+              do (clim3:with-position (position 0)
+                   (paint-run (chars item) value (ascent arrangement) background-pass)))
+      (when background-pass (paint-feedback zone))))
   (call-next-method))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -378,7 +436,8 @@
   (clim3:children zone))
 
 (defun same-run-p (run1 run2)
-  (and (string= (chars run1) (chars run2))
+  (and (equal (layers run1) (layers run2))
+       (string= (chars run1) (chars run2))
        (clim3:text-style-equal (style run1) (style run2))
        (or (eq (color run1) (color run2))
 	   (clim3-ext:same-value-p (color run1) (color run2)))))
@@ -419,4 +478,5 @@
 	       (setf (clim3-ext:parent item) zone)))
     (setf (column zone) (column new))
     (setf (line-format zone) (line-format new))
+    (resolve-runs zone)
     (note-row-changed zone)))

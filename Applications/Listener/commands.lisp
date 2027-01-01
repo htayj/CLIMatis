@@ -45,7 +45,8 @@
   (write-object object *standard-output*)
   (terpri)
   (let ((*print-circle* t))
-    (describe object *standard-output*))
+    (clim3:with-rendition (*standard-output* 'clim3:fixed-pitch)
+      (describe object *standard-output*)))
   (fresh-line)
   (inspect-object object))
 
@@ -73,13 +74,15 @@
       (loop for path in (sort entries #'string< :key #'namestring)
 	    do (clim3:present path :stream *standard-output* :wrap t)
 	       (terpri))
-      (format t "~d entr~:@p~%" (length entries)))))
+      (clim3:with-rendition (*standard-output* 'clim3:informational-message)
+	(format t "~d entr~:@p~%" (length entries))))))
 
 (clim3:define-command show-file ((path pathname))
   (with-open-file (input path :direction :input)
-    (loop for line = (read-line input nil)
-	  while line
-	  do (write-line line))))
+    (clim3:with-rendition (*standard-output* 'clim3:fixed-pitch)
+      (loop for line = (read-line input nil)
+	    while line
+	    do (write-line line)))))
 
 (clim3:define-command help ()
   (dolist (line '("Type a Lisp form, e.g. (values (+ 2 3) (list 4 5)), or a command:"
@@ -93,4 +96,5 @@
 		 "  quit"
 		 "Click a value to inspect it, or to fill an argument or part of a form."
 		 "Page Up and Page Down scroll. Shift-drag to mark; Ctrl-C copies."))
-    (write-line line)))
+    (clim3:with-rendition (*standard-output* 'clim3:informational-message)
+      (write-line line))))

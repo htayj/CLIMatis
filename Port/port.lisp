@@ -483,6 +483,10 @@
 
 (defgeneric clim3-ext:update-display (port))
 
+;;; Bound by a runner when several applications can have windows on a
+;;; port.  The function calls a thunk in the drawing context of a window.
+(defvar clim3-ext:*window-context* nil)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function REDISPLAY.

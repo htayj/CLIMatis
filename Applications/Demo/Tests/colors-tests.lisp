@@ -56,6 +56,33 @@
 				   result)))
     (is (colors-match-p (colors-pixel-in-zone board hpos vpos) result))))
 
+(test colors.live-theme-keeps-samples
+  (let ((theme (clim3-gadgets:make-theme :default))
+	(paper (clim3:make-color 0.93 0.82 0.71))
+	(swatches nil))
+    (setf (clim3:find-rendition 'clim3:application-background theme)
+	  (clim3:make-rendition :background-ink paper))
+    (run-script
+     'clim3-demo-colors:colors
+     (list
+      (check (lambda (demo)
+	       (declare (ignore demo))
+	       (setf swatches
+		     (find-zones-if
+		      (lambda (zone)
+			(and (typep zone 'clim3:opaque)
+			     (member (clim3:ink zone) clim3-demo-colors::*swatch-colors*)))))
+	       (is (= 8 (length swatches)))
+	       (is (/= (pixel (current-frame) 0 0) (color-pixel paper)))
+	       (clim3:set-application-theme clim3:*application* theme)))
+      (check (lambda (demo)
+	       (declare (ignore demo))
+	       (is (= (pixel (current-frame) 0 0) (color-pixel paper)))
+	       (loop for zone in swatches
+		     for expected in clim3-demo-colors::*swatch-colors*
+		     do (is (eq expected (clim3:ink zone)))
+			(is (= (color-pixel expected) (colors-pixel-in-zone zone 2 2))))))))))
+
 (test colors-overlap
   (let ((before nil))
     (flet ((check (demo)

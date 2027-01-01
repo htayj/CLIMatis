@@ -124,11 +124,7 @@
 		(mapcar #'cdr (shown possibilities)))))))
 
 (defun help-line (line)
-  (clim3:paragraph line
-		   :style (clim3-gadgets:gadget-text-style
-			   clim3-gadgets:*theme*)
-		   :color (clim3-gadgets:gadget-text-color
-			   clim3-gadgets:*theme*)))
+  (clim3:paragraph line :rendition 'clim3:gadget-label))
 
 (defun show-help (possibilities)
   (let ((lines (if (help-p possibilities)

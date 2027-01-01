@@ -238,6 +238,26 @@ application.  It does not make a copy of the theme.
 An application can be run by a command of another application, on the
 same port.
 
+\Defgeneric {application-theme} {application}
+
+Return the theme of the current or most recent run, or \code{nil} if
+there has not been one.
+
+\Defun {set-application-theme} {application theme}
+
+Change the theme of a running application.  Retained output is restyled
+without executing commands again.  In the application the change is
+synchronous; from outside it the change is posted as by
+\code{call-in-application}.  Return true for a change made or queued,
+and false if the application is not running.  To switch from within
+the Listener, evaluate
+\begin{verbatim}
+(clim3:set-application-theme clim3:*application*
+                            (clim3-gadgets:make-theme :genera))
+\end{verbatim}
+Changing the rendition of a role on a shared theme affects all runs
+using that theme.  To customize only one run, give it a fresh theme.
+
 \Defgeneric {make-application-window} {application}
 
 Return a new root zone for the application.  Each application class

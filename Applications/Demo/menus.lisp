@@ -87,7 +87,7 @@
    (clim3:border
     3
     (clim3-gadgets:framed
-     (clim3:center (label (name object)))
+     (clim3:center (label (name object) 'clim3:ordinary-text *ink*))
      :background (second (assoc (color object) *colors*))))))
 
 (defun show-documents (demo)
@@ -210,7 +210,7 @@
      (clim3:vbrick 28 (clim3:prompt-pane))
      (clim3:sponge
       (clim3:border 10 (clim3:hsponge scroller)))
-     (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
-			      :default "Nothing is under the pointer.")
-			     (clim3-gadgets:background-color
-			      clim3-gadgets:*theme*))))))
+     (clim3:vsnug
+      (clim3-gadgets:themed-pane
+       (clim3:pointer-documentation-pane :default "Nothing is under the pointer.")
+       :role 'clim3:pointer-documentation-label)))))

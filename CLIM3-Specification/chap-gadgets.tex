@@ -16,6 +16,29 @@ style, etc., that the gadgets use, and the names of the classes to
 instantiate for the gadgets the implementation of which depends on the
 theme.
 
+\Defun {clim3-gadgets:make-theme} {profile}
+
+Return a fresh theme.  Use \code{:default} for the ordinary controls,
+\code{:cadr} for the sparse System~303 treatment, \code{:genera} for
+framed panes and titled menus, and \code{:medley} for a stippled
+surround and reverse-video menu rows.  For white ink on black paper,
+use \code{:cadr-dark}, \code{:genera-dark} or \code{:medley-dark}.
+These themes exchange ink and paper without changing the layout,
+fonts or colors explicitly supplied by the application.  The monochrome
+themes use redistributable bitmap fonts, not original workstation fonts.
+For example, with the Listener loaded:
+\begin{verbatim}
+(clim3-gadgets:with-theme ((clim3-gadgets:make-theme :cadr))
+  (clim3-listener:listener))
+\end{verbatim}
+
+A theme names visual treatments and metrics separately from the
+renditions of text.  \code{clim3-gadgets:themed-pane} takes a zone and
+optional \code{:label} and \code{:role} arguments.  Use \code{mode-line}
+and \code{pointer-documentation-label} for the corresponding panes.
+\code{clim3-gadgets:surround} supplies the enclosing surface.  Neither
+operation changes what the contents mean or what their commands do.
+
 \Defclass {clim3-gadgets:theme}
 
 The superclass of all themes.  Each of the following initargs has a
@@ -195,14 +218,10 @@ last form.  For example:
 (clim3-gadgets:with-theme (dark)
   (clim3:run-application (make-instance 'editor)))
 \end{verbatim}
-The binding does not attach a theme to a zone.  In particular,
-\begin{verbatim}
-(clim3-gadgets:with-theme (dark)
-  (clim3-gadgets:button label action))
-\end{verbatim}
-chooses the base color and border space from \code{dark}, but the
-button gets its edge opacity from the theme current when it is painted
-and its highlight color from the theme current when it is highlighted.
+Binding a theme around a constructor alone does not attach it to the
+resulting zone.  Use \code{clim3:set-application-theme} to change the
+theme of an application that is already running.  It refreshes the
+appearance and measurements of existing controls as well as new ones.
 
 \section{Graphics gadgets}
 
@@ -241,11 +260,11 @@ directions.
 \subsection{Text}
 
 \Defun {clim3-gadgets:text} {string \newline
-  \key (base-direction :left-to-right)}
+  \key (base-direction :left-to-right) rendition}
 
 Create a \code{text} zone \seesec{sec-zones-graphic-text} displaying
-\code{string}, using the text style and the text color of the current
-theme.
+\code{string}.  An explicit \code{rendition} overrides the label role
+inferred from the enclosing gadget.
 
 \section{Highlighting}
 \label{sec-gadgets-highlighting}

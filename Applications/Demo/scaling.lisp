@@ -84,7 +84,7 @@
     (clim3:vbox*
      (heading "A page")
      (clim3:vbrick 6)
-     (clim3:paragraph *text* :style *label-style* :color *ink*)
+     (clim3:paragraph *text* :rendition 'clim3:ordinary-text)
      (clim3:vbrick 10)
      (toolbar (swatch (clim3:hatch :rising *accent*))
 	      (swatch (clim3:hatch :vertical *ink* :spacing 5))
@@ -105,7 +105,7 @@
 (defmethod make-zone ((demo scaling))
   (show-count demo)
   (setf (scaled demo)
-	(clim3:scaled 1 (panel (page demo) (clim3:make-color 1 1 1))))
+	(clim3:scaled 1 (panel (page demo))))
   (setf (scroller demo) (clim3-gadgets:scroller (scaled demo)))
   (show-factor demo)
   (clim3:border

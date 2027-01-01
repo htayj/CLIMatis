@@ -920,7 +920,10 @@
 	do (when (and (own-entry-p entry)
 		      (eq (entry-state entry) :live)
 		      (member entry (zone-entries port) :test #'eq))
-	     (update-entry entry :force force))))
+	     (if clim3-ext:*window-context*
+		 (funcall clim3-ext:*window-context* (zone entry)
+			  (lambda () (update-entry entry :force force)))
+		 (update-entry entry :force force)))))
 
 (defmethod clim3-ext:update-display ((port framebuffer-port))
   (update-entries port))

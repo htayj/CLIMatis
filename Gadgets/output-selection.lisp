@@ -90,6 +90,11 @@
   (let ((wash (second (clim3:children surface))))
     (when wash (clim3-zone::mark-changed wash))))
 
+(defmethod clim3-ext:refresh-rendition ((surface output-surface))
+  (clrhash (output-edge-cache surface))
+  (setf (output-goal-x surface) nil)
+  (output-changed surface))
+
 (defmethod (setf output-anchor) :before (new (surface output-surface))
   (declare (ignore new))
   (setf (output-notice surface) nil))
@@ -124,8 +129,8 @@
 (defun output-message (surface message)
   (setf (output-notice surface)
 	(when message
-	  (let* ((base (clim3:opaque (background-color *theme*)))
-		 (label (clim3:border 3 (coerce-to-label message)))
+	  (let* ((base (themed-background))
+                 (label (metric-border :choice-padding (coerce-to-label message)))
 		 (notice (clim3:pile* label base)))
 	    (setf (clim3:depth base) 100 (clim3:depth notice) -1)
 	    notice)))
@@ -171,21 +176,28 @@
     (values left top right bottom)))
 
 (defmethod clim3-ext:appearance ((strip output-strip))
-  (list (strip-opacity strip) (clim3-color:ink-appearance (selection-color *theme*))))
+  (list (strip-opacity strip) (treatment :feedback)
+        (clim3-color:ink-appearance (selection-ink))))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((strip output-strip)) :clipped)
 
 (defmethod clim3-ext:paint ((strip output-strip))
-  (clim3:paint-translucent (selection-color *theme*) (strip-opacity strip)))
+  (let ((ink (selection-ink)) (opacity (strip-opacity strip)))
+    (cond ((= opacity 1) (clim3:paint-opaque ink))
+          ((eq (treatment :feedback) :outline)
+           ;; A wash is in front of the output. Never obliterate its
+           ;; letters with an opaque black rectangle on a one-bit port.
+           (paint-band 1 (if (= opacity (metric :idle-mark-opacity)) (stipple ink) ink)
+                       (clim3:width strip) (clim3:height strip)))
+          (t (clim3:paint-rectangle (faded-ink ink opacity))))))
 
 (defun place-output-strip (strip x y width height)
   (setf (clim3-ext:hpos strip) x (clim3-ext:vpos strip) y)
   (clim3-ext:impose-size strip width height))
 
 ;;; The text of a mark is pale while the key for Copy does not take it.
-(defparameter *mark-opacity* 0.35)
-
-(defparameter *idle-mark-opacity* 0.18)
+(define-symbol-macro *mark-opacity* (metric :mark-opacity))
+(define-symbol-macro *idle-mark-opacity* (metric :idle-mark-opacity))
 
 (defun map-surface-bands (function surface)
   (multiple-value-bind (left top right bottom) (output-view surface)
@@ -209,7 +221,8 @@
 	    (when point
 	      (multiple-value-bind (x y height)
 		  (clim3-text::output-place-position output point (output-edge-cache surface))
-		(add (min x (1- (clim3:width output))) y 1 height 1)))
+                (let ((width (metric :output-caret-width)))
+                  (add (min x (- (clim3:width output) width)) y width height 1))))
 	    (when (select-next-p surface) (add left top (- right left) 4 1))
 	    (add left top (- right left) 1 1)
 	    (add left (1- bottom) (- right left) 1 1)
@@ -254,4 +267,4 @@
 	     (not (or (output-anchor surface) (focused-p surface)))))))
 
 (defmethod clim3-ext:changes-noted-p ((strip output-strip))
-  (and (call-next-method) (clim3-ext:object-noted-p (selection-color *theme*))))
+  (and (call-next-method) (clim3-ext:object-noted-p (selection-ink))))

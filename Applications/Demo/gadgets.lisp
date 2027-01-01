@@ -19,7 +19,7 @@
 
 (defun report-text (demo control &rest arguments)
   (setf (clim3:children (report demo))
-	(clim3:left (label (apply #'format nil control arguments)))))
+	(clim3:left (label (apply #'format nil control arguments) 'clim3:informational-message))))
 
 ;;; Return a function that reports what the user has done to a gadget.
 ;;; LABEL is a function that returns the text for a value.
@@ -160,19 +160,9 @@
 				 ("Uranus" 51118) ("Neptune" 49528))
 	collect (make-instance 'planet :name name :diameter diameter)))
 
-(defparameter *row-color* (clim3:make-color 1.0 1.0 1.0))
-
-(defparameter *lit-row-color* (clim3:make-color 1.0 0.9 0.6))
-
-(defclass planet-row (clim3:opaque clim3:presentation)
-  ()
-  (:default-initargs :color *row-color*))
-
-(defmethod clim3:highlight ((zone planet-row))
-  (setf (clim3:color zone) *lit-row-color*))
-
-(defmethod clim3:unhighlight ((zone planet-row))
-  (setf (clim3:color zone) *row-color*))
+;;; The table supplies the cells. The row itself is a content-free
+;;; presentation, with the same feedback as a presentation in text.
+(defclass planet-row (clim3:standard-presentation) ())
 
 (clim3:define-command describe-planet ((planet planet))
   (report-text (current-demo) "The diameter of ~a is ~d km."
@@ -192,10 +182,8 @@
 							(diameter planet))))))
 		  :columns '((:align :left :min-width 110) (:align :right))
 		  :row-zone (lambda (index)
-			      (make-instance 'planet-row
-				:gem (nth index *planets*))))
-     :horizontal nil)
-    *row-color*)))
+			      (make-instance 'planet-row :gem (nth index *planets*))))
+     :horizontal nil))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

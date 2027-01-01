@@ -24,19 +24,20 @@
    ;; The index of the item where a range starts.
    (%range-start :initform 0 :accessor range-start)))
 
-(defparameter *list-background* (clim3:make-color 1.0 1.0 1.0))
-
 (defmethod make-item-container ((choice list-box))
   (setf (list-scroller choice) (scroller (rows choice) :horizontal nil))
-  (framed (list-scroller choice) :background *list-background*))
+  (framed (list-scroller choice) :background (themed-background :role 'clim3:editable-field)))
 
 (defmethod make-item-zone ((choice list-box) item)
   (make-standard-item-zone
    choice item
    (lambda (zone)
      (declare (ignore zone))
-     (clim3:border 2 (clim3:left (coerce-to-label
+     (metric-border :item-padding (clim3:left (coerce-to-label
 				  (funcall (label-function choice) item)))))))
+
+(defmethod feedback-thickness ((zone item-zone))
+  (if (and (typep (choice zone) 'list-box) (selected-p zone)) 2 1))
 
 (defmethod backdrop-opacity ((zone item-zone))
   (+ (call-next-method)

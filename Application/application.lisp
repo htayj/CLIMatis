@@ -1,7 +1,8 @@
 (cl:in-package #:clim3-application)
 
 (defclass clim3:application ()
-  ((%disabled-commands :initform '() :accessor disabled-commands)
+  ((%theme :initform nil :reader clim3:application-theme :writer set-theme)
+   (%disabled-commands :initform '() :accessor disabled-commands)
    ;; The entries for each key.  See INPUT-HISTORY.
    (%histories :initform (make-hash-table :test #'eq) :reader histories)))
 

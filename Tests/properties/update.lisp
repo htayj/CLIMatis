@@ -202,6 +202,17 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                    :gem v :color color :children (clim3:opaque color))))
 (define-update-kind :planet-row :none (v)
   (make-instance 'clim3-demo-gadgets::planet-row :gem v))
+(define-update-kind :rendition :one (v children)
+  (clim3:rendition (if (evenp v)
+                       'clim3:strong-emphasis
+                       (clim3:make-rendition :foreground-ink (update-color v) :underline t))
+                   (update-pair children)))
+(define-update-kind :themed-pane :one (v children)
+  (clim3-gadgets:surround
+   (clim3-gadgets:themed-pane (update-pair children) :label (update-word v))))
+(define-update-kind :initial-workspace :one (v children)
+  (clim3-gadgets:initial-workspace (update-pair children) (update-text v)
+                                   (update-text (mod v 3)) (update-text (mod v 2))))
 (define-update-kind :tile :none (v)
   (let ((background (clim3:opaque (update-color v))))
     (setf (clim3:depth background) 100)
@@ -677,7 +688,7 @@ for its number and the node."
     clim3-gadgets::menu-layer clim3-gadgets::bar-layer
     clim3-gadgets::option-layer clim3-presentation::drag-layer
     clim3-framebuffer::hint-layer
-    clim3-gadgets::menu-panel clim3-gadgets::menu-entry
+    clim3-gadgets::menu-panel clim3-gadgets::menu-entry clim3-gadgets::menu-title-divider
     clim3-gadgets::submenu-mark clim3-application::column
     clim3-application::return-mark
     clim3-application::following-pane
@@ -704,6 +715,13 @@ for its number and the node."
     (remove (find-package '#:clim3-properties) (mapcar #'class-name classes)
             :key #'symbol-package)))
 
+;;; Include transient feedback in class and painter coverage, but not in
+;;; update descriptors: those describe a fresh zone before pointer entry.
+(defun show-example-feedback (zone name variant)
+  (when (and (member name '(:button :presentation)) (zerop variant))
+    (clim3:highlight zone))
+  zone)
+
 (defun zone-classes-of-the-kinds (variants)
   (let ((classes '()))
     (dolist (kind *update-kinds* classes)
@@ -717,6 +735,7 @@ for its number and the node."
                      (:none '())
                      (:one '((:text 0 nil)))
                      (:any (loop repeat 9 collect (list :text 0 nil)))))))
+          (show-example-feedback (clim3:child holder) (update-kind-name kind) variant)
           (labels ((walk (zone)
                      (pushnew (class-name (class-of zone)) classes)
                      (clim3-ext:map-over-children #'walk zone)))

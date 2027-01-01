@@ -8,6 +8,8 @@
            #:make-patient-fonts
            #:with-patient-fonts
            #:register-font-family
+           #:register-bitmap-font-family
+           #:bitmap-font
            #:ascent
            #:descent
            #:find-glyph

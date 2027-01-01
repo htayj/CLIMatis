@@ -52,11 +52,19 @@
 	    (paint-edge-pixels width height thickness upper-left lower-right)))
 	(fill-edges width height thickness upper-left lower-right))))
 
-(defun white (opacity)
-  (clim3:make-pixel (clim3:make-color 1.0 1.0 1.0) opacity))
+;;; Monochrome relief uses paper and ink, including on option panes.
+(defun edge-light ()
+  (if (monochrome-p) (background-color *theme*) clim3:+white+))
 
-(defun black (opacity)
-  (clim3:make-pixel (clim3:make-color 0.0 0.0 0.0) opacity))
+(defun edge-shadow ()
+  (if (monochrome-p) (outline-color *theme*) clim3:+black+))
+
+(defun paint-relief (zone thickness opacity raised-p)
+  (let ((light (clim3:make-pixel (edge-light) opacity))
+        (shadow (clim3:make-pixel (edge-shadow) opacity)))
+    (if raised-p
+        (paint-edges zone thickness light shadow)
+        (paint-edges zone thickness shadow light))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -69,16 +77,14 @@
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
 (defmethod clim3-ext:appearance ((zone clim3-gadgets:raise))
-  (list (clim3-gadgets:raise-border-opacity clim3-gadgets:*theme*)
-	(clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*)))
+  (list (raise-border-opacity *theme*) (raise-border-thickness *theme*)
+        (edge-light) (edge-shadow)))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3-gadgets:raise))
   :clipped)
 
 (defmethod clim3-ext:paint ((zone clim3-gadgets:raise))
-  (let ((opacity (clim3-gadgets:raise-border-opacity clim3-gadgets:*theme*)))
-    (paint-edges zone (clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*)
-		 (white opacity) (black opacity))))
+  (paint-relief zone (raise-border-thickness *theme*) (raise-border-opacity *theme*) t))
 
 (defun clim3-gadgets:raise ()
   (make-instance 'clim3-gadgets:raise))
@@ -94,16 +100,14 @@
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
 (defmethod clim3-ext:appearance ((zone clim3-gadgets:sink))
-  (list (clim3-gadgets:sink-border-opacity clim3-gadgets:*theme*)
-	(clim3-gadgets:sink-border-thickness clim3-gadgets:*theme*)))
+  (list (sink-border-opacity *theme*) (sink-border-thickness *theme*)
+        (edge-light) (edge-shadow)))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3-gadgets:sink))
   :clipped)
 
 (defmethod clim3-ext:paint ((zone clim3-gadgets:sink))
-  (let ((opacity (clim3-gadgets:sink-border-opacity clim3-gadgets:*theme*)))
-    (paint-edges zone (clim3-gadgets:sink-border-thickness clim3-gadgets:*theme*)
-		 (black opacity) (white opacity))))
+  (paint-relief zone (sink-border-thickness *theme*) (sink-border-opacity *theme*) nil))
 
 (defun clim3-gadgets:sink ()
   (make-instance 'clim3-gadgets:sink))

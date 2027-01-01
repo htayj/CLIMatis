@@ -123,7 +123,9 @@
 			(+ (clim3:vpos rows) (clim3:offset last-row)
 			   (clim3:height last-row))))
 		 (is (plusp (count-pixels (current-frame)
-					  (color-pixel clim3-demo:*ink*)
+					  (color-pixel
+					   (clim3:rendition-foreground-ink
+					    (clim3-ext:effective-rendition 'clim3:ordinary-text)))
 					  last-row)))
 		 (is (plusp (clim3:vpos bar)))
 		 (is (= (clim3:height scrollbar)

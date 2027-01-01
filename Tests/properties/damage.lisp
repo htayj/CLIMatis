@@ -432,10 +432,12 @@ when the rest is not in view."
                          (clim3:brick 40 200 (clim3:opaque clim3:+red+)))))
     (t
      (let ((kind (find name *update-kinds* :key #'update-kind-name)))
-       (build-update (list* name variant nil
-                            (if (eq (update-kind-arity kind) :none)
-                                '()
-                                '((:text 1 nil)))))))))
+       (show-example-feedback
+        (build-update (list* name variant nil
+                             (if (eq (update-kind-arity kind) :none)
+                                 '()
+                                 '((:text 1 nil)))))
+        name variant)))))
 
 (defun zones-of-the-library ()
   (loop for (name variant) in *kinds-of-the-library*

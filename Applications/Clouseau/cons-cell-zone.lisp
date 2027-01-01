@@ -5,7 +5,7 @@
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 55 65 65)
 		     :vsprawl (clim3-sprawl:sprawl 35 45 45)))
 
-(defmethod clim3-paint:new-paint ((zone cons-cell-zone))
+(defmethod clim3-ext:paint ((zone cons-cell-zone))
   (let ((zone-width (clim3:width zone))
 	(zone-height (clim3:height zone))
 	(color (clim3:color zone)))

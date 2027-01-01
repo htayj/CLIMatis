@@ -27,11 +27,12 @@
    (%default :initform "" :initarg :default :accessor default-text)
    ;; A list of what the text was made from.
    (%shown-state :initform '() :accessor shown-state)
-   (%shown-text :initform nil :accessor shown-text)))
+   (%shown-text :initform nil :accessor shown-text)
+   (%band-height :initform nil :accessor band-height)))
 
 (defmethod clim3-ext:slot-roles append
     ((zone clim3:pointer-documentation-pane))
-  '((%shown-state :derived) (%shown-text :derived)))
+  '((%shown-state :derived) (%shown-text :derived) (%band-height :derived)))
 
 (defparameter *button-names*
   '((:button-1 . "Left button") (:button-2 . "Middle button")
@@ -94,12 +95,30 @@
    (clim3:hscroll (clim3:left text))
    (clim3:hbrick *pane-margin*)))
 
+;;; A reserved mouse-documentation band wraps long gesture descriptions
+;;; without changing the height of the work area as the pointer moves.
+(defun lay-out-documentation (pane height)
+  (let ((text (shown-text pane))
+        (role 'clim3:pointer-documentation-label))
+    (setf (band-height pane) height
+          (clim3:child pane)
+          (if (plusp height)
+              (clim3:vbrick height
+                (clim3:hbox* (clim3:hbrick 4)
+                             (clim3:paragraph text :rendition role :line-spacing 2)
+                             (clim3:hbrick 4)))
+              (text-line-zone (clim3-text:text text nil nil :rendition role))))))
+
+(defmethod clim3-ext:refresh-rendition ((pane clim3:pointer-documentation-pane))
+  (let ((height (clim3-gadgets::metric :doc-height)))
+    (unless (eql height (band-height pane))
+      (lay-out-documentation pane height))))
+
 (defun show-documentation (pane entries prompt default)
   (let ((text (or (documentation-text entries prompt) default)))
     (unless (equal text (shown-text pane))
       (setf (shown-text pane) text)
-      (setf (clim3:child pane)
-	    (text-line-zone (clim3-gadgets:text text))))))
+      (lay-out-documentation pane (clim3-gadgets::metric :doc-height)))))
 
 ;;; Have PANE, which is in a window, show what it has to show now.  ENTRIES
 ;;; is what POINTER-DOCUMENTATION returns.

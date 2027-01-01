@@ -158,6 +158,19 @@
    #:merge-text-styles
    #:text-style-equal
    #:*default-text-style*
+   #:decoration #:make-decoration #:decoration-ink #:decoration-thickness
+   #:decoration-style
+   #:rendition #:make-rendition #:merge-renditions #:find-rendition
+   #:define-rendition #:with-rendition #:unknown-rendition #:rendition-cycle
+   #:rendition-text-style #:rendition-foreground-ink #:rendition-background-ink
+   #:rendition-underline #:rendition-overline #:rendition-strike-through
+   #:rendition-outline #:rendition-inverse-video #:rendition-baseline-offset
+   #:ordinary-text #:emphasis #:strong-emphasis #:heading #:subheading
+   #:fixed-pitch #:command-prompt #:error-message #:warning-message
+   #:informational-message #:presentation-highlight #:presentation-selection
+   #:gadget-label #:button-label #:menu-item #:menu-heading #:editable-field
+   #:read-only-field #:pane-label #:mode-line #:pointer-documentation-label
+   #:application-background
    #:family
    #:face
    #:size
@@ -257,6 +270,7 @@
    #:standard-application
    #:make-application-window
    #:run-application
+   #:application-theme #:set-application-theme
    #:map-over-applications #:find-application #:call-in-application
    #:define-application
    #:paned-application #:application-title #:application-status
@@ -424,7 +438,7 @@
    #:path-segments
    #:line-style-components
    #:+miter-limit+
-   #:repaint #:update-display #:pointer-window #:pressed-buttons
+   #:repaint #:update-display #:*window-context* #:pointer-window #:pressed-buttons
    #:standard-key-decoder
    #:standard-button-decoder
    #:*input-context*
@@ -442,6 +456,8 @@
    #:sink-column
    #:sink-start-line-p
    #:sink-defaults
+   #:rendition-theme #:current-theme #:theme-rendition #:effective-rendition
+   #:refresh-rendition #:rendition-specified-p #:text-rendition
    #:call-with-text-style
    #:call-with-text-color
    #:call-with-output-as-zone

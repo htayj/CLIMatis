@@ -291,6 +291,29 @@ back."
                    (clim3:make-text-style (if (evenp size) :sans :serif) :roman size)
                    clim3:+black+))
 
+(5am:def-test pdf.bitmap-text-uses-the-mask-path (:suite :clim3.properties.pdf)
+  ;; Bitmap instances have no TrueType loader.  Exercise the generic mask
+  ;; painter with fixed and proportional advances, overhangs and accents.
+  (labels ((label-at (y family face text)
+             (clim3:at 3 y (clim3-text:text text (clim3:text-style :bitmap family face 12)
+                                            clim3:+black+)))
+           (zone ()
+             (clim3:brick 60 60
+               (clim3:bboard* (label-at 0 :fixed :bold "Menu")
+                              (label-at 14 :sans :oblique "jW")
+                              (label-at 36 :serif :roman "ÉǺỵ")))))
+    (let ((screen (pixels-on-white (zone))))
+      (with-pdf (pathname port :paper '(60 60) :margin 0 :scale 1)
+          (clim3-pdf:print-page (zone) port)
+        ;; Compare coverage at pixel centers, allowing the reader to filter
+        ;; images when rasterizing the page at four samples per axis.
+        (let ((paper (pdf-pixels pathname 1)))
+          (5am:is (not (null (ink-box screen))))
+          (5am:is (equal (array-dimensions screen) (array-dimensions paper)))
+          (5am:is (zerop (loop for i below (array-total-size screen)
+                               count (not (eq (zerop (row-major-aref screen i))
+                                              (< (row-major-aref paper i) #x808080)))))))))))
+
 (defproperty pdf.text-looks-the-same
     ((words (gen-printed-line)) (size (gen-integer-in 6 20)))
     (:suite :clim3.properties.pdf :cost :window)

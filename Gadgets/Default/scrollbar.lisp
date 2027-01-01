@@ -1,5 +1,42 @@
 (cl:in-package #:clim3-gadgets-default)
 
+;;; Sliders share the painters, but not the scrollbar treatment.
+(defun hatched-scrollbar-p (zone)
+  (and (clim3-gadgets::left-scrollbar-p)
+       (typep (clim3-ext:parent zone)
+              '(or clim3:scrollbar clim3-gadgets:draggable-scrollbar))))
+
+;;; The end squares are outside the thumb's travel. In the Listener captures
+;;; a full view fills the intervening space with one ink pixel in three;
+;;; a partial view exposes dotted rails, not a second solid rectangle.
+(defun stop-length (thickness length)
+  (min thickness (floor length 2)))
+
+(defun paint-scroll-rail (width height vertical-p ink paper)
+  (let* ((thickness (if vertical-p width height))
+         (length (if vertical-p height width))
+         (stop (stop-length thickness length))
+         (dots (clim3:tile (if vertical-p
+                              (make-array '(2 1) :initial-contents `((,ink) (,paper)))
+                              (make-array '(1 2) :initial-contents `((,ink ,paper)))))))
+    (flet ((area (across along breadth extent color)
+             (if vertical-p
+                 (clim3:with-area (across along breadth extent) (clim3:paint-rectangle color))
+                 (clim3:with-area (along across extent breadth) (clim3:paint-rectangle color)))))
+      (dolist (side (list 0 (1- thickness)))
+        (area side 0 1 length dots))
+      (dolist (end (list 0 (- length stop)))
+        (area 0 end thickness stop ink)
+        (when (> (min thickness stop) 2)
+          (area 1 (1+ end) (- thickness 2) (- stop 2) paper))))))
+
+(defun paint-scroll-thumb (width height ink paper)
+  ;; A bitmap tile, not a stroked diagonal with antialiased edges.
+  (let ((pixels (make-array '(3 3) :initial-element paper)))
+    (dotimes (i 3) (setf (aref pixels i i) ink))
+    (clim3:paint-rectangle (clim3:tile pixels))
+    (clim3-gadgets::paint-band 1 ink width height)))
+
 ;;; Paint a bar with rounded ends that fills ZONE.  The bar is
 ;;; vertical if VERTICAL-P is true and horizontal otherwise.  If
 ;;; RAISED-P is true, the bar is shaded so that it looks like it
@@ -13,6 +50,20 @@
 (defun paint-bar (zone color raised-p vertical-p)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone)))
+    (when (hatched-scrollbar-p zone)
+      (let ((ink (clim3-gadgets:outline-color clim3-gadgets:*theme*))
+            (paper (clim3-gadgets:background-color clim3-gadgets:*theme*)))
+        (when (and (plusp width) (plusp height))
+          (if raised-p
+              (paint-scroll-thumb width height ink paper)
+              (paint-scroll-rail width height vertical-p ink paper))))
+      (return-from paint-bar))
+    (when (clim3-gadgets::monochrome-p)
+      (let ((ink (clim3-gadgets:outline-color clim3-gadgets:*theme*)))
+        (when raised-p
+          (clim3:paint-rectangle (clim3-gadgets::stipple ink color)))
+        (clim3-gadgets::paint-band (if raised-p 2 1) ink width height))
+      (return-from paint-bar))
     (when (long-enough-p (if vertical-p width height)
 			 (if vertical-p height width))
       (if (clim3-ext:paints-pixels-p clim3:*port*)
@@ -123,21 +174,33 @@
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
 ;;; The size of a scrollbar in the fixed dimension.
-(defparameter *scrollbar-thickness* 13)
+(define-symbol-macro *scrollbar-thickness* (clim3-gadgets::metric :scrollbar-thickness))
 
-;;; The smallest length of a bar.  A bar that is shorter than three
-;;; times its thickness is not painted at all.
-(defparameter *smallest-bar-length* (* 3 *scrollbar-thickness*))
+;;; Rounded bars need space for both ends; the flat thumb can be square.
+(defun bar-sprawl (hatched-p)
+  (let ((length (* (if hatched-p 1 3) *scrollbar-thickness*)))
+    (clim3-sprawl:sprawl length length nil)))
 
 (defclass vbar (bar)
   ()
   (:default-initargs
-   :vsprawl (clim3-sprawl:sprawl *smallest-bar-length* *smallest-bar-length* nil)))
+   :vsprawl (bar-sprawl nil)))
 
 (defclass hbar (bar)
   ()
   (:default-initargs
-   :hsprawl (clim3-sprawl:sprawl *smallest-bar-length* *smallest-bar-length* nil)))
+   :hsprawl (bar-sprawl nil)))
+
+(defmethod clim3-ext:refresh-rendition ((zone vbar))
+  (setf (clim3:vsprawl zone) (bar-sprawl (hatched-scrollbar-p zone))))
+
+(defmethod clim3-ext:refresh-rendition ((zone hbar))
+  (setf (clim3:hsprawl zone) (bar-sprawl (hatched-scrollbar-p zone))))
+
+(defmethod clim3-ext:appearance :around ((zone bar))
+  (list (hatched-scrollbar-p zone) (clim3-gadgets:background-color clim3-gadgets:*theme*)
+        (clim3-gadgets::monochrome-p)
+        (clim3-gadgets:outline-color clim3-gadgets:*theme*) (call-next-method)))
 
 (defmethod clim3-ext:appearance ((zone vbar))
   (clim3-gadgets:foreground-color clim3-gadgets:*theme*))
@@ -162,6 +225,10 @@
   ()
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
+
+(defmethod clim3-ext:appearance :around ((zone ditch))
+  (list (hatched-scrollbar-p zone) (clim3-gadgets::monochrome-p)
+        (clim3-gadgets:outline-color clim3-gadgets:*theme*) (call-next-method)))
 
 (defclass vditch (ditch) ())
 
@@ -194,8 +261,8 @@
 
 (defmethod initialize-instance :after
     ((zone vscrollbar) &key scroller &allow-other-keys)
-  (let* ((vbrick (clim3:hbrick *scrollbar-thickness*))
-	 (vbar (make-instance 'vbar))
+  (let* ((vbrick (clim3-gadgets::metric-hframe :scrollbar-thickness))
+	 (vbar (make-instance 'vbar :vsprawl (bar-sprawl (clim3-gadgets::left-scrollbar-p))))
 	 (abstract-scrollbar (clim3:vscrollbar scroller vbar))
 	 (vditch (make-instance 'vditch)))
     (setf (clim3-gadgets:track zone) abstract-scrollbar)
@@ -209,11 +276,37 @@
 
 (defmethod initialize-instance :after
     ((zone hscrollbar) &key scroller &allow-other-keys)
-  (let* ((hbrick (clim3:vbrick *scrollbar-thickness*))
-	 (hbar (make-instance 'hbar))
+  (let* ((hbrick (clim3-gadgets::metric-vframe :scrollbar-thickness))
+	 (hbar (make-instance 'hbar :hsprawl (bar-sprawl (clim3-gadgets::left-scrollbar-p))))
 	 (abstract-scrollbar (clim3:hscrollbar scroller hbar))
 	 (hditch (make-instance 'hditch)))
     (setf (clim3-gadgets:track zone) abstract-scrollbar)
     (setf (clim3:depth hditch) 100)
     (setf (clim3:children zone)
 	  (list hbrick hditch abstract-scrollbar))))
+
+;;; The drag code measures pointer positions relative to TRACK. Inset the
+;;; actual abstract scrollbar, not just the painting of its handle. Impose
+;;; only the final bounds: a transient full-size track would dirty each pass.
+(defun impose-hatched-scrollbar (zone vertical-p)
+  (let* ((width (clim3:width zone)) (height (clim3:height zone))
+         (track (clim3-gadgets:track zone))
+         (stop (if vertical-p (stop-length width height) (stop-length height width))))
+    (flet ((place (child x y w h)
+             (clim3-ext:ensure-hsprawl-valid child)
+             (clim3-ext:vsprawl-for-width child w)
+             (clim3-gadgets::impose-area child x y w h)))
+      (dolist (child (clim3:children zone))
+        (cond ((not (eq child track)) (place child 0 0 width height))
+              (vertical-p (place track 0 stop width (- height (* 2 stop))))
+              (t (place track stop 0 (- width (* 2 stop)) height)))))))
+
+(defmethod clim3-ext:impose-child-layouts ((zone vscrollbar))
+  (if (clim3-gadgets::left-scrollbar-p)
+      (impose-hatched-scrollbar zone t)
+      (call-next-method)))
+
+(defmethod clim3-ext:impose-child-layouts ((zone hscrollbar))
+  (if (clim3-gadgets::left-scrollbar-p)
+      (impose-hatched-scrollbar zone nil)
+      (call-next-method)))

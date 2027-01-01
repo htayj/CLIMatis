@@ -16,7 +16,7 @@
 
 (defun collect-report (stream kind thunk finish)
   (let ((collector (make-instance 'report-collector
-		     :kind kind :style (style stream) :color (color stream))))
+		     :kind kind :layers (layers stream) :style (style stream) :color (color stream))))
     (call-with-sink
      stream collector
      (lambda ()

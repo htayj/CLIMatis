@@ -51,12 +51,7 @@
   (make-instance 'column :children zones))
 
 (defun titled-zone (title zone)
-  (column
-   (clim3-gadgets:framed
-    (clim3:border 5 (clim3:center (clim3-gadgets:text title)))
-    :thickness 0
-    :background (clim3-gadgets:background-color clim3-gadgets:*theme*))
-   zone))
+  (column (clim3-gadgets::title-strip title 'clim3:pane-label) zone))
 
 ;;; Show ZONE in the center of WINDOW while BODY is executed, and return
 ;;; what BODY returns.  Return NIL if the user makes the gesture :ABORT, or
@@ -76,8 +71,7 @@
   (if (stringp message)
       (clim3:paragraph
        message
-       :style (clim3-gadgets:gadget-text-style clim3-gadgets:*theme*)
-       :color (clim3-gadgets:gadget-text-color clim3-gadgets:*theme*)
+       :rendition 'clim3:gadget-label
        :preferred-width *message-width*)
       message))
 

@@ -88,7 +88,8 @@
 ;;; of the transcript as well, so it gets the width of the transcript.
 
 (defclass clim3:transcript (clim3:vtree)
-  ((%style :initarg :style :reader style)
+  ((%layers :initarg :layers :initform :unsupplied :reader layers)
+   (%style :initarg :style :reader style)
    (%color :initarg :color :reader color)
    (%wrap-p :initarg :wrap-p :initform nil :reader wrap-p)
    ;; The largest number of lines that are kept, or NIL.
@@ -101,18 +102,27 @@
 
 ;;; If LIMIT is not NIL, then the first lines are deleted when a line has
 ;;; ended and there are more than LIMIT of them.
-(defun clim3:transcript (&key style color wrap limit)
+(defun layered-transcript (layers wrap &optional limit)
+  (let ((value (resolve-layers layers)))
+    (make-instance 'clim3:transcript
+      :wrap-p wrap :limit limit :layers layers
+      :style (clim3:rendition-text-style value)
+      :color (clim3:rendition-foreground-ink value))))
+
+(defun clim3:transcript (&key style color wrap limit rendition)
   (check-type limit (or null (integer 1)))
-  (make-instance 'clim3:transcript
-    :wrap-p wrap
-    :limit limit
-    :style (if (null style)
-	       clim3:*default-text-style*
-	       (clim3:merge-text-styles style))
-    :color (or color *default-color*)))
+  (layered-transcript (local-layers rendition style color) wrap limit))
+
+(defun layered-defaults (sink)
+  (if (eq (layers sink) :unsupplied)
+      (values (style sink) (color sink))
+      (let ((value (resolve-layers (layers sink))))
+        (values (clim3:rendition-text-style value)
+                (clim3:rendition-foreground-ink value)
+                (or (layers sink) :ordinary)))))
 
 (defmethod clim3-ext:sink-defaults ((sink clim3:transcript))
-  (values (style sink) (color sink)))
+  (layered-defaults sink))
 
 (defun add-at-end (transcript zone)
   (clim3:insert-zone transcript zone (clim3:zone-count transcript))
@@ -123,13 +133,20 @@
       'clim3:paragraph
       'line))
 
+(defun line-layers (default)
+  ;; Historically WITH-TEXT-STYLE alone did not change empty line height.
+  (if (or (eq *writing-layers* :unsupplied) (every #'consp *writing-layers*))
+      (layers default)
+      *writing-layers*))
+
 (defun add-line (transcript)
   (let ((format (clim3-ext:sink-line-format transcript))
 	(wrap-p (wrap-p transcript)))
     (add-at-end transcript
 		(make-instance (row-class format wrap-p)
 		  :transcript-line-p t
-		  :style (style transcript)
+                  :layers (line-layers transcript)
+                  :style (style transcript)
 		  :line-format (row-format format wrap-p)))))
 
 (defun ensure-open-line (transcript)
@@ -288,7 +305,8 @@
 		       :from-end t)))
     (append-chars sink (string #\Newline) 0 1
 		  (if (null last) (style sink) (style last))
-		  (color (if (null last) sink last)))))
+                  (color (if (null last) sink last))
+                  (line-layers (or last sink)))))
 
 (defmethod clim3-ext:sink-column ((sink clim3:paragraph))
   (let ((column 0))
@@ -315,7 +333,7 @@
   (clear-row sink))
 
 (defmethod clim3-ext:sink-defaults ((sink clim3:paragraph))
-  (values (style sink) (color sink)))
+  (layered-defaults sink))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

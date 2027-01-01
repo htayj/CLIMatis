@@ -24,39 +24,26 @@
 ;;; is also how ISO 8601 defines the week.
 (defparameter *current-week* 0)
 
-(defparameter *dayname-text-style*
-  (clim3:text-style :free :sans :roman 10))
-
-(defparameter *day-number-text-style*
-  (clim3:text-style :free :sans :bold 20))
-
-(defparameter *month-year-text-style*
-  (clim3:text-style :free :sans :bold 15))
-
-(defparameter *hour-text-style*
-  (clim3:text-style :free :fixed :roman 10))
-
-(defparameter *toolbar-text-style*
-  (clim3:text-style :free :fixed :roman 20))
-
 (defparameter *follow-hour-space* 5)
 
-(defparameter *background* (clim3:make-color 0.95d0 0.95d0 0.95d0))
+;;; Rules and icon masks use the same inks as their labels.
+(defclass grid-rule (clim3:opaque) ())
+(defclass toolbar-icon (clim3:masked) ())
 
-(defparameter *black* (clim3:make-color 0.0d0 0.0d0 0.0d0))
+(defmethod clim3:ink ((zone grid-rule))
+  (clim3:rendition-foreground-ink (clim3-ext:effective-rendition 'clim3:ordinary-text)))
+
+(defmethod clim3:ink ((zone toolbar-icon))
+  (clim3:rendition-foreground-ink (clim3-ext:effective-rendition 'clim3:button-label)))
 
 (defun hour-zone ()
   (clim3:sponge))
 
 (defun vline ()
-  (clim3:hbrick
-   1
-   (clim3:opaque (clim3:make-color 0.3d0 0d0 0d0))))
+  (clim3:hbrick 1 (make-instance 'grid-rule)))
 
 (defun hline ()
-  (clim3:vbrick
-   1
-   (clim3:opaque (clim3:make-color 0.3d0 0d0 0d0))))
+  (clim3:vbrick 1 (make-instance 'grid-rule)))
 
 (defun number-to-month-name (number)
   (elt '("Jan" "Feb" "Mar" "Apr" "May" "Jun" "Jul" "Aug" "Sep" "Oct" "Nov" "Dec") (1- number)))
@@ -72,7 +59,7 @@
 				   (number-to-month-name mstart)
 				   (number-to-month-name mend)
 				   year))
-		       *month-year-text-style* *black*))))
+		       nil nil :rendition 'clim3:subheading))))
 
 (defun day-number (day-of-week)
   (second (multiple-value-list
@@ -90,15 +77,12 @@
       (clim3:vbox*
        (clim3:sponge)
        (clim3-text:text (format nil "~2,'0d" number)
-			*day-number-text-style*
-			*black*)))
+			nil nil :rendition 'clim3:heading)))
      (clim3:hbrick
       40
       (clim3:vbox*
        (clim3:sponge)
-       (clim3-text:text name
-			*dayname-text-style*
-			*black*)
+       (clim3-text:text name nil nil :rendition 'clim3:gadget-label)
        (clim3:sponge)))
      (clim3:sponge))
     (clim3:vbrick 2))))
@@ -125,13 +109,12 @@
 	       collect (day-zone)))))
 
 (defun hours ()
-  (let ((color (clim3:make-color 0.0d0 0.0d0 0.0d0 )))
-    (clim3:vbox
-     (cons (clim3-text:text "00:00" *hour-text-style* color)
-	   (loop for hour from 1 to 24
-		 collect (clim3:sponge)
-		 collect (clim3-text:text (format nil "~2,'0d:00" (mod hour 24))
-					  *hour-text-style* color))))))
+  (clim3:vbox
+   (loop for hour from 0 to 24
+	 unless (zerop hour) collect (clim3:sponge)
+	 collect (clim3-text:text (format nil "~2,'0d:00" (mod hour 24))
+				 nil nil :rendition 'clim3:fixed-pitch))))
+
 (defun time-plane ()
   (clim3:hbox*
    (hours)
@@ -152,7 +135,7 @@
        (day-names))
       (time-plane))
      (clim3:hbrick 10)))
-   (clim3:opaque *background*)))
+   (clim3-gadgets:themed-background)))
 
 (defun previous-week ()
   (decf *current-week*)
@@ -166,8 +149,8 @@
 
 (defun icon-button (icon-name function)
   (clim3:hsnug
-   (clim3-gadgets:butcon (clim3:masked (clim3:make-color 0.0 0.0 0.0)
-				       (clim3-icons:find-icon *icons* icon-name))
+   (clim3-gadgets:butcon (make-instance 'toolbar-icon
+					:opacities (clim3-icons:find-icon *icons* icon-name))
 			 (lambda (gadget)
 			   (declare (ignore gadget))
 			   (funcall function)))))
@@ -180,7 +163,7 @@
     (clim3:hbrick 200 (clim3:center (month-year-zone)))
     (icon-button :right #'next-week)
     (clim3:sponge))
-   (clim3:opaque *background*)))
+   (clim3-gadgets:themed-background)))
 
 ;;; A WRAP that contains everything.
 (defvar *window*)

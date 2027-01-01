@@ -248,7 +248,7 @@
       (clim3:sponge)))
     (clim3:vbrick 8)
     ;; This line says what the buttons do, or what is asked for.
-    (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
-			     :default *idle-text*)
-			    (clim3-gadgets:background-color
-			     clim3-gadgets:*theme*))))))
+    (clim3:vsnug
+     (clim3-gadgets:themed-pane
+      (clim3:pointer-documentation-pane :default *idle-text*)
+      :role 'clim3:pointer-documentation-label)))))

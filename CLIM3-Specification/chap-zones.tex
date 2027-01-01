@@ -410,7 +410,10 @@ Return the text style of a text zone.
 Return the string of a text zone.
 
 \Defun {clim3-text:text} {string style color \newline
-  \key (base-direction :left-to-right)}
+  \key (base-direction :left-to-right) rendition}
+
+The optional rendition supplies attributes under the explicitly given
+style and color.  A named role is resolved again when the theme changes.
 
 \section{Layout zones}
 \label{sec-zones-layout}

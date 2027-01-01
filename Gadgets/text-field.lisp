@@ -9,23 +9,30 @@
   (:default-initargs :depth 100))
 
 (defun background-of-text (control)
-  (if (editable-p control)
-      (field-color *theme*)
-      (read-only-color *theme*)))
+  (or (clim3:rendition-background-ink (control-rendition control))
+      (background-color *theme*)))
+
+(defmethod inline-entry-p ((control text-control)) nil)
 
 ;;; Return a list with the thickness and the color of each band along the
 ;;; edges, the innermost one first.  A band covers the outer part of the one
 ;;; before it, so the focus is visible while something is wrong.
 (defun frame-of-text (control)
-  (let ((wrong-p (not (null (wrong-marks control)))))
-    (if (focused-p control)
-	(let ((focus (list (focus-thickness *theme*) (focus-color *theme*))))
-	  (if wrong-p
-	      (list (list (1+ (first focus)) (error-color *theme*)) focus)
-	      (list focus)))
-	(list (if wrong-p
-		  (list 2 (error-color *theme*))
-		  (list 1 (outline-color *theme*)))))))
+  (let ((wrong-p (not (null (wrong-marks control))))
+        (error-ink (role-ink 'clim3:error-message)))
+    (cond ((inline-entry-p control) nil)
+          ((eq (treatment :field) :rules)
+           (let ((rule (metric :outline)))
+             (append (when wrong-p (list (list (+ 2 rule) error-ink)
+                                         (list (1+ rule) (background-of-text control))))
+                     (list (if (focused-p control)
+                               (list (if wrong-p rule (1+ rule)) (focus-color *theme*))
+                               (list rule (outline-color *theme*)))))))
+          ((focused-p control)
+           (let ((focus (list (focus-thickness *theme*) (focus-color *theme*))))
+             (if wrong-p (list (list (1+ (first focus)) error-ink) focus) (list focus))))
+          (wrong-p (list (list *error-thickness* error-ink)))
+          (t (list (list (metric :outline) (outline-color *theme*)))))))
 
 (defmethod clim3-ext:appearance ((zone text-background))
   (cons (background-of-text (gadget zone))
@@ -40,20 +47,19 @@
       :clipped))
 
 (defmethod clim3-paint:even-part ((zone text-background))
-  (destructuring-bind ((thickness color) . more) (frame-of-text (gadget zone))
-    (if (and (clim3-color:even-ink-p (background-of-text (gadget zone)))
-	     (or (null more)
-		 (< (* 2 thickness) (min (clim3:width zone) (clim3:height zone)))))
-	(part-inside-band thickness color zone)
-	nil)))
+  (when (clim3-color:even-ink-p (background-of-text (gadget zone)))
+    (let ((bands (frame-of-text (gadget zone))))
+      (if (null bands)
+          (clim3-paint:entire-part zone)
+          (destructuring-bind ((thickness color) . more) bands
+            (when (or (null more)
+                      (< (* 2 thickness) (min (clim3:width zone) (clim3:height zone))))
+              (part-inside-band thickness color zone)))))))
 
 (defmethod clim3-ext:paint ((zone text-background))
   (clim3:paint-opaque (background-of-text (gadget zone)))
   (loop for (thickness color) in (frame-of-text (gadget zone))
 	do (paint-band thickness color (clim3:width zone) (clim3:height zone))))
-
-;;; The space for the frame.
-(defparameter *text-frame-size* 3)
 
 (defun install-text-content (control content)
   (setf (content control) content)
@@ -78,13 +84,25 @@
 
 (defclass text-field (text-control)
   ((%line :reader field-line)
+   (%command-entry-p :initarg :command-entry-p :initform nil :reader command-entry-p)
    ;; The natural width, in characters.
    (%columns :initarg :columns :initform 20 :reader columns)
    (%hidden-p :initarg :hidden-p :initform nil :accessor hidden-p)
    ;; See SHOWN-ANNOTATIONS.
    (%annotations :initform '() :reader annotations)
    (%on-activate :initarg :on-activate :initform nil :accessor on-activate))
-  (:default-initargs :before *text-frame-size* :after *text-frame-size*))
+  (:default-initargs :before :text-frame-size :after :text-frame-size))
+
+;;; The live and idle fields of an interactor are part of a line of text
+;;; in an inline layout. Other fields keep their usual frame and insets.
+(defmethod inline-entry-p ((control text-field))
+  (and (command-entry-p control) (eq (treatment :command-line) :inline)))
+
+(defmethod before :around ((control text-field))
+  (if (inline-entry-p control) 0 (call-next-method)))
+
+(defmethod after :around ((control text-field))
+  (if (inline-entry-p control) 0 (call-next-method)))
 
 (defparameter *text-field-table*
   (let ((table (clim3-edit:make-edit-table

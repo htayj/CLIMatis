@@ -220,18 +220,42 @@
     (setf (start-state start) state)
     (bordeaux-threads:signal-semaphore (start-semaphore start))))
 
+;;; An application can run another on the same port.  The port still
+;;; repaints the outer application's windows while it waits.
+(defvar *active-applications* '())
+
+(defun call-with-window-theme (window function)
+  (let ((owner (find-if (lambda (app) (member window (windows app)))
+			*active-applications*)))
+    (if (or (null owner)
+	    (eq (clim3:application-theme owner) clim3-gadgets:*theme*))
+	(funcall function)
+	(clim3-gadgets:with-theme ((clim3:application-theme owner))
+	  (funcall function)))))
+
 (defun run-on-port (application)
-  (call-as-application
-   application
-   (lambda ()
-     (catch application
-       (unwind-protect
-	    (progn
-	      (clim3:open-window
-	       application (clim3:make-application-window application))
-	      (run-command-loop application))
-	 (unwind-protect (close-windows application)
-	   (clim3-presentation::forget-documentation (port application))))))))
+  (let* ((outer (first *active-applications*))
+	 (old-theme (when outer (clim3:application-theme outer)))
+	 (*active-applications* (cons application *active-applications*))
+	 (clim3-ext:*window-context* #'call-with-window-theme))
+    (set-theme clim3-gadgets:*theme* application)
+    ;; Bind even for an application in this thread.  A switch must not
+    ;; assign to the global default, or leak out of RUN-APPLICATION.
+    (unwind-protect
+	 (clim3-gadgets:with-theme ((clim3:application-theme application))
+	   (call-as-application
+	    application
+	    (lambda ()
+	      (catch application
+		(unwind-protect
+		     (progn
+		       (clim3:open-window
+			application (clim3:make-application-window application))
+		       (run-command-loop application))
+		  (unwind-protect (close-windows application)
+		    (clim3-presentation::forget-documentation (port application))))))))
+      (when (and outer (not (eq old-theme (clim3:application-theme outer))))
+	(setf clim3-gadgets:*theme* (clim3:application-theme outer))))))
 
 ;;; Run the application of ENTRY, which is in the list, on PORT, or on a new
 ;;; port if PORT is NIL, and return when the application exits.  A port

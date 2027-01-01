@@ -14,12 +14,7 @@
 (defparameter *transcript-line-height* 18)
 
 (defun make-pane-transcript (limit)
-  (clim3:transcript :style (clim3-gadgets:gadget-text-style
-			    clim3-gadgets:*theme*)
-		    :color (clim3-gadgets:gadget-text-color
-			    clim3-gadgets:*theme*)
-		    :wrap t
-		    :limit limit))
+  (clim3:transcript :rendition 'clim3:ordinary-text :wrap t :limit limit))
 
 (defun make-transcript-scroller (transcript)
   (clim3-gadgets::make-scroller
@@ -90,12 +85,13 @@
 
 (defparameter *secret-text* "***")
 
-(defun write-prompt (stream prompt)
+(defun prompt-string (prompt)
   (let ((end (if (string= prompt "") #\Space (char prompt (1- (length prompt))))))
-    (clim3:with-text-color
-	(stream (clim3-gadgets:prompt-color clim3-gadgets:*theme*))
-      (format stream "~a~:[~;:~] "
-	      prompt (or (alphanumericp end) (find end ")]"))))))
+    (format nil "~a~:[~;:~] " prompt (or (alphanumericp end) (find end ")]")))))
+
+(defun write-prompt (stream prompt)
+  (clim3:with-rendition (stream 'clim3:command-prompt)
+    (write-string (prompt-string prompt) stream)))
 
 ;;; Return the elements of ALL-PARTS that are secret.
 (defun secret-ranges (all-parts)

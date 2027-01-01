@@ -97,14 +97,18 @@
 
 (defclass menu-entry (decorated gadget)
   ((%item :initarg :item :reader item)
-   (%panel :initarg :panel :reader panel)))
+   (%panel :initarg :panel :reader panel)
+   (%boxed-p :initform :unknown :accessor boxed-label-p)))
+
+(defmethod clim3-ext:slot-roles append ((zone menu-entry))
+  '((%boxed-p :derived)))
 
 (defclass submenu-mark (part)
   ()
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 8 8 8)))
 
 (defmethod clim3-ext:appearance ((zone submenu-mark))
-  (gadget-text-color *theme*))
+  (role-ink (label-rendition (gadget zone) nil)))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone submenu-mark))
   t)
@@ -114,7 +118,7 @@
     (paint-triangle (list (cons 1 (- middle 4))
 			  (cons 6 middle)
 			  (cons 1 (+ middle 4)))
-		    (gadget-text-color *theme*))))
+                    (clim3-ext:appearance zone))))
 
 (defclass menu-panel (clim3:vbox)
   (;; The entries, from top to bottom.
@@ -128,32 +132,116 @@
 (defmethod backdrop-opacity ((entry menu-entry))
   (if (eq entry (current (panel entry))) 0.6 0))
 
-(defun entry-content (item)
-  (clim3:border
-   4
+;;; The same outline painter serves both treatments. Only the extent of
+;;; its backdrop differs: the entire row or just the label's ink cell.
+(defmethod feedback-treatment ((entry menu-entry))
+  (let ((style (treatment :menu)))
+    (if (eq style :boxed-label) :outline style)))
+
+(defmethod feedback-ink ((entry menu-entry))
+  (if (eq (feedback-treatment entry) :wash) (call-next-method)
+      (role-ink 'clim3:menu-item)))
+
+(defparameter *inverse-cell* (clim3:make-rendition :inverse-video t))
+
+;;; A client can supply a paragraph, a presentation or any other text
+;;; hierarchy as its label. Recolor that ink too, without reflowing it.
+(defmethod clim3-text::feedback-ink ((entry menu-entry))
+  (if (and (eq (feedback-treatment entry) :inverse)
+           (eq entry (current (panel entry))))
+      (role-ink (list 'clim3:menu-item *inverse-cell*))
+      (call-next-method)))
+
+(defmethod label-rendition ((entry menu-entry) role)
+  (let ((role (or role 'clim3:menu-item)))
+    (if (and (eq (feedback-treatment entry) :inverse)
+             (eq entry (current (panel entry))))
+        (append (if (listp role) role (list role)) (list *inverse-cell*))
+        role)))
+
+;;; The current item belongs to the panel, not to its text children.
+;;; Both the key and pointer paths change it through this writer. Only
+;;; the appearance changes; do not disturb the measured item positions.
+(defmethod (setf current) :around (new (panel menu-panel))
+  (let ((old (current panel)))
+    (prog1 (call-next-method)
+      (unless (eq old new)
+        (labels ((notice (zone)
+                   (clim3-zone::mark-changed zone)
+                   (clim3-ext:map-over-children #'notice zone)))
+          (when old (notice old))
+          (when new (notice new)))))))
+
+(defun entry-content (entry item)
+  (metric-border
+   :menu-padding
    (clim3:hbox*
-    (clim3:hbrick 6)
+    (metric-hframe :menu-edge)
     (clim3:hsnug (clim3:left (coerce-to-label (label item))))
-    (clim3:hframe 20 20 nil)
+    (if (keystrokes item) (metric-hframe :menu-gap nil :minimum)
+        (metric-hframe :menu-empty-gap nil :minimum))
     (clim3:hsnug (clim3:right (text (item-key-text item))))
-    (clim3:hbrick 6)
+    (metric-hframe :menu-edge)
     (if (submenu-p item)
-	(make-instance 'submenu-mark)
-	(clim3:hbrick 8)))))
+        (make-instance 'submenu-mark :gadget entry)
+        (metric-hframe :menu-arrow)))))
+
+;;; The system menu has no empty shortcut or arrow column. Reserve the
+;;; outline even when the choice is not current, and keep any real hints
+;;; outside it. CENTER gives the group its natural size in a full hit row.
+(defun boxed-entry-content (entry item backdrop)
+  (let* ((label (clim3:left (coerce-to-label (label item))))
+         (inset (feedback-thickness entry))
+         (cell (make-decorated 'decorated label inset inset (list backdrop))))
+    (metric-border
+     :menu-padding
+     (clim3:center
+      (clim3:hbox
+       (append (list (metric-hframe :menu-edge) cell)
+               (when (keystrokes item)
+                 (list (metric-hframe :menu-gap) (text (item-key-text item))))
+               (when (submenu-p item)
+                 (list (make-instance 'submenu-mark :gadget entry)))
+               (list (metric-hframe :menu-edge))))))))
+
+(defmethod clim3-ext:refresh-rendition ((entry menu-entry))
+  (let ((boxed-p (eq (treatment :menu) :boxed-label))
+        (item (item entry)))
+    (unless (eq boxed-p (boxed-label-p entry))
+      ;; Only replace our own wrappers. A supplied presentation belongs to
+      ;; the caller, and the panel and open submenus still refer to ENTRY.
+      (unless (or (eq (boxed-label-p entry) :unknown) (stringp (label item)))
+        (setf (clim3:child (clim3-ext:parent (label item))) nil))
+      (let* ((backdrop (make-instance 'backdrop :gadget entry))
+             (body (if boxed-p (boxed-entry-content entry item backdrop)
+                       (entry-content entry item)))
+             (cover (make-instance 'cover :gadget entry)))
+        (setf (content entry) body
+              (clim3:children entry) (if boxed-p (list body cover)
+                                         (list body backdrop cover))
+              (boxed-label-p entry) boxed-p)))))
 
 (defun make-entry (panel item)
-  (let* ((content (entry-content item))
-	 (entry (make-instance 'menu-entry
-		  :item item :panel panel :content content
-		  :enabled-p (not (null (item-enabled-p item))))))
-    (setf (clim3:children entry)
-	  (list content
-		(make-instance 'backdrop :gadget entry)
-		(make-instance 'cover :gadget entry)))
+  (let ((entry (make-instance 'menu-entry :item item :panel panel
+                              :enabled-p (not (null (item-enabled-p item))))))
+    (clim3-ext:refresh-rendition entry)
     entry))
 
 (defun divider ()
-  (clim3:border 3 (clim3:vbrick 1 (clim3:opaque (outline-color *theme*)))))
+  (metric-border :divider-padding (metric-vframe :outline (theme-fill :outline))))
+
+;;; Explicit titles ordinarily get a divider. A banner already has a rule.
+(defclass menu-title-divider (clim3:vsnug) ())
+
+(defmethod clim3-ext:refresh-rendition ((zone menu-title-divider))
+  (cond ((eq (treatment :title) :banner)
+         (when (clim3:child zone) (setf (clim3:child zone) nil)))
+        ((null (clim3:child zone)) (setf (clim3:child zone) (divider)))))
+
+(defun menu-title-divider ()
+  (let ((zone (make-instance 'menu-title-divider)))
+    (clim3-ext:refresh-rendition zone)
+    zone))
 
 (defun make-panel (items &key opener title)
   (let* ((panel (make-instance 'menu-panel :opener opener))
@@ -164,11 +252,12 @@
     (setf (entries panel)
 	  (remove-if-not (lambda (zone) (typep zone 'menu-entry)) zones))
     (setf (clim3:children panel)
-	  (if (null title)
-	      zones
-	      (list* (clim3:border 5 (clim3:center (coerce-to-label title)))
-		     (divider)
-		     zones)))
+          (if title
+              (list* (title-strip title 'clim3:menu-heading) (menu-title-divider) zones)
+              (let ((name (and opener (label (item opener)))))
+                (cons (title-strip (if (stringp name) name "Menu")
+                                   'clim3:menu-heading t)
+                      zones))))
     panel))
 
 ;;; Return true if ENTRY can be chosen, or if it opens a submenu.

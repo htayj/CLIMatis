@@ -45,7 +45,7 @@
     (unless (equal text (shown-text pane))
       (setf (shown-text pane) text)
       (setf (clim3:child pane)
-	    (text-line-zone (clim3-gadgets:text text))))))
+	    (text-line-zone (clim3-text:text text nil nil :rendition 'clim3:command-prompt))))))
 
 (defmethod initialize-instance :after ((pane clim3:prompt-pane) &key)
   (check-type (default-text pane) string)

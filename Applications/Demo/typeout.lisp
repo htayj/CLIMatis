@@ -149,14 +149,12 @@
   (declare (ignore type))
   (label (name object)))
 
-(defparameter *lent-color* (clim3:make-color 0.6 0.6 0.65))
-
 (defun shelf-entry (tool demo)
   (clim3:vsnug
    (clim3:left
     (if (null (find-loan tool demo))
 	(clim3:present tool :type 'tool-on-the-shelf :view demo)
-	(clim3:border 3 (label (name tool) *label-style* *lent-color*))))))
+	(clim3:border 3 (label (name tool) 'clim3:emphasis))))))
 
 (defun fill-shelf (demo)
   (setf (clim3:child (shelf demo))

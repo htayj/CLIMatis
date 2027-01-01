@@ -14,7 +14,9 @@
 
 (defclass slider (decorated bar-control value-gadget focus-mixin
 		  highlight-mixin)
-  ((%min-value :initarg :min :reader min-value)
+  ((%themed-p :initform nil :initarg :themed-p :reader themed-slider-p)
+   (%parts :initarg :parts :initform (clim3:wrap) :reader parts-holder)
+   (%min-value :initarg :min :reader min-value)
    (%max-value :initarg :max :reader max-value)
    (%value-step :initarg :step :reader value-step)
    ;; The value before the user started dragging, and the position of the
@@ -181,8 +183,8 @@
   (let ((wrap (clim3:wrap)))
     (setf (value-wrap slider) wrap)
     (show-value slider)
-    (clim3:border
-     2
+    (metric-border
+     :item-padding
      (clim3:vbox
       (cons (if (eq (orientation slider) :horizontal)
 		(clim3:right wrap)
@@ -191,8 +193,6 @@
 		  collect (clim3:vbrick
 			   0 (text (funcall (value-text slider) value)))))))))
 
-(defparameter *slider-length* 120)
-
 ;;; Return a zone that keeps the size of ZONE across the track, with ZONE
 ;;; in the middle, when something larger is next to the slider.
 (defun center-across (zone horizontal-p)
@@ -200,23 +200,33 @@
       (clim3:vsnug (clim3:vbox* (clim3:sponge) zone (clim3:sponge)))
       (clim3:hsnug (clim3:hbox* (clim3:sponge) zone (clim3:sponge)))))
 
+(defun install-slider-parts (slider)
+  (multiple-value-bind (bar ditch thickness) (slider-parts slider)
+    (let* ((track (make-instance 'slider-track :slider slider :children bar))
+           (pile (clim3:pile* track ditch)))
+      (setf (track slider) track (clim3:depth ditch) 100
+            (clim3:child (parts-holder slider))
+            (if (eq (orientation slider) :horizontal)
+                (clim3:vbrick thickness pile) (clim3:hbrick thickness pile))))))
+
+(defmethod clim3-ext:refresh-rendition ((slider slider))
+  ;; Keep the object that holds focus, the label, callbacks, and even an
+  ;; unfinished drag. Only the private track and ditch are disposable.
+  (when (themed-slider-p slider)
+    (let ((class (slider-class *theme*)))
+      (unless (eq (class-of slider) (if (symbolp class) (find-class class) class))
+        (change-class slider class)))
+    (install-slider-parts slider)))
+
 (defmethod initialize-instance :after ((slider slider) &key label)
   (check-slider-value slider (slot-value slider '%value))
-  (multiple-value-bind (bar ditch thickness) (slider-parts slider)
-    (let ((track (make-instance 'slider-track :slider slider :children bar))
-	  (horizontal-p (eq (orientation slider) :horizontal)))
-      (setf (track slider) track)
-      (setf (clim3:depth ditch) 100)
-      (let* ((pile (clim3:pile* track ditch))
-	     (zone (center-across
-		    (clim3:border
-		     2
-		     (if horizontal-p
-			 (clim3:hframe 0 *slider-length* nil
-				       (clim3:vbrick thickness pile))
-			 (clim3:vframe 0 *slider-length* nil
-				       (clim3:hbrick thickness pile))))
-		    horizontal-p)))
+  (install-slider-parts slider)
+  (let* ((horizontal-p (eq (orientation slider) :horizontal))
+         (zone (center-across
+                (metric-border :item-padding
+                               (funcall (if horizontal-p #'metric-hframe #'metric-vframe)
+                                        :slider-length (parts-holder slider) :natural))
+                horizontal-p)))
 	(unless (null (value-text slider))
 	  (setf zone (labelled zone (make-value-zone slider)
 			       :side (if horizontal-p :right :bottom)
@@ -225,10 +235,10 @@
 	      (if (null label)
 		  zone
 		  (labelled zone (if (stringp label)
-				     (clim3:border 2 (text label))
+                                     (metric-border :item-padding (text label))
 				     label)
 			    :side (if horizontal-p :left :top)
-			    :align :center)))))
+                            :align :center)))
     (setf (clim3:children slider)
 	  (list (content slider)
 		(make-instance 'backdrop :gadget slider)
@@ -252,7 +262,7 @@
     (error "The smallest value ~s of a slider is greater than the largest ~s."
 	   min max))
   (make-instance (slider-class *theme*)
-    :value-text (if (eq show-value t)
+    :themed-p t :value-text (if (eq show-value t)
 		    (let ((digit-count (digit-count min max step)))
 		      (lambda (value) (number-text value digit-count)))
 		    show-value)

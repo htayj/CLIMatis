@@ -255,10 +255,10 @@
       (clim3:vbrick 12)
       (make-instance 'square
 	:children (panel (clim3:border 10 (board-wrap demo)) *board-color*)))))
-   (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
-			    :default "Choose a peg.")
-			   (clim3-gadgets:background-color
-			    clim3-gadgets:*theme*)))))
+   (clim3:vsnug
+    (clim3-gadgets:themed-pane
+     (clim3:pointer-documentation-pane :default "Choose a peg.")
+     :role 'clim3:pointer-documentation-label))))
 
 (defmethod action-useful-p ((demo pegs) action)
   (if (eq action 'undo)

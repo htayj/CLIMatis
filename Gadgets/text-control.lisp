@@ -15,6 +15,7 @@
   ((%editable-p :initarg :editable-p :initform t :accessor editable-p)
    ;; NIL, or a string that is shown while there is no text.
    (%prompt :initarg :prompt :initform nil :accessor prompt)
+   (%showing-prompt-p :initform nil :accessor showing-prompt-p)
    ;; NIL stands for the style in the theme.
    (%text-style :initarg :text-style :initform nil :reader text-style)
    (%edit-table :initarg :edit-table :accessor edit-table)
@@ -131,11 +132,24 @@
       chars
       (substitute-if-not #\Space #'graphic-char-p chars)))
 
+(defun field-role (control)
+  (if (editable-p control) 'clim3:editable-field 'clim3:read-only-field))
+
+(defmethod control-rendition ((control text-control))
+  (clim3-ext:effective-rendition
+   (list (field-role control)
+         (when (showing-prompt-p control) 'clim3:command-prompt)
+         (when (text-style control)
+           (clim3:make-rendition :text-style (text-style control))))))
+
 (defmethod control-text-style ((control text-control))
-  (or (text-style control) (gadget-text-style *theme*)))
+  (clim3:rendition-text-style (control-rendition control)))
 
 (defmethod caret-color ((control text-control))
-  (gadget-text-color *theme*))
+  (role-ink (field-role control)))
+
+(defmethod clim3-ext:refresh-rendition ((control text-control))
+  (forget-text-dimensions control))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -334,6 +348,20 @@
        (null (composition control))
        (empty-p control)))
 
+;;; Placeholder and input fonts can have different advances. Switching
+;;; between them is a change of metrics, not just a change of string.
+(defun update-prompt-metrics (control)
+  (let ((prompting (prompting-p control)))
+    (unless (eq prompting (showing-prompt-p control))
+      (setf (showing-prompt-p control) prompting)
+      (forget-text-dimensions control))))
+
+(defmethod sync-lines :after ((control text-control)) (update-prompt-metrics control))
+(defmethod (setf prompt) :after (new (control text-control))
+  (declare (ignore new)) (update-prompt-metrics control))
+(defmethod (setf composition) :after (new (control text-control))
+  (declare (ignore new)) (update-prompt-metrics control))
+
 ;;; Annotations are shown between the characters of a line, but they do not
 ;;; belong to the text.  They are a list with an element (COLUMN STRING) for
 ;;; each one, with ascending columns.  A caret at that column is after the
@@ -458,9 +486,7 @@
 	  (make-look
 	   :chars (if (prompting-p control) (prompt control) chars)
 	   :indentation (text-indentation control)
-	   :color (if (prompting-p control)
-		      (prompt-color *theme*)
-		      (gadget-text-color *theme*))
+           :color (clim3:rendition-foreground-ink (control-rendition control))
 	   :selection (if (null start)
 			  nil
 			  (display-columns
@@ -520,8 +546,7 @@
 (defun caret-area-in-line (control line chars column at-row-end-p)
   (let* ((rows (wrapped-rows line chars (wrapping-width control)))
 	 (row (row-of-column rows column at-row-end-p))
-	 (height (line-height (clim3-ext:client line)
-			      (control-text-style control))))
+         (height (line-height (clim3-ext:client line) control)))
     (values (- (row-hpos line rows row column) (offset line))
 	    (* row height)
 	    *caret-width*
@@ -582,6 +607,7 @@
 
 (defmethod (setf editable-p) :after (editable-p (control text-control))
   (declare (ignore editable-p))
+  (forget-text-dimensions control)
   (note-activity control))
 
 ;;; Whether the control can be edited can have changed.

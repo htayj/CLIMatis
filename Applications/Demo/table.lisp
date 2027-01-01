@@ -51,10 +51,6 @@
 ;;;
 ;;; Cells.
 
-(defparameter *header-style* (clim3:text-style :free :sans :bold 14))
-
-(defparameter *cell-style* (clim3:text-style :free :fixed :roman 14))
-
 (defparameter *header-color* (clim3:make-color 0.80 0.82 0.92))
 
 (defparameter *even-color* (clim3:make-color 1.0 1.0 1.0))
@@ -64,14 +60,14 @@
 (defparameter *line-color* (clim3:make-color 0.60 0.62 0.75))
 
 (defun cell (alignment string style color)
-  (panel (clim3:border 7 (funcall alignment (label string style)))
+  (panel (clim3:border 7 (funcall alignment (label string style *ink*)))
 	 color))
 
 (defun header-cell (string)
-  (cell #'clim3:left string *header-style* *header-color*))
+  (cell #'clim3:left string 'clim3:subheading *header-color*))
 
 (defun data-cell (string row)
-  (cell #'clim3:right string *cell-style*
+  (cell #'clim3:right string 'clim3:fixed-pitch
 	(if (evenp row) *even-color* *odd-color*)))
 
 ;;; The cells fill their columns, and the lines are the space between

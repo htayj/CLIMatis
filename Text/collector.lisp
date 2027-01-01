@@ -10,7 +10,8 @@
 ;;; transcript.
 
 (defclass collector ()
-  ((%style :initarg :style :reader style)
+  ((%layers :initarg :layers :initform :unsupplied :reader layers)
+   (%style :initarg :style :reader style)
    (%color :initarg :color :reader color)
    (%wrap-p :initarg :wrap-p :initform nil :reader wrap-p)
    (%line-format :initform nil :accessor clim3-ext:sink-line-format)
@@ -28,11 +29,11 @@
     (ecase (row-class format wrap-p)
       (clim3:paragraph
        (make-instance 'clim3:paragraph
-	 :style (style collector) :color (color collector)
+         :layers (layers collector) :style (style collector) :color (color collector)
 	 :line-format row-format))
       (line
        (apply #'make-instance (line-class collector)
-	      :style (style collector) :line-format row-format
+              :layers (layers collector) :style (style collector) :line-format row-format
 	      (line-initargs collector))))))
 
 ;;; Return the row or the transcript that all of the output is in.
@@ -44,9 +45,10 @@
   (let ((zone (zone collector)))
     (unless (typep zone 'clim3:transcript)
       (setf (zone collector)
-	    (clim3:transcript :style (style collector)
-			      :color (color collector)
-			      :wrap (wrap-p collector)))
+            (layered-transcript (if (eq (layers collector) :unsupplied)
+                                    (local-layers nil (style collector) (color collector))
+                                    (layers collector))
+                                (wrap-p collector)))
       (unless (null zone)
 	(setf (clim3-ext:sink-line-format (zone collector)) (line-format zone))
 	(move-items zone (ensure-open-line (zone collector)))))
@@ -95,7 +97,7 @@
 	  (t (clim3-ext:sink-start-line-p zone)))))
 
 (defmethod clim3-ext:sink-defaults ((sink collector))
-  (values (style sink) (color sink)))
+  (layered-defaults sink))
 
 (defmethod clim3-ext:clear-sink ((sink collector))
   (let ((zone (zone sink)))

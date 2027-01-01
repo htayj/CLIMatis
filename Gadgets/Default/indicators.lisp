@@ -28,13 +28,18 @@
    :hsprawl (clim3-sprawl:sprawl *mark-size* *mark-size* *mark-size*)
    :vsprawl (clim3-sprawl:sprawl *mark-size* *mark-size* *mark-size*)))
 
-(defparameter *mark-background* (clim3:make-color 1.0 1.0 1.0))
+(defun mark-background ()
+  (clim3-gadgets::role-paper 'clim3:editable-field
+                             (clim3-gadgets:field-color clim3-gadgets:*theme*)))
+
+(defmethod clim3-ext:appearance :around ((zone mark))
+  (list (clim3-gadgets::monochrome-p) (mark-background) (call-next-method)))
 
 (defun outline-color ()
   (clim3-gadgets:outline-color clim3-gadgets:*theme*))
 
 (defun mark-color ()
-  (clim3-gadgets:gadget-text-color clim3-gadgets:*theme*))
+  (clim3-gadgets::role-ink 'clim3:gadget-label))
 
 (defclass check-mark (mark) ())
 
@@ -45,10 +50,14 @@
   t)
 
 (defmethod clim3-ext:paint ((zone check-mark))
-  (clim3:paint-opaque *mark-background*)
+  (clim3:paint-opaque (mark-background))
   (clim3-gadgets::paint-band 1 (outline-color) *mark-size* *mark-size*)
   (when (clim3-gadgets:selected-p (clim3-gadgets:gadget zone))
-    (clim3:stroke-path *check-path* (mark-color) *check-line-style*)))
+    (if (clim3-gadgets::monochrome-p)
+        (loop for x from 3 to 9 do
+          (clim3:with-area (x x 1 1) (clim3:paint-opaque (mark-color)))
+          (clim3:with-area (x (- 12 x) 1 1) (clim3:paint-opaque (mark-color))))
+        (clim3:stroke-path *check-path* (mark-color) *check-line-style*))))
 
 (defclass radio-mark (mark) ())
 
@@ -59,7 +68,16 @@
   t)
 
 (defmethod clim3-ext:paint ((zone radio-mark))
-  (clim3:fill-path *disk-path* (outline-color))
-  (clim3:fill-path *inner-disk-path* *mark-background*)
-  (when (clim3-gadgets:selected-p (clim3-gadgets:gadget zone))
-    (clim3:fill-path *dot-path* (mark-color))))
+  (let ((selected (clim3-gadgets:selected-p (clim3-gadgets:gadget zone))))
+    (if (clim3-gadgets::monochrome-p)
+        (flet ((disk (radius ink)
+                 (loop for y from (- radius) to radius
+                       for half = (isqrt (- (* radius radius) (* y y)))
+                       do (clim3:with-area ((- 6 half) (+ 6 y) (1+ (* 2 half)) 1)
+                            (clim3:paint-opaque ink)))))
+          (disk 6 (outline-color)) (disk 5 (mark-background))
+          (when selected (disk 3 (mark-color))))
+        (progn
+          (clim3:fill-path *disk-path* (outline-color))
+          (clim3:fill-path *inner-disk-path* (mark-background))
+          (when selected (clim3:fill-path *dot-path* (mark-color)))))))

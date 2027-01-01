@@ -72,7 +72,7 @@
   (or (clim3:application-status (application-of pane)) (default-text pane)))
 
 (defmethod make-contents-zone ((pane status-pane) contents)
-  (text-line-zone (clim3-gadgets:text contents)))
+  (text-line-zone (clim3-text:text contents nil nil :rendition 'clim3:mode-line)))
 
 ;;; Return a pane that shows the status of the application, or DEFAULT if
 ;;; that is NIL.
@@ -97,12 +97,7 @@
 (defmethod make-contents-zone ((pane title-pane) contents)
   (destructuring-bind (title style) contents
     (text-line-zone
-     (clim3-text:text title
-		      (or style
-			  (clim3-gadgets:gadget-text-style
-			   clim3-gadgets:*theme*))
-		      (clim3-gadgets:gadget-text-color
-		       clim3-gadgets:*theme*)))))
+     (clim3-text:text title style nil :rendition 'clim3:pane-label))))
 
 ;;; Return a pane that shows the title of the application.  STYLE is a text
 ;;; style, or NIL for the one of the theme.

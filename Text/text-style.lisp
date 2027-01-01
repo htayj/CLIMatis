@@ -87,7 +87,8 @@
 (defparameter *foundry-families*
   '((:free (:fixed "FreeMono") (:sans "FreeSans") (:serif "FreeSerif"))
     (:ubuntu (:fixed "Ubuntu Mono") (:sans "Ubuntu"))
-    (:camfer (:sans "Camfer"))))
+    (:camfer (:sans "Camfer"))
+    (:bitmap (:fixed "CLIM3 Fixed") (:sans "CLIM3 Sans") (:serif "CLIM3 Serif"))))
 
 (defun clim3:text-style (foundry family face size)
   (clim3:make-text-style

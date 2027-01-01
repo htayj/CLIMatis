@@ -78,14 +78,14 @@
 		     :vsprawl (clim3-sprawl:sprawl 13 13 nil)))
 
 (defmethod clim3-ext:appearance ((zone option-mark))
-  (gadget-text-color *theme*))
+  (role-ink 'clim3:gadget-label))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone option-mark))
   t)
 
 (defmethod clim3-ext:paint ((zone option-mark))
   (let ((middle (floor (clim3:height zone) 2))
-	(color (gadget-text-color *theme*)))
+        (color (role-ink 'clim3:gadget-label)))
     (paint-triangle (list (cons 0 (- middle 2))
 			  (cons 5 (- middle 7))
 			  (cons 10 (- middle 2)))
@@ -97,14 +97,14 @@
 
 (defmethod make-item-container ((choice option-pane))
   (setf (deck choice) (make-instance 'option-deck :pane choice))
-  (clim3:border
-   (raise-border-thickness *theme*)
-   (clim3:border
-    4 (clim3:hbox* (clim3:hbrick 4)
-		   (deck choice)
-		   (clim3:hbrick 10)
-		   (make-instance 'option-mark)
-		   (clim3:hbrick 2)))))
+  (metric-border
+   :raise
+   (metric-border
+    :option-padding (clim3:hbox* (metric-hframe :option-padding)
+                                 (deck choice)
+                                 (metric-hframe :option-gap)
+                                 (make-instance 'option-mark)
+                                 (metric-hframe :item-padding)))))
 
 (defmethod make-item-zone ((choice option-pane) item)
   (let ((label (funcall (label-function choice) item)))
@@ -117,7 +117,7 @@
 
 ;;; The parts are the ones of a button.
 (defmethod initialize-instance :after ((pane option-pane) &key)
-  (let ((base (clim3:opaque (foreground-color *theme*))))
+  (let ((base (theme-fill :foreground)))
     (setf (clim3:depth base) 200)
     (setf (clim3:children pane)
 	  (append (clim3:children pane)

@@ -40,13 +40,13 @@
   (subseq string 0 (position #\Newline string)))
 
 ;;; Show STRING in the header until another command has been executed.
-(defun show-message (string &optional (color *ink*))
+(defun show-message (string &optional (role 'clim3:informational-message))
   (setf (message-shown-p clim3:*application*) t)
   (setf (clim3:children (message clim3:*application*))
 	(clim3:left (label (format nil "~a~@[  ~a~]"
 				   (first-line string)
 				   (given-up-text clim3:*application*))
-			   *label-style* color))))
+			   role))))
 
 ;;; Show STRING, which says how things are, in the header.  It comes back
 ;;; after a command that says nothing.
@@ -71,12 +71,11 @@
 	      6
 	      (clim3:hbox*
 	       (clim3:hbrick 14)
-	       (clim3:hsnug (clim3:left (label title *title-style*)))
+	       (clim3:hsnug (clim3:left (label title 'clim3:heading)))
 	       (clim3:hbrick 20)
 	       (message application)
 	       (clim3:hbrick 14)
-	       (clim3:hbrick 80 button))))
-	    (clim3-gadgets:background-color clim3-gadgets:*theme*))))
+	       (clim3:hbrick 80 button)))))))
     (setf (clim3:children (content application))
 	  (let ((zone (limit-width (page-width view) zone))
 		(height (page-height view)))
@@ -105,7 +104,7 @@
   (let ((text (format nil "~a was given up."
 		      (clim3:command-label command-name))))
     (setf (given-up-text application) nil)
-    (show-message text)
+    (show-message text 'clim3:warning-message)
     (setf (given-up-text application) text)))
 
 ;;; If a command is still waiting when an action is returned, then that
@@ -159,7 +158,7 @@
   (let ((message (substitute #\Space #\Newline
 			     (format nil "Error: ~a" condition))))
     (format *error-output* "~&~a~%" message)
-    (show-message message *warning-color*)))
+    (show-message message 'clim3:error-message)))
 
 (defmethod clim3:handle-command-error
     ((application demo-application) condition)

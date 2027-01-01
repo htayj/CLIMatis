@@ -10,5 +10,6 @@
    (:file "scrollbar" :depends-on ("packages" "theme"))
    (:file "slider" :depends-on ("packages" "scrollbar"))
    (:file "indicators" :depends-on ("packages"))
+   (:file "profiles" :depends-on ("theme" "scrollbar" "slider" "indicators"))
    (:file "changes" :depends-on ("theme" "scrollbar" "slider" "indicators"))))
 

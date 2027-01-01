@@ -1,0 +1,326 @@
+Renditions and themes in CLIM3
+==============================
+
+Design proposal, not a description of the current interface.
+
+A Listener should be able to print an error, offer a restart and identify
+what a mouse click would do without knowing how any of those things look.
+The same application should work under the default theme, on a one-bit
+CADR-style display and in a Genera-style environment.  Changing the theme
+must not change the objects presented, the commands available or the
+meaning of a click.
+
+Call the coordinated visual specification a rendition.  Keep the word
+face for the typographic component of a text style.  Extend the existing
+CLIM3 gadget theme rather than introducing a second theme system.
+
+
+What the application names and what the theme supplies
+------------------------------------------------------
+
+A role names the purpose of some output.  A rendition says how to show
+it.  A theme supplies renditions for roles, as well as the dimensions,
+component implementations and frame treatments that give an application
+its overall appearance.  A zone does the layout and painting.
+
+For example, LISTENER-PROMPT is a role.  The default theme might show
+it in bold with a distinct ink.  A monochrome theme might use a different
+font and a rule.  Neither changes the prompt string, its editable extent
+or its relationship to the command reader.
+
+Keep the following distinctions in the public interface:
+
+  * A text style specifies family, face and size.  A face such as :BOLD
+    is not a color.  The port resolves a style to fonts for its device.
+
+  * An ink specifies what to paint with.  A color, a pixel with opacity
+    and a repeating tile are all inks.  A stipple need not be simulated
+    by a translucent gray wash.
+
+  * A decoration specifies a mark and its geometry.  An underline is a
+    line drawn with an ink, not an ink or a new kind of font face.
+
+  * A rendition combines independent attributes.  It is not a zone, a
+    presentation type, a command or a replacement for the value returned
+    by CLIM3-EXT:APPEARANCE for incremental repainting.
+
+  * A theme decides how to render a menu or scrollbar.  It does not
+    decide the contents of the menu or the action of the scrollbar.
+
+
+Writing an application
+----------------------
+
+The following forms illustrate the proposed interface.  The role names
+are symbols, so two application packages can use the same spelling without
+sharing a definition.  In the defining form the names are literal.
+
+  (clim3:define-rendition listener-prompt
+    (:inherit clim3:command-prompt))
+
+  (clim3:define-rendition listener-error
+    (:inherit clim3:error-message))
+
+  (clim3:with-rendition (stream 'listener-error)
+    (write-string "The variable " stream)
+    (clim3:with-rendition (stream 'clim3:strong-emphasis)
+      (write-string "FOO" stream))
+    (write-string " is unbound." stream))
+
+If STRONG-EMPHASIS specifies only a bold face, FOO retains the ink and
+size of the error message.  Ordinary stream output resumes the enclosing
+rendition on exit, including a nonlocal exit.  A retained zone can name
+the same role without first creating a stream:
+
+  (clim3:rendition 'listener-prompt (clim3:paragraph "Listener"))
+
+The wrapper supplies defaults to its contents.  It must not change hit
+testing, introduce a second presentation or put decoration characters
+into copied text.  Explicit local text styles and inks remain available
+for content whose appearance is itself information, such as a color
+sample.  A theme is not a filter over every pixel in the application.
+
+Start with a small set of shared roles for ordinary text, emphasis,
+strong emphasis, headings, prompts, messages, warnings and errors;
+presentation highlights and selections; gadget and menu labels, editable
+and read-only fields; and pane labels, mode lines and pointer documentation.
+Applications should specialize these roles rather than add application
+names to the shared vocabulary.
+
+
+Rendition values and resolution
+-------------------------------
+
+MAKE-RENDITION constructs an immutable, possibly partial value.  For
+example, a theme author could supply this override:
+
+  (setf (clim3:find-rendition 'listener-error theme)
+        (clim3:make-rendition
+         :text-style (clim3:make-text-style nil :bold nil)
+         :foreground-ink clim3:+black+
+         :underline t))
+
+Support :TEXT-STYLE, :FOREGROUND-INK, :BACKGROUND-INK, :UNDERLINE,
+:OVERLINE, :STRIKE-THROUGH, :OUTLINE, :INVERSE-VIDEO and :BASELINE-OFFSET.
+A decoration can request the default mark or specify its ink, thickness
+and line style.  A mark with no ink of its own uses the effective text
+ink.  Its extent must be accounted for in clipping and damage computation.
+
+DEFINE-RENDITION declares a role, an optional single parent and a partial
+default.  FIND-RENDITION returns the role's inherited, theme-specific
+specification, not a fully painted result.  Its SETF function replaces
+only that theme's override for the named role.  A theme need not know
+about every application: a new role inherits even if the theme provides
+no entry for it.  Report unknown roles and inheritance cycles with the
+names involved; do not silently substitute ordinary text.
+
+Resolve a role from the oldest ancestor down.  At each step apply the
+role's declared defaults and then the theme's override for that role.
+Do not fill absent attributes from the theme's ordinary text until the
+outermost drawing context is established.  Otherwise a nested request
+for bold would unexpectedly reset the error ink.  Apply the inherited
+specification over the enclosing context, then any explicit local
+attributes.  Keep the unresolved role and local overrides for redisplay.
+
+MERGE-RENDITIONS takes the more specific value first, as does
+CLIM3:MERGE-TEXT-STYLES.  Omission means inheritance.  An explicit NIL
+clears an optional decoration or background; it is not omission.  A
+specified ink replaces the inherited ink.  Merge partial text styles by
+component.  Resolve relative sizes against the enclosing size in order,
+once per layer, never against the result of the previous repaint.
+
+Inverse video exchanges the effective foreground and background for
+painting.  Where there is no local background, use the enclosing surface
+ink.  Do not invert arbitrary pixels in the destination.  Temporary
+outlines and other feedback can be added and removed as zones.  Moving
+the pointer over a presentation must not reflow the text under it.
+
+
+Integrating with CLIM3
+----------------------
+
+Keep rendition values and merging below the gadget layer.  Text streams,
+paragraphs and presentations must be able to use them without loading
+CLIM3-GADGETS.  Let the application supply the role resolver; the existing
+CLIM3-GADGETS:THEME implements it.  A stream without a gadget theme uses
+the declared defaults and its own text and ink defaults.
+
+Preserve CLIM3-GADGETS:WITH-THEME for the whole run of an application,
+including its application thread.  Do not rely on binding it around a
+constructor: today a button can capture its base color at construction
+and consult a different theme when painting its edges.  Construction,
+measurement, painting and feedback must agree on the effective theme.
+
+Move existing gadget text and color defaults into the corresponding
+roles.  Do not keep two independently writable sources for the same
+choice.  Replace fixed application chrome colors, including the Listener's
+white surround and red error output, with roles.  Leave intentional
+content colors alone.
+
+Keep spacing, padding, border widths, scroll margins and cursor dimensions
+in the theme.  Extend the existing choice of scrollbar, slider and mark
+classes to menu, button, text-control and focus treatments where changing
+inks and metrics is insufficient.  Provide treatments for pane labels,
+title strips, shadows, mode lines and pointer documentation.  The hosting
+window system still controls any decoration it draws outside CLIM3.
+
+A new rendition or theme must update retained output as well as new
+output.  Use the existing update, layout and repaint protocols:
+
+  * For an ink change, repaint the affected output.  A change of role
+    definition also affects roles that inherit the changed attributes.
+  * For font, baseline, spacing or extent changes, remeasure and lay out
+    the affected zones before painting.  Invalidate affected font metrics
+    when a device mapping changes.
+  * For a different gadget implementation, reconstruct the affected
+    visual hierarchy while preserving application objects, focus, input,
+    selection and scroll position.  Do not rerun a Listener command to
+    reproduce its output.
+
+
+Historical profiles and acceptance
+----------------------------------
+
+Use the same Listener, output, menus and pointer actions for each profile.
+Compare with a specific release, not an average of unrelated machines.
+
+  CADR-303-MONO.  Use the System 303 Listener and System Menu as the
+  reference: black on white, sparse content-sized menus, crisp rules,
+  an outline around the current item, a mode line and mouse documentation.
+  Distinguish focus, errors, selection and disabled controls without hue
+  or translucent overlays.
+
+  GENERA-85-MONO.  Use the Genera 8.5 Dynamic Lisp Listener and System
+  Menu: differentiated title, heading and body styles, a titled popup
+  with a lower-right shadow, framed panes, labels and context-sensitive
+  documentation.  Exercise inline choices and constraints in a form.
+  These are visual treatments of real presentations, not pictures of
+  controls.
+
+  In the 8.5 captures, the initial Listener alone has the heavy nested
+  "tombstone" frame.  Use CLIM3-GADGETS:INITIAL-WORKSPACE with the body,
+  controls, status and pointer-documentation panes for this arrangement.
+  Ordinary panes have light rules.  The mouse documentation occupies
+  the black band above the white status line.  The Listener keeps its
+  separate results, Inspector and command history; a wrapping transcript
+  has no horizontal scroll bar.  CLIM3 Screen supplies the 8 by 14 cell
+  and substitute slanted faces, not Symbolics' resident typefaces.
+
+  References: Genera 8.5 SYS.SCT, DYNAMIC-WINDOWS/DYNAMIC-WINDOW-MIXINS
+  version 204 (margin components), WINDOW/SYSMEN version 250 (menu
+  headings) and WINDOW/WHOLIN version 361 (mouse documentation and
+  status).  Compare the museum's dynamic-lisp-listener-multiple-values,
+  system-menu and accepting-values-gc-options captures at native size.
+
+  Medley Interlisp-D.  Use a separate Xerox profile to check that the
+  protocol is not specific to the MIT lineage.  Exercise a stippled
+  surround, distinctive title regions and full-cell menu inversion.
+
+Treat historical fidelity as a separate requirement from role coverage.
+Exact one-bit output needs bitmap glyphs with their original advances,
+bearings and baselines, integer scaling, pixel-aligned rules and stipples,
+and a declared fallback for missing glyphs.  A generic monospaced font
+is not an exact match.  A printer can resolve the same text style to
+another font without changing the role.
+
+Implementation roadmap
+----------------------
+
+Use the Listener throughout.  The examples above describe the design;
+the checks below distinguish an implemented facility from an interface
+that only works on a freshly constructed sample.
+
+  1. Immutable renditions, merging and decorations.  Introduce partial
+     values, explicit clearing, relative sizes, decoration geometry and
+     effective ink exchange.  Check nested emphasis, cleared attributes,
+     clipping and repeated painting without accumulated inversion.
+
+  2. Named roles, inheritance and theme-specific resolution.  Supply
+     shared roles, application-defined children and per-theme overrides.
+     Check unknown names, cycles, independent themes and lookup of a new
+     child in a theme that only knows its parent.
+
+  3. Streams, paragraphs, presentations and gadgets.  Carry the role
+     through retained text, wrapping and redisplay.  Check nested scopes
+     and unwinding, mixed styles, pointer hits, selection and copying.
+
+  4. Gadget and frame rendering protocols.  Make control treatments,
+     metrics, menu feedback, frame borders, labels and pointer-documentation
+     areas theme choices.  Exercise the same controls by mouse and keyboard
+     with different treatments; preserve the default look.
+
+  5. Application appearance.  Migrate the Listener and the other bundled
+     applications to semantic roles for chrome, prompts, output and
+     diagnostics.  Verify that intentional color samples stay literal
+     while the surrounding application follows the theme.
+
+  6. Bitmap fonts and exact-pixel rendering.  Load raster glyphs, map
+     families and faces, preserve advances, bearings and baselines, and
+     specify missing-glyph behavior.  Compare measured and painted bounds,
+     one-bit pixels and integer-scaled output.  Keep other ports usable.
+
+  7. CADR System 303.  Exercise the sparse menu, outline feedback, one-bit
+     rules, stipples and mode line described above.  Inspect a rendered
+     Listener and check that states are distinguishable without color.
+
+  8. Genera 8.5.  Exercise the titled, shadowed menu, typography, frame,
+     inline choices and presentation documentation.  Verify the same
+     commands, selected objects and pointer actions as under CADR.
+
+  9. Live customization and switching.  Edit a role and switch themes
+     in a running application.  Check inherited changes, old and new
+     output, metric changes, retained focus, selection, scrolling and
+     unfinished input.  Compare with a fresh rendering.  No command
+     replay or theme leakage to a different application.
+
+ 10. Xerox Medley.  Use its distinct surround, labels and full-cell menu
+     feedback to test the protocols independently.  Run the Listener
+     comparison again, including switches back to the default theme.
+     No application conditional may identify a historical profile.
+
+The proposal succeeds when the Listener needs no theme-specific branches;
+old and new output agree after a switch; a nested emphasis preserves its
+surrounding ink; an explicitly cleared underline stays cleared; pointer
+feedback restores the prior display without changing line breaks; and
+copying, inspecting a value and invoking a command still operate on the
+same content.  Keep the default theme usable throughout.
+
+
+Reserved for later: Ordinatio
+-----------------------------
+
+A rendition answers "How is this role shown?"  A theme supplies a set of
+such answers and the visual conventions of the components.  An ordinatio
+would operate one level above a theme: "Which theme or themes apply here,
+and how are they applied together?"
+
+For example, should a workstation-wide choice govern every pane, or can
+a document keep its own theme while the surrounding tools follow another?
+If several choices apply, who sets their scope and precedence?  Revisit
+these questions after the single-theme protocol has concrete users.  Do
+not introduce a new package, policy object or second inheritance hierarchy
+for them now.  Ordinatio is not another name for a theme or a rendition.
+
+
+Precedents
+----------
+
+Strandh's original gadget theme separates text style from text color
+(Gadgets/theme.lisp, revision e4c7319c).  See also the specification's
+chapters on gadgets, colors and text styles, and changes from CLIM II.
+The proposed role mechanism borrows the customizability of Emacs faces,
+not their meaning of FACE.  Xerox TEdit's character looks are a close
+precedent for combining typography and decoration.
+
+Rendition is also the term used in modern scholarly encoding for the
+appearance of a textual element, distinct from its function.  Ordinatio
+alludes to the organization of a manuscript.  The proposed software
+meanings are not claims about the vocabulary of medieval scribes.
+
+  https://interlisp.org/documentation/2021-interlisp-book-3.pdf (1.3.8)
+  https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-rendition.html
+  https://academic.oup.com/edited-volume/40194/chapter/342370921
+  https://github.com/htayj/lisp-machine-container-museum/blob/main/docs/cadr-and-genera-interface-style-guide.md
+  https://github.com/htayj/lisp-machine-container-museum/blob/main/docs/medley/interface-style-guide.md
+
+Related research: http://192.168.7.152:7070/ui/#cards/lisp-workstation-research

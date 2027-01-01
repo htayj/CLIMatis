@@ -1,10 +1,16 @@
 (cl:in-package #:clim3-listener)
 
+(clim3:define-rendition listener-error (:inherit clim3:error-message))
+
 (defparameter *command-table*
   (clim3:make-command-table
    :commands '(clim3:evaluate-form describe-object describe-class
 	       describe-function describe-package set-package
-	       list-directory show-file help clim3:quit)))
+	       list-directory show-file help clim3:quit)
+   :menu '(("Listener" ("Set package" set-package) ("Help" help) ("Quit" clim3:quit))
+	   ("Describe" ("Object" describe-object) ("Class" describe-class)
+	    ("Function" describe-function) ("Package" describe-package))
+	   ("Files" ("List directory" list-directory) ("Show file" show-file)))))
 
 (clim3:define-application listener ()
   ((%package :initarg :package :accessor working-package)
@@ -18,26 +24,32 @@
    (results (clim3:output-pane :lines 24 :limit nil))
    (input (clim3:command-pane :prompt "Listener" :columns 64
 			      :transcript-lines 4 :grow-transcript-p t))
-   (inspection (clim3:wrap (clim3:paragraph "Click a value to inspect it here. Click a slot value to follow it."))))
+   (inspection (clim3:wrap
+		(clim3:paragraph "Click a value to inspect it here. Click a slot value to follow it."
+				 :rendition 'clim3:informational-message)))
+   (mode (clim3:status-pane))
+   (hints (clim3:pointer-documentation-pane
+	   :default "Click a value to inspect it. Shift-drag to mark; Ctrl-C copies.")))
   (:layouts
    (main
-    (clim3-gadgets:framed
-     (clim3:vbox*
-      (clim3:vsnug controls)
-      (clim3:vbrick 10)
-      (clim3:sponge
-       (clim3-gadgets:hsplit
-	(list (clim3-gadgets:vsplit (list results input) :default '(4 1))
-	      (clim3:border 8 (clim3-gadgets:labelled inspection "Inspector")))
-	:default '(2 1))))
-     :thickness 0 :padding 12 :background (clim3:make-color 1 1 1)))))
+    (clim3-gadgets:initial-workspace
+     (clim3-gadgets:hsplit
+      (list (clim3-gadgets:vsplit
+             (list (clim3-gadgets:themed-pane results :label "Listener")
+                   (clim3-gadgets:themed-pane input))
+             :default '(4 1))
+            (clim3-gadgets:themed-pane inspection :label "Inspector"))
+      :default '(2 1))
+     controls mode hints))))
 
 (defun inspector (listener)
   (clim3:find-pane 'inspection listener))
 
 (defun show-package (listener)
   (let ((name (package-name (working-package listener))))
-    (setf (clim3:child (package-button listener))
+    (setf (clim3:application-status listener)
+	  (format nil "Lisp Listener  |  ~a  |  Type a command or a Lisp form. Tab completes." name)
+	  (clim3:child (package-button listener))
 	  (clim3-gadgets:button (clim3-gadgets:text (format nil "Package: ~a" name))
 				'set-package))))
 
@@ -60,7 +72,7 @@
 	  (*print-level* 6)
 	  (*print-length* 20)
 	  (*print-readably* nil))
-      (clim3:with-text-color (stream (clim3:make-color 0.7 0.1 0.1))
+      (clim3:with-rendition (stream 'listener-error)
 	(format stream "~&Error: ~a~%"
 		(handler-case (princ-to-string condition)
 		  (error () "The condition could not be printed.")))))
@@ -69,9 +81,9 @@
 (defun toolbar (listener)
   (show-package listener)
   (clim3:hsponge
-   (clim3:hbox* (package-button listener)
+   (clim3:hbox* (clim3:menu-bar-pane)
 		(clim3:hbrick 10)
-		(clim3-gadgets:text "Type a command or a Lisp form.  Tab completes.")
+		(package-button listener)
 		(clim3:sponge)
 		(clim3-gadgets:button (clim3-gadgets:text "Help") 'help)
 		(clim3:hbrick 6)

@@ -143,7 +143,9 @@
 ;;; Nothing is asked for at first, whatever the command loops and the dialogs
 ;;; around the call are waiting for.
 (defun call-as-application (application function)
-  (let ((clim3-presentation:*other-requests*
+  (let ((same-application-p (and (boundp 'clim3:*application*)
+                                 (eq clim3:*application* application)))
+        (clim3-presentation:*other-requests*
 	  (if (boundp 'clim3:*application*)
 	      (acons clim3:*application*
 		     (clim3-presentation:requests-of clim3:*application*)
@@ -159,7 +161,13 @@
 	(clim3-ext:*command-table* nil)
 	(*dialog* nil)
 	(*evaluation* nil))
-    (funcall function)))
+    ;; Two runs can share a theme without sharing its dynamic binding.
+    (if (or (null (clim3:application-theme application))
+            (and same-application-p
+                 (eq clim3-gadgets:*theme* (clim3:application-theme application))))
+	(funcall function)
+	(clim3-gadgets:with-theme ((clim3:application-theme application))
+	  (funcall function)))))
 
 ;;; Have the thread of APPLICATION call FUNCTION, without arguments and as
 ;;; CALL-AS-APPLICATION does.  Any thread can call this function, and it does

@@ -5,7 +5,8 @@
   (:import-from #:clim3 #:selectable-output #:output-selection-string
 		#:copy-output-selection #:clear-output-selection)
   (:export
-   #:theme
+   #:theme #:make-theme #:theme-profile #:theme-metric #:theme-treatment
+   #:themed-pane #:surround #:themed-background #:initial-workspace
    #:*theme* #:with-theme
    #:foreground-color #:background-color
    #:highlight-opacity #:highlight-color

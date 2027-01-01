@@ -3,8 +3,8 @@
 (defparameter clim3:*presentation-highlight-color*
   (clim3:make-color 0.5 1.0 0.5))
 
-(defparameter clim3:*presentation-text-color*
-  (clim3:make-color 0.0 0.0 0.0))
+(defparameter *default-presentation-text-color* (clim3:make-color 0.0 0.0 0.0))
+(defparameter clim3:*presentation-text-color* *default-presentation-text-color*)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

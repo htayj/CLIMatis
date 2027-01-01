@@ -33,12 +33,30 @@
    string line :combine-marks t))
 
 (defclass text (clim3:monochrome)
-  ((%style :initarg :style :reader style)
+  ((%style :initarg :style :initform nil :reader local-style)
+   (clim3-graphics::%ink :initform nil :reader local-ink)
+   (%rendition :initarg :rendition :initform nil :reader clim3-ext:text-rendition)
    (%base-direction :initarg :base-direction :initform :left-to-right :reader base-direction)
    (%display :initform nil :reader display)
    (%chars :initarg :chars
 	   :initform (make-array 0 :element-type 'character)
 	   :reader chars)))
+
+(defun text-value (zone)
+  (resolve-layers (local-layers (clim3-ext:text-rendition zone)
+                                (local-style zone) (local-ink zone))
+                  zone))
+
+(defmethod style ((zone text))
+  (clim3:rendition-text-style (text-value zone)))
+
+(defmethod clim3:ink ((zone text))
+  (clim3:rendition-foreground-ink (text-value zone)))
+
+(defmethod clim3-ext:refresh-rendition ((zone text))
+  (when clim3::*rendition-metrics-changed-p*
+    (when (clim3-zone::hsprawl-computed-p zone) (setf (clim3:hsprawl zone) nil))
+    (when (clim3-zone::vsprawl-computed-p zone) (setf (clim3:vsprawl zone) nil))))
 
 ;;; Keep CHARS in logical order for copying and updating.  Only a zone
 ;;; that needs reordering has a second string.
@@ -86,31 +104,37 @@
 
 (defmethod clim3-ext:compute-vsprawl ((zone text))
   (setf (clim3-ext:vsprawl zone)
-	(let ((height (+ 1 (clim3:text-style-ascent
-                            (clim3-ext:client zone) (style zone))
-			 (clim3:text-style-descent
-			  (clim3-ext:client zone) (style zone)))))
-	  (clim3-sprawl:sprawl height height height))))
+        (multiple-value-bind (above below) (run-dimensions (clim3-ext:client zone) (text-value zone))
+          (let ((height (+ above below)))
+            (clim3-sprawl:sprawl height height height)))))
 
 ;;; STRING is copied, so that it can be modified and then used for another
 ;;; zone.
-(defun text (string style color &key (base-direction :left-to-right))
-  (make-instance 'text :style style :chars (copy-seq string) :color color
+(defun text (string style color &key (base-direction :left-to-right) rendition)
+  (when rendition (clim3-ext:effective-rendition rendition))
+  (make-instance 'text :style style :chars (copy-seq string) :color color :rendition rendition
 		 :base-direction base-direction))
 
 ;;; The style can have components that come from the default style.
 (defmethod clim3-ext:appearance ((zone text))
-  (list* (displayed-text zone) (clim3:merge-text-styles (style zone))
-	 (call-next-method)))
+  (let ((value (text-value zone)))
+    (list (displayed-text zone) (clim3:rendition-text-style value)
+          (clim3-ext:text-rendition zone) (enclosing-layers zone)
+          (clim3::rendition-environment) (feedback-ink zone)
+          (mapcar #'clim3-color:ink-appearance (rendition-inks value)))))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone text))
   :clipped)
 
 (defmethod clim3-ext:paint ((zone text))
   (let* ((string (displayed-text zone))
-	 (left (horizontal-extents clim3:*port* (style zone) string)))
+         (value (text-value zone))
+         (*feedback-ink* (feedback-ink zone))
+         (left (horizontal-extents clim3:*port* (clim3:rendition-text-style value) string))
+         (baseline (run-dimensions clim3:*port* value)))
     (clim3:with-position ((- left) 0)
-      (clim3:paint-text string (style zone) (clim3:ink zone)))))
+      (paint-run string value baseline t)
+      (paint-run string value baseline))))
 
 ;;; The text starts at the left edge, and can be shorter than the zone.
 (defmethod clim3-ext:areas-to-read ((zone text))

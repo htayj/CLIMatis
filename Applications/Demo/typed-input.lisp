@@ -340,24 +340,18 @@
 (defun calendar-cell (zone)
   (clim3:hbrick 30 (clim3:vbrick 26 (clim3:center zone))))
 
-(defparameter *chosen-day-color* (clim3:make-color 0.75 0.8 1.0))
-
-;;; As large as the other days.
-(defparameter *today-style* (clim3:text-style :free :sans :bold 12))
-
 (defun date-zone (day chosen-day)
   (calendar-cell
    (make-instance 'clim3:standard-presentation
      :gem day
      :type (clim3:ptype 'calendar-day)
-     :content (let* ((text (format nil "~d" (date day)))
-		     (zone (clim3:border
-			    3 (if (same-day-p day (funcall *today-function*))
-				  (label text *today-style* *accent*)
-				  (label text)))))
-		(if (same-day-p day chosen-day)
-		    (panel zone *chosen-day-color*)
-		    zone)))))
+     :content (clim3:border
+	       3 (clim3-text:text
+		  (format nil "~d" (date day)) nil nil
+		  :rendition (append (when (same-day-p day (funcall *today-function*))
+				       '(clim3:strong-emphasis))
+				     (when (same-day-p day chosen-day)
+				       '(clim3:presentation-selection))))))))
 
 (defun week-rows (first chosen-day)
   (let ((cells (append (loop repeat (weekday first)
@@ -378,7 +372,7 @@
 (defun show-month (wrap first chosen-day)
   (flet ((turn-button (text count)
 	   (clim3-gadgets:button
-	    (label text)
+	    (label text 'clim3:button-label)
 	    (lambda (button)
 	      (declare (ignore button))
 	      (show-month wrap (first-of-month first count) chosen-day)))))
@@ -388,7 +382,7 @@
 			(clim3:sponge)
 			(clim3:center (label (format nil "~4,'0d-~2,'0d"
 						     (year first) (month first))
-					     *heading-style* *accent*))
+					     'clim3:subheading))
 			(clim3:sponge)
 			(turn-button ">" 1))
 	   (clim3:hbox (loop for name in '("Mo" "Tu" "We" "Th" "Fr" "Sa" "Su")

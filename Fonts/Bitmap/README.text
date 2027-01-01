@@ -1,0 +1,57 @@
+CLIM3 bitmap strikes
+====================
+
+(clim3:text-style :bitmap :fixed :roman 12) selects CLIM3 Fixed.
+Use :sans and :serif for CLIM3 Sans and CLIM3 Serif.  These are X11
+screen fonts, not copies of the original CADR, Genera or Medley fonts.
+The nominal CLIM3 size 12 gives the original strike at unit scale;
+size 24 or device scale 2 doubles every pixel.  The nearest positive
+integer magnification is used, with ties rounded up.  The fixed family
+has regular, bold and oblique strikes; for bold oblique it uses bold.
+The proportional families have all four faces.
+
+(clim3:make-text-style "CLIM3 Screen" :roman 12) selects the same Misc
+Fixed strikes with one extra row of leading below the glyphs. At unit
+scale the listener grid is 8 by 14 pixels (11 above the baseline, the
+baseline row and 2 below). For (:bold :italic), Screen shears the bold
+strike right by one pixel per five rows above the baseline, rounded to
+whole pixels before magnification. Ink may overhang the cell; the pen
+still advances by the original DWIDTH. No extra font files are loaded.
+
+To add a family, supply the paths of horizontal Unicode BDF 2.1 files:
+
+  (clim3-fonts:register-bitmap-font-family
+    "My Screen" :generic :fixed :size 12
+    :files '((:roman #p"screen.bdf") (:bold #p"bold.bdf")))
+
+Registration reads the files, so replacing a file takes effect on the
+next registration.  Encodings are Unicode scalar values, not private
+indices; unencoded glyphs are skipped.  The advance is DWIDTH, not the
+width of the bitmap.  FONT_ASCENT and FONT_DESCENT are minima. Some
+accented letters in these strikes extend beyond those values. At load
+time each strike's line box grows to fit every encoded glyph's nonempty
+rows, ignoring blank margins. The baseline is common to the entire
+strike; each glyph keeps its original offset relative to that baseline.
+
+Missing characters use DEFAULT_CHAR in that same
+strike or, if unavailable, U+FFFD or the question mark.  A font without
+any replacement is rejected. Missing default-ignorable characters take
+no space and leave no ink.  No outline font lookup or antialiasing is
+involved.  Text remains Unicode regardless of the glyph displayed.
+
+Sources and licenses
+--------------------
+
+8x13*.bdf: Misc Fixed from X.Org font-misc-misc 1.1.3, public domain.
+See COPYING.misc and the properties in each strike.
+https://www.x.org/archive/individual/font/font-misc-misc-1.1.3.tar.xz
+SHA256 79abe361f58bb21ade9f565898e486300ce1cc621d5285bec26e14b6a8618fed
+
+helv*14.bdf and tim*14.bdf: Helvetica and Times from X.Org
+font-adobe-75dpi 1.0.4. Copyright 1984-1989, 1994 Adobe Systems
+Incorporated. Copyright 1988, 1994 Digital Equipment Corporation.
+See the accompanying COPYING.adobe for the full permission notice,
+which is also in each strike. Only trailing whitespace on an empty
+COMMENT was removed. No glyphs or metrics were changed.
+https://www.x.org/archive/individual/font/font-adobe-75dpi-1.0.4.tar.xz
+SHA256 1281a62dbeded169e495cae1a5b487e1f336f2b4d971d92911c59c103999b911

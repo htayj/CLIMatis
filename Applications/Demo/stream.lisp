@@ -5,12 +5,6 @@
 ;;; A zone that shows one line of a response, which is typically an
 ;;; entire paragraph.
 
-(defparameter *text-style* (clim3:text-style :free :sans :roman 13))
-
-(defparameter *code-style* (clim3:text-style :free :fixed :roman 12))
-
-(defparameter *code-background* (clim3:make-color 0.92 0.93 0.96))
-
 (defparameter *left-margin* 16)
 
 (defparameter *right-margin* 16)
@@ -33,8 +27,11 @@
   '((%kind :description) (%text :description) (%paragraph :description)
     (%cursor-p :description)))
 
-(defun row-style (row)
-  (if (eq (kind row) :code) *code-style* *text-style*))
+(defun row-role (row)
+  (if (member (kind row) '(:code :fence)) 'clim3:fixed-pitch 'clim3:ordinary-text))
+
+(defun row-rendition (row)
+  (clim3-ext:effective-rendition (row-role row)))
 
 ;;; The position of the text of ROW.
 (defun text-position (row)
@@ -45,9 +42,10 @@
 
 ;;; The distance between the tops of two lines of text.
 (defun line-height (row)
-  (+ (clim3:text-style-ascent clim3:*port* (row-style row))
-     (clim3:text-style-descent clim3:*port* (row-style row))
-     3))
+  (let ((style (clim3:rendition-text-style (row-rendition row))))
+    (+ (clim3:text-style-ascent clim3:*port* style)
+       (clim3:text-style-descent clim3:*port* style)
+       3)))
 
 ;;; Make new contents for ROW.  Nothing in the old ones remains marked.
 (defun fill-row (row)
@@ -61,8 +59,7 @@
       (:fence (show-nothing (floor (line-height row) 3)))
       ((:paragraph :item :code)
        (setf (paragraph row)
-	     (clim3:paragraph (text row) :style (row-style row) :color *ink*
-					 :line-spacing 2))
+	     (clim3:paragraph (text row) :rendition (row-role row) :line-spacing 2))
        (setf (clim3:children row)
 	     (clim3:hbox*
 	      (clim3:hbrick (text-position row))
@@ -72,6 +69,10 @@
 
 (defmethod initialize-instance :after ((row response-row) &key)
   (fill-row row))
+
+;;; Paragraphs remeasure themselves. Only the spacers have a saved height.
+(defmethod clim3-ext:refresh-rendition :after ((row response-row))
+  (unless (paragraph row) (fill-row row)))
 
 ;;; The user can mark the text of a row.  A row without any is an empty line.
 (defmethod clim3-ext:output-content ((row response-row))
@@ -91,12 +92,15 @@
     (setf (kind row) kind
 	  (text row) text)
     (if extended-p
-	(clim3-ext:append-text (paragraph row) text old-length (length text)
-			       (row-style row) *ink*)
+	(write-string text (clim3:make-text-output-stream (paragraph row)) :start old-length)
 	(fill-row row))))
 
 (defmethod clim3-ext:appearance ((row response-row))
-  (list (kind row) (cursor-p row)))
+  (let* ((value (row-rendition row))
+	 (paper (clim3:rendition-background-ink value)))
+    (list (kind row) (cursor-p row)
+	  (clim3-color:ink-appearance (clim3:rendition-foreground-ink value))
+	  (when paper (clim3-color:ink-appearance paper)))))
 
 (defun paint-cursor (row)
   (multiple-value-bind (hpos vpos height)
@@ -106,17 +110,19 @@
 	   (paragraph row) (length (text row))))
     (clim3:with-area ((+ (text-position row) 1 hpos) (+ 1 vpos)
 		      *cursor-width* (- height 4))
-      (clim3:paint-opaque *accent*))))
+      (clim3:paint-rectangle (clim3:rendition-foreground-ink (row-rendition row))))))
 
 (defmethod clim3-ext:paint ((row response-row))
   (when (member (kind row) '(:code :fence))
-    (clim3:with-area (*left-margin* 0
-		      (- (clim3:width row) *left-margin* *right-margin*)
-		      (clim3:height row))
-      (clim3:paint-opaque *code-background*)))
+    (let ((paper (clim3:rendition-background-ink (row-rendition row))))
+      (when paper
+	(clim3:with-area (*left-margin* 0
+			  (- (clim3:width row) *left-margin* *right-margin*)
+			  (clim3:height row))
+	  (clim3:paint-rectangle paper)))))
   (when (eq (kind row) :item)
     (clim3:with-area ((- (text-position row) 13) 8 5 5)
-      (clim3:paint-opaque *accent*)))
+      (clim3:paint-rectangle (clim3:rendition-foreground-ink (row-rendition row)))))
   (call-next-method)
   (when (cursor-p row)
     (paint-cursor row)))

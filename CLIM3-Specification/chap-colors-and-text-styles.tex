@@ -258,6 +258,69 @@ face is used when there is no italic one, and the other way around.
 The size is a positive real number of points, or one of
 \code{:smaller} and \code{:larger}.
 
+\subsection{Renditions}
+
+A \emph{role} is a symbol naming what the output is for.  Its
+\emph{rendition} describes how to show it.  The face of a text style
+remains a typographic variant.  For example, to emphasize a word in an
+error without choosing its color:
+\begin{verbatim}
+(clim3:define-rendition parse-failure (:inherit clim3:error-message)
+  :underline t)
+(clim3:with-rendition (stream 'parse-failure)
+  (write-string "Expected a " stream)
+  (clim3:with-rendition (stream 'clim3:strong-emphasis)
+    (write-string "number" stream)))
+\end{verbatim}
+
+\Defun {make-rendition} {\key text-style foreground-ink background-ink
+  underline overline strike-through outline inverse-video baseline-offset}
+
+Return an immutable, possibly partial rendition.  An omitted attribute
+inherits.  An explicit \code{nil} removes a background or decoration or
+cancels inversion.  A positive baseline offset raises the text.
+Inversion exchanges the effective inks; it does not flip pixels in the
+destination.  A decoration is \code{t} for a single solid mark in the
+text ink, or a value from \code{make-decoration}.
+
+\Defun {make-decoration} {\key ink (thickness 1) (style :solid)}
+
+The thickness is a positive integer.  The style is \code{:solid},
+\code{:double}, \code{:dotted} or \code{:wavy}.  An omitted ink follows
+the foreground.
+
+\Defun {merge-renditions} {specific base}
+
+Overlay the specified attributes of \code{specific} on \code{base}.
+Text styles merge by component; successive relative sizes take effect
+in order, starting from the enclosing size.
+
+\Defmacro {define-rendition} {name (\key inherit) \rest attributes}
+
+Declare a role with optional default attributes as for
+\code{make-rendition}.  The name and its single optional parent are
+literal symbols.  An unknown parent signals \code{unknown-rendition};
+a cycle signals \code{rendition-cycle} and leaves the previous definition
+in effect.
+
+\Defun {find-rendition} {name \optional theme}
+
+Return the inherited partial rendition for the named role in the
+given or current theme.  Each role's defaults and theme override are
+applied after those of its parent.  Use \code{setf} to install a
+theme-specific override, or assign \code{nil} to remove one.
+
+\Defmacro {with-rendition} {(stream designator) \body body}
+
+Apply a role or rendition to output during the body.  The previous
+attributes are restored even on nonlocal exit.  Use
+\code{(rendition designator zone)} for a zone, or supply
+\code{:rendition} to \code{paragraph}, \code{transcript} or
+\code{make-text-output-stream}.  Decorations do not become characters
+in a selection.
+
+\subsection{Text style operations}
+
 \Defclass {text-style}
 
 \Defun {make-text-style} {family face size}
@@ -268,9 +331,18 @@ returned each time the components are the same.
 \Defun {text-style} {foundry family face size}
 
 Return the text style with the font family that \code{foundry}
-(\code{:free}, \code{:ubuntu}, or \code{:camfer}) has for the generic
+(\code{:free}, \code{:ubuntu}, \code{:camfer}, or \code{:bitmap}) has for the generic
 family \code{family}.  If \code{foundry} is \code{nil}, this function
 is the same as \code{make-text-style}.
+
+The \code{:bitmap} foundry supplies \code{"CLIM3 Fixed"},
+\code{"CLIM3 Sans"} and \code{"CLIM3 Serif"}.  Size 12 at scale 1
+selects the native strike.  The nearest positive integer magnification
+of that strike is used, with ties rounded up.  To avoid mixing outline
+and bitmap glyphs, missing characters use the strike's replacement glyph
+rather than Fontconfig.  For other strikes see
+\code{clim3-fonts:register-bitmap-font-family} and
+\texttt{Fonts/Bitmap/README.text}.
 
 \Defgeneric {family} {text-style}
 

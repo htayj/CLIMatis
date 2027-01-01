@@ -43,7 +43,8 @@
 (setf clim3-zone::*measure-functions*
       (list (lambda () clim3:*default-text-style*)
 	    (lambda () clim3-fonts::*font-generation*)
-	    'clim3-zone::size-definition-count))
+            'clim3::rendition-measures
+            'clim3-zone::size-definition-count))
 
 (clim3-zone::watch-sizes #'clim3-ext:baseline)
 
@@ -63,8 +64,9 @@
    clim3:input clim3:motion
    clim3:image clim3:opaque clim3:translucent clim3:lighten
    clim3:darken clim3:figure clim3:graph
-   text line clim3:paragraph indented clim3:transcript clim3:at)
- :variables '(clim3-rendering:*line-alignment* clim3:*default-text-style*)
+   text line clim3:paragraph indented clim3:transcript clim3:at rendition-wrap)
+ :variables (list 'clim3-rendering:*line-alignment* 'clim3:*default-text-style*
+                  #'clim3::rendition-environment)
  :any-function-p t)
 
 ;;; Nothing modifies these objects, but a zone that contains one of another
@@ -101,7 +103,8 @@
 
 (defmethod clim3-ext:changes-noted-p ((zone text))
   (and (call-next-method)
-       (clim3-ext:object-noted-p (style zone))))
+       (clim3-ext:object-noted-p (style zone))
+       (every #'clim3-ext:object-noted-p (rendition-inks (text-value zone)))))
 
 ;;; The baseline of these zones only depends on their own sprawls and contents.
 (clim3-ext:declare-changes-noted
@@ -124,7 +127,7 @@
 		(or (integerp item)
 		    (and (typep item 'run)
 			 (clim3-ext:object-noted-p (style item))
-			 (clim3-ext:object-noted-p (color item)))
+                         (every #'clim3-ext:object-noted-p (rendition-inks (run-value item))))
 		    (baseline-noted-p item)))
 	      (items zone))))
 

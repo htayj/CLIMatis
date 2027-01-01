@@ -136,21 +136,23 @@
 
 (defmethod clim3-ext:appearance ((zone cover))
   (if (dimmed-p (gadget zone))
-      (list (background-color *theme*) (disabled-opacity *theme*))
+      (list (monochrome-p) (background-color *theme*) (disabled-opacity *theme*))
       nil))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone cover))
   :clipped)
 
 (defmethod clim3-paint:even-part ((zone cover))
-  (if (clim3-color:even-ink-p (background-color *theme*))
+  (if (and (not (monochrome-p)) (clim3-color:even-ink-p (background-color *theme*)))
       (clim3-paint:entire-part zone)
       nil))
 
 (defmethod clim3-ext:paint ((zone cover))
   (when (dimmed-p (gadget zone))
-    (clim3:paint-translucent (background-color *theme*)
-			     (disabled-opacity *theme*))))
+    (if (monochrome-p)
+        (clim3:paint-rectangle (stipple (background-color *theme*)))
+        (clim3:paint-translucent (background-color *theme*)
+                                 (disabled-opacity *theme*)))))
 
 ;;; A gadget with this class as a superclass is lit up when a click on
 ;;; it does something.
@@ -172,21 +174,37 @@
 (defmethod backdrop-opacity ((gadget highlight-mixin))
   (if (highlighted-p gadget) 0.3 0))
 
+(defgeneric feedback-treatment (gadget)
+  (:method (gadget) (declare (ignore gadget)) (treatment :feedback)))
+
+(defgeneric feedback-thickness (gadget)
+  (:method (gadget) (declare (ignore gadget)) 1))
+
+(defgeneric feedback-ink (gadget)
+  (:method (gadget) (declare (ignore gadget)) (selection-ink)))
+
 (defmethod clim3-ext:appearance ((zone backdrop))
-  (list (selection-color *theme*) (backdrop-opacity (gadget zone))))
+  (let ((gadget (gadget zone)))
+    (list (feedback-treatment gadget) (feedback-ink gadget) (backdrop-opacity gadget))))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone backdrop))
   :clipped)
 
 (defmethod clim3-paint:even-part ((zone backdrop))
-  (if (clim3-color:even-ink-p (selection-color *theme*))
+  (if (and (not (eq (feedback-treatment (gadget zone)) :outline))
+           (clim3-color:even-ink-p (feedback-ink (gadget zone))))
       (clim3-paint:entire-part zone)
       nil))
 
 (defmethod clim3-ext:paint ((zone backdrop))
-  (let ((opacity (backdrop-opacity (gadget zone))))
+  (let* ((gadget (gadget zone)) (opacity (backdrop-opacity gadget)))
     (unless (zerop opacity)
-      (clim3:paint-translucent (selection-color *theme*) opacity))))
+      (let ((ink (feedback-ink gadget)))
+        (ecase (feedback-treatment gadget)
+          (:wash (clim3:paint-rectangle (faded-ink ink opacity)))
+          (:outline (paint-band (feedback-thickness gadget) ink
+                                (clim3:width zone) (clim3:height zone)))
+          (:inverse (clim3:paint-opaque ink)))))))
 
 ;;; A gadget with this class as a superclass is operated by means of the
 ;;; keyboard when it has the focus.
@@ -214,19 +232,24 @@
   (focused-p gadget))
 
 (defmethod clim3-ext:appearance ((zone focus-mark))
-  (list (marked-p (gadget zone)) (focus-thickness *theme*) (focus-color *theme*)))
+  (list (marked-p (gadget zone)) (focus-thickness *theme*) (focus-color *theme*)
+        (treatment :focus) (background-color *theme*)))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone focus-mark))
   (if (thin-band-p (focus-thickness *theme*)) t :clipped))
 
 (defmethod clim3-paint:even-part ((zone focus-mark))
-  (part-inside-band (if (marked-p (gadget zone)) (focus-thickness *theme*) 0)
-		    (focus-color *theme*) zone))
+  (unless (eq (treatment :focus) :dotted)
+    (part-inside-band (if (marked-p (gadget zone)) (focus-thickness *theme*) 0)
+                      (focus-color *theme*) zone)))
 
 (defmethod clim3-ext:paint ((zone focus-mark))
   (when (marked-p (gadget zone))
-    (paint-band (focus-thickness *theme*) (focus-color *theme*)
-		(clim3:width zone) (clim3:height zone))))
+    (paint-band (focus-thickness *theme*)
+                (if (eq (treatment :focus) :dotted)
+                    (stipple (focus-color *theme*) (background-color *theme*))
+                    (focus-color *theme*))
+                (clim3:width zone) (clim3:height zone))))
 
 ;;; Return true if a band can be thinner than a pixel although nothing has been
 ;;; made smaller.  Then it gets pixels that depend on its edges and on how it is

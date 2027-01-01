@@ -62,8 +62,6 @@
 ;;;
 ;;; What the panes show.
 
-(defparameter *title-style* (clim3:text-style :free :sans :bold 16))
-
 (defun entries-zone (application)
   (clim3:border
    6 (clim3:vbox (loop for entry in (entries application)
@@ -71,10 +69,10 @@
 
 (defun title-zone (string)
   (clim3:vsnug
-   (clim3:left (clim3-text:text string *title-style* clim3:+black+))))
+   (clim3:left (clim3-text:text string nil nil :rendition 'clim3:heading))))
 
 (defun paragraph-zone (string)
-  (clim3:vsnug (clim3:paragraph string)))
+  (clim3:vsnug (clim3:paragraph string :rendition 'clim3:ordinary-text)))
 
 (defun details-zone (application)
   (let ((entry (chosen application)))
@@ -123,6 +121,13 @@
 ;;;
 ;;; The application.
 
+(defun browser-frame (bar content help status)
+  (clim3-gadgets:surround
+   (clim3:vbox*
+    bar (clim3:sponge content)
+    (clim3:vsnug (clim3-gadgets:themed-pane help :role 'clim3:pointer-documentation-label))
+    (clim3:vsnug (clim3-gadgets:themed-pane status :role 'clim3:mode-line)))))
+
 (clim3:define-application browser ()
   ((%entries :initarg :entries :reader entries)
    (%chosen :initform nil :accessor chosen))
@@ -133,15 +138,11 @@
 	  (help (clim3:pointer-documentation-pane))
 	  (status (clim3:status-pane :default "Click on an entry.")))
   (:layouts
-   (both (clim3:vbox*
-	  bar
-	  (clim3:sponge
-	   (clim3:hbox* (clim3:hframe 150 250 250 (clim3:vscroll entries))
-			(clim3:sponge (clim3:vscroll details))))
-	  (clim3:vbrick 24 help) (clim3:vbrick 24 status)))
-   (list-only (clim3:vbox*
-	       bar (clim3:sponge (clim3:vscroll entries))
-	       (clim3:vbrick 24 help) (clim3:vbrick 24 status))))
+   (both (browser-frame
+	  bar (clim3:hbox* (clim3:hframe 150 250 250 (clim3:vscroll entries))
+			   (clim3:sponge (clim3:vscroll details)))
+	  help status))
+   (list-only (browser-frame bar (clim3:vscroll entries) help status)))
   (:size 900 640))
 
 ;;; Show what PACKAGE exports.

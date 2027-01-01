@@ -31,21 +31,21 @@
 
 ;;; The space to the left and to the right of the text, for ink that
 ;;; sticks out of the first or of the last character.
-(defparameter *text-margin* 2)
+(define-symbol-macro *text-margin* (metric :text-margin))
 
 ;;; The space above and below the text.
-(defparameter *line-padding* 1)
+(define-symbol-macro *line-padding* (metric :line-padding))
 
-(defparameter *caret-width* 2)
+(define-symbol-macro *caret-width* (metric :caret-width))
 
 ;;; The selection is paler while what the user types goes elsewhere.
-(defparameter *selection-opacity* 0.6)
+(define-symbol-macro *selection-opacity* (metric :selection-opacity))
 
-(defparameter *idle-selection-opacity* 0.3)
+(define-symbol-macro *idle-selection-opacity* (metric :idle-selection-opacity))
 
-(defparameter *underline-thickness* 1)
+(define-symbol-macro *underline-thickness* (metric :underline-thickness))
 
-(defparameter *error-thickness* 2)
+(define-symbol-macro *error-thickness* (metric :error-thickness))
 
 (defmethod clim3:cursor ((zone edit-line))
   (if (active-p (control zone)) :text nil))
@@ -56,6 +56,7 @@
 
 ;;; Return the text style of the text of CONTROL.
 (defgeneric control-text-style (control))
+(defgeneric control-rendition (control))
 
 ;;; What is to be painted.  It is a list, so that two of them can be
 ;;; compared using EQUAL.  The columns are those of CHARS.
@@ -103,10 +104,10 @@
 ;;;
 ;;; Dimensions.
 
-(defun line-height (port text-style)
-  (+ (clim3:text-style-ascent port text-style)
-     (clim3:text-style-descent port text-style)
-     1 (* 2 *line-padding*)))
+(defun line-height (port control)
+  (multiple-value-bind (above below)
+      (clim3-text::run-dimensions port (control-rendition control))
+    (+ above below (* 2 *line-padding*))))
 
 (defmethod clim3-ext:compute-hsprawl ((zone edit-line))
   (setf (clim3-ext:hsprawl zone)
@@ -114,8 +115,7 @@
 
 (defmethod clim3-ext:compute-vsprawl ((zone edit-line))
   (setf (clim3-ext:vsprawl zone)
-	(let ((height (line-height (clim3-ext:client zone)
-				   (control-text-style (control zone)))))
+        (let ((height (line-height (clim3-ext:client zone) (control zone))))
 	  (clim3-sprawl:sprawl height height height))))
 
 (defmethod clim3-ext:compute-height-depends-on-width-p ((zone edit-line))
@@ -125,8 +125,7 @@
   (let* ((control (control zone))
 	 (rows (wrapped-rows zone (line-string control zone) width))
 	 (height (* (row-count rows)
-		    (line-height (clim3-ext:client zone)
-				 (control-text-style control)))))
+                    (line-height (clim3-ext:client zone) control))))
     (clim3-sprawl:sprawl height height height)))
 
 (defun forget-dimensions (zone)
@@ -361,14 +360,18 @@
 ;;; Painting.
 
 (defmethod clim3-ext:appearance ((zone edit-line))
-  (let ((control (control zone)))
+  (let* ((control (control zone))
+         (value (control-rendition control)))
     (list* (offset zone)
-	   (control-text-style control)
-	   (selection-color *theme*)
-	   (error-color *theme*)
-	   (object-color *theme*)
-	   (prompt-color *theme*)
-	   (caret-color control)
+           (clim3:rendition-text-style value)
+           (clim3::rendition-environment)
+           (mapcar #'clim3-color:ink-appearance (clim3-text::rendition-inks value))
+           (selection-ink) (monochrome-p)
+           (role-ink 'clim3:error-message)
+           (object-color *theme*)
+           (role-ink 'clim3:command-prompt)
+	   (caret-color control) *caret-width* (metric :caret-height)
+           (background-of-text control)
 	   (line-look control zone))))
 
 (defgeneric caret-color (control))
@@ -391,10 +394,11 @@
 	 (look (line-look control zone))
 	 (rows (wrapped-rows zone (look-chars look)
 			     (if (wraps-p control) (clim3:width zone) nil)))
-	 (style (control-text-style control))
+         (value (control-rendition control))
+         (baseline (clim3-text::run-dimensions clim3:*port* value))
 	 ;; A line with a single row can be higher than its text.
 	 (height (if (wraps-p control)
-		     (line-height clim3:*port* style)
+                     (line-height clim3:*port* control)
 		     (clim3:height zone))))
     (labels ((hpos (row column)
 	       (- (row-hpos zone rows row column) (offset zone)))
@@ -413,7 +417,32 @@
 			      (max least-width
 				   (- (hpos row end) (hpos row start)))
 			      thickness ink))
-		part)))
+                part))
+             ;; Clip a second paint of the same run. Splitting at a
+             ;; selection or caret could change kerning and hit positions.
+             (inverse (row left top width height paper ink)
+               (clim3:with-area (left top width height)
+                 (clim3:paint-opaque paper)
+                 (clim3:with-position ((- left) (- top))
+                   (paint-chars row ink))))
+             (paint-chars (row &optional override)
+               (let* ((string (rows-string rows))
+                      (x (- (+ *text-margin* (look-indentation look)) (offset zone)))
+                      (y (+ *line-padding* (* row height))))
+                 (flet ((draw (x start end ink)
+                          (when (< start end)
+                            (clim3:with-position (x y)
+                              (let ((clim3-text::*feedback-ink* (or override ink)))
+                                (clim3-text::paint-run (subseq string start end)
+                                                       value baseline))))))
+                   (if (null (look-annotations look))
+                       (draw x (row-start rows row) (row-end rows row) nil)
+                       (loop with position = 0
+                             for (start end) in (look-annotations look)
+                             do (draw (hpos 0 position) position start nil)
+                                (draw (hpos 0 start) start end (role-ink 'clim3:command-prompt))
+                                (setf position end)
+                             finally (draw (hpos 0 position) position (length string) nil)))))))
       ;; There is some space between two objects.
       (loop for part in (look-objects look)
 	    do (map-over-parts
@@ -423,52 +452,42 @@
 			      (- height (* 2 *line-padding*))
 			      (object-color *theme*)))
 		part))
+      (when (monochrome-p)
+        (dotimes (row (row-count rows)) (paint-chars row)))
       (map-over-parts
        (lambda (row start end)
-	 (let ((left (hpos row start))
-	       (right (hpos row end)))
-	   (paint-area row left 0
-		       (- (if (and (look-end-selected-p look)
-				   (= (1+ row) (row-count rows)))
-			      (max (clim3:width zone) right)
-			      right)
-			  left)
-		       height
-		       (clim3:make-pixel (selection-color *theme*)
-					 (look-selection-opacity look)))))
+         (let* ((left (hpos row start)) (right (hpos row end))
+                (top (* row height))
+                (width (- (if (and (look-end-selected-p look)
+                                   (= (1+ row) (row-count rows)))
+                              (max (clim3:width zone) right) right) left)))
+           (if (monochrome-p)
+               (if (focused-p control)
+                   (inverse row left top width height (selection-ink)
+                            (role-ink 'clim3:presentation-selection))
+                   (clim3:with-area (left top width height)
+                     (paint-band 1 (selection-ink) width height)))
+               (paint-area row left 0 width height
+                           (faded-ink (selection-ink) (look-selection-opacity look))))))
        (look-selection look))
-      (if (null (look-annotations look))
-	  (dotimes (row (row-count rows))
-	    (clim3:with-position ((- (+ *text-margin* (look-indentation look))
-				     (offset zone))
-				  (+ *line-padding* (* row height)))
-	      (clim3:paint-text (if (= (row-count rows) 1)
-				    (rows-string rows)
-				    (subseq (rows-string rows)
-					    (row-start rows row)
-					    (row-end rows row)))
-				style (look-color look))))
-	  (let ((string (rows-string rows)))
-	    (flet ((paint-part (start end color)
-		     (when (< start end)
-		       (clim3:with-position ((hpos 0 start) *line-padding*)
-			 (clim3:paint-text (subseq string start end)
-					   style color)))))
-	      (loop with position = 0
-		    for (start end) in (look-annotations look)
-		    do (paint-part position start (look-color look))
-		       (paint-part start end (prompt-color *theme*))
-		       (setf position end)
-		    finally (paint-part position (length string)
-					(look-color look))))))
+      (unless (monochrome-p)
+        (dotimes (row (row-count rows)) (paint-chars row)))
       (paint-under (look-composition look) *underline-thickness*
 		   (+ *line-padding* *underline-thickness*)
 		   0 (look-color look))
       ;; Something that is missing has no characters, but it can be wrong.
       (paint-under (look-wrong look) *error-thickness* *error-thickness*
-		   (* 3 *error-thickness*) (error-color *theme*))
+                   (* 3 *error-thickness*) (role-ink 'clim3:error-message))
       (unless (null (look-caret look))
-	(let ((row (row-of-column rows (look-caret look)
-				  (look-caret-at-row-end-p look))))
-	  (paint-area row (hpos row (look-caret look)) 0 *caret-width* height
-		      (caret-color control)))))))
+        (let* ((column (look-caret look))
+               (row (row-of-column rows column (look-caret-at-row-end-p look)))
+               (left (hpos row column))
+               (block (metric :caret-height))
+               ;; A stretched field still paints the run at the top.
+               (cell (if block (min height (line-height clim3:*port* control)) height))
+               (size (if block (min cell block) cell))
+               (inset (floor (- cell size) 2)))
+          (if (and block (< column (row-end rows row)))
+              (inverse row left (+ (* row height) inset) *caret-width* size
+                       (caret-color control) (background-of-text control))
+              (paint-area row left inset *caret-width* size (caret-color control))))))))
